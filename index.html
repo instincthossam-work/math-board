@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>سبورة الرياضيات</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -13,7 +14,9 @@
     <button id="undoBtn" title="تراجع">↩ تراجع</button>
     <button id="redoBtn" title="إعادة">↪ إعادة</button>
     <button id="clearBtn" class="danger">مسح الصفحة</button>
-    <button id="exportBtn" class="primary">تصدير PNG</button>
+    <button id="exportBtn">تصدير PNG</button>
+    <button id="exportPdfBtn">تصدير PDF</button>
+    <button id="exportProjectBtn" class="primary">حفظ مشروع</button>
   </div>
 </header>
 <main>
@@ -27,16 +30,36 @@
       <button data-tool="triangle">△ مثلث</button>
       <button data-tool="text">T نص</button>
     </div></section>
+    <section><h2>أدوات هندسية</h2><div class="tools" id="measureTools">
+      <button data-tool="ruler">📏 مسطرة</button>
+      <button data-tool="protractor">📐 منقلة</button>
+      <button data-tool="compass">🧭 بركار</button>
+    </div>
+    <p class="mini">المسطرة والبركار: اسحب. المنقلة: انقر 3 نقاط (طرف، رأس الزاوية، طرف).</p></section>
     <section><h2>اللون</h2><div class="colors" id="colors"></div>
       <input type="color" id="customColor" value="#1e3a8a" aria-label="لون مخصص"></section>
     <section><h2>سماكة الخط <span id="widthValue">4</span></h2>
       <input type="range" id="width" min="1" max="30" value="4"></section>
     <section><label class="check"><input type="checkbox" id="grid" checked> شبكة رياضية</label>
       <label class="check"><input type="checkbox" id="fill"> تعبئة الأشكال</label></section>
-    <section class="hint">اختصارات: Ctrl+Z للتراجع، Ctrl+Y للإعادة، واختر «نص» ثم انقر على السبورة للكتابة.</section>
+    <section><h2>لوحات وأدوات صف</h2><div class="tools panels-nav">
+      <button data-panel="latexPanel">∑ معادلات</button>
+      <button data-panel="importPanel">⬆ استيراد</button>
+      <button data-panel="focusPanel">🔦 تركيز</button>
+      <button data-panel="timerPanel">⏱ مؤقت</button>
+      <button data-panel="calcPanel">🧮 حاسبة ورسم</button>
+      <button data-panel="projectPanel">🗂 مشروع</button>
+    </div></section>
+    <section class="hint">اختصارات: Ctrl+Z للتراجع، Ctrl+Y للإعادة، واختر «نص» ثم انقر على السبورة للكتابة. كل مربع شبكة = وحدة واحدة في القياس.</section>
   </aside>
+
   <section class="stage">
-    <div class="board-wrap"><canvas id="board" width="1600" height="1000"></canvas></div>
+    <div class="board-wrap" id="boardWrap">
+      <canvas id="board" width="1600" height="1000"></canvas>
+      <div id="spotlight" hidden></div>
+      <div id="curtain" hidden><div id="curtainHandle" title="اسحب لتغيير ارتفاع الستارة">ستارة — اسحب ↕</div></div>
+      <div id="timerBadge" hidden>00:00</div>
+    </div>
     <nav class="pages" aria-label="الصفحات">
       <button id="prevPage">السابق</button>
       <div id="pageTabs"></div>
@@ -45,8 +68,96 @@
       <button id="nextPage">التالي</button>
       <span id="saveState">محفوظ محليًا</span>
     </nav>
+    <p id="status" role="status" aria-live="polite"></p>
   </section>
+
+  <aside class="panel" id="latexPanel" hidden>
+    <h2>معادلات LaTeX <button class="close" data-close>✕</button></h2>
+    <label>اكتب المعادلة بصيغة LaTeX
+      <textarea id="latexInput" dir="ltr" rows="3">\frac{-b \pm \sqrt{b^2-4ac}}{2a}</textarea></label>
+    <div class="chips" dir="ltr">
+      <button data-latex="\frac{a}{b}">a/b</button>
+      <button data-latex="\sqrt{x}">√x</button>
+      <button data-latex="x^{2}">x²</button>
+      <button data-latex="\int_{a}^{b} f(x)\,dx">∫</button>
+      <button data-latex="\sum_{i=1}^{n} i">Σ</button>
+      <button data-latex="\pi r^2">πr²</button>
+      <button data-latex="\sin^2\theta+\cos^2\theta=1">sin²+cos²</button>
+    </div>
+    <div id="latexPreview" dir="ltr" aria-live="polite"></div>
+    <label>حجم الإدراج <input type="range" id="latexSize" min="24" max="96" value="44"></label>
+    <button id="insertLatexBtn" class="primary wide">إدراج المعادلة على الصفحة</button>
+    <p class="mini">تُدرج المعادلة في منتصف الصفحة، وبعدها تقدر ترسم وتعلّق حولها.</p>
+  </aside>
+
+  <aside class="panel" id="importPanel" hidden>
+    <h2>استيراد صورة أو PDF <button class="close" data-close>✕</button></h2>
+    <label class="file-btn">🖼 استيراد صورة على الصفحة الحالية
+      <input type="file" id="imageInput" accept="image/*" hidden></label>
+    <label class="file-btn">📄 استيراد PDF (كل صفحة تصبح صفحة سبورة)
+      <input type="file" id="pdfInput" accept="application/pdf" hidden></label>
+    <p class="mini" id="importStatus">الـPDF يُرسم محليًا في متصفحك، ولا يُرفع لأي خادم. الحد الأقصى 50 صفحة في المرة.</p>
+  </aside>
+
+  <aside class="panel" id="focusPanel" hidden>
+    <h2>أدوات التركيز <button class="close" data-close>✕</button></h2>
+    <button id="spotlightBtn" class="wide">🔦 تشغيل السبوت لايت</button>
+    <label>قطر الإضاءة <input type="range" id="spotSize" min="120" max="700" value="340"></label>
+    <button id="curtainBtn" class="wide">🎭 إظهار الستارة</button>
+    <label>ارتفاع الستارة <input type="range" id="curtainSize" min="5" max="100" value="55"></label>
+    <p class="mini">السبوت لايت يتبع المؤشر فوق السبورة. الستارة تُسحب من حافتها أو من المنزلق لإخفاء جزء من الحل وكشفه تدريجيًا.</p>
+  </aside>
+
+  <aside class="panel" id="timerPanel" hidden>
+    <h2>مؤقت عد تنازلي <button class="close" data-close>✕</button></h2>
+    <div id="timerDisplay">05:00</div>
+    <div class="row">
+      <label>دقائق <input type="number" id="timerMin" min="0" max="180" value="5"></label>
+      <label>ثوانٍ <input type="number" id="timerSec" min="0" max="59" value="0"></label>
+    </div>
+    <div class="row">
+      <button id="timerStart" class="primary">▶ بدء</button>
+      <button id="timerPause">⏸ إيقاف مؤقت</button>
+      <button id="timerReset">↺ تصفير</button>
+    </div>
+    <div class="chips">
+      <button data-minutes="1">دقيقة</button><button data-minutes="3">3 دقائق</button>
+      <button data-minutes="5">5 دقائق</button><button data-minutes="10">10 دقائق</button>
+    </div>
+  </aside>
+
+  <aside class="panel" id="calcPanel" hidden>
+    <h2>آلة حاسبة ورسم دوال <button class="close" data-close>✕</button></h2>
+    <label>التعبير <input id="calcInput" dir="ltr" value="2*(3+4)^2 + sqrt(81)"></label>
+    <div class="calc-keys" dir="ltr" id="calcKeys"></div>
+    <label class="check"><input type="checkbox" id="calcDegrees"> زوايا بالدرجات (بدل الراديان)</label>
+    <div class="row"><button id="calcBtn" class="primary">احسب</button>
+      <button id="calcInsertBtn">إدراج الناتج على الصفحة</button></div>
+    <output id="calcResult" dir="ltr" aria-live="polite"></output>
+    <hr>
+    <label>الدالة y = <input id="graphInput" dir="ltr" value="sin(x) + x/4"></label>
+    <div class="row">
+      <label>من x <input type="number" id="graphMin" value="-10" step="1"></label>
+      <label>إلى x <input type="number" id="graphMax" value="10" step="1"></label>
+    </div>
+    <canvas id="graphPreview" width="520" height="340"></canvas>
+    <div class="row"><button id="graphPreviewBtn">معاينة</button>
+      <button id="graphDrawBtn" class="primary">رسم على الصفحة</button></div>
+    <p class="mini">دوال مدعومة: sin cos tan sqrt log ln abs exp، وثوابت pi وe، وضرب ضمني مثل 2x و3(x+1).</p>
+  </aside>
+
+  <aside class="panel" id="projectPanel" hidden>
+    <h2>ملف المشروع والتصدير <button class="close" data-close>✕</button></h2>
+    <button id="exportProjectBtn2" class="wide primary">⬇ تصدير مشروع JSON (كل الصفحات)</button>
+    <label class="file-btn">⬆ استيراد مشروع JSON
+      <input type="file" id="projectInput" accept="application/json,.json" hidden></label>
+    <button id="exportPdfBtn2" class="wide">🖨 تصدير PDF (نافذة طباعة بكل الصفحات)</button>
+    <button id="exportPngBtn2" class="wide">🖼 تصدير الصفحة الحالية PNG</button>
+    <p class="mini">ملف المشروع يحفظ الصفحات كصور قابلة للاستكمال والتعليق بعد الاستيراد.</p>
+  </aside>
 </main>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
