@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>سبورة الرياضيات</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="logo">∑</span><div><strong>سبورة الرياضيات</strong><small>ارسم، اشرح، واحفظ صفحاتك</small></div></div>
+  <div class="actions">
+    <button id="undoBtn" title="تراجع">↩ تراجع</button>
+    <button id="redoBtn" title="إعادة">↪ إعادة</button>
+    <button id="clearBtn" class="danger">مسح الصفحة</button>
+    <button id="exportBtn" class="primary">تصدير PNG</button>
+  </div>
+</header>
+<main>
+  <aside class="toolbar" aria-label="أدوات الرسم">
+    <section><h2>الأدوات</h2><div class="tools" id="tools">
+      <button data-tool="pen" class="active">✎ قلم</button>
+      <button data-tool="eraser">⌫ ممحاة</button>
+      <button data-tool="line">╱ خط</button>
+      <button data-tool="rect">▭ مستطيل</button>
+      <button data-tool="circle">◯ دائرة</button>
+      <button data-tool="triangle">△ مثلث</button>
+      <button data-tool="text">T نص</button>
+    </div></section>
+    <section><h2>اللون</h2><div class="colors" id="colors"></div>
+      <input type="color" id="customColor" value="#1e3a8a" aria-label="لون مخصص"></section>
+    <section><h2>سماكة الخط <span id="widthValue">4</span></h2>
+      <input type="range" id="width" min="1" max="30" value="4"></section>
+    <section><label class="check"><input type="checkbox" id="grid" checked> شبكة رياضية</label>
+      <label class="check"><input type="checkbox" id="fill"> تعبئة الأشكال</label></section>
+    <section class="hint">اختصارات: Ctrl+Z للتراجع، Ctrl+Y للإعادة، واختر «نص» ثم انقر على السبورة للكتابة.</section>
+  </aside>
+  <section class="stage">
+    <div class="board-wrap"><canvas id="board" width="1600" height="1000"></canvas></div>
+    <nav class="pages" aria-label="الصفحات">
+      <button id="prevPage">السابق</button>
+      <div id="pageTabs"></div>
+      <button id="addPage">＋ صفحة</button>
+      <button id="deletePage">حذف الصفحة</button>
+      <button id="nextPage">التالي</button>
+      <span id="saveState">محفوظ محليًا</span>
+    </nav>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
