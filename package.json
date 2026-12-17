@@ -1,1 +1,1 @@
-{"description":"Original Arabic math whiteboard web app MVP","name":"math-board","private":true,"scripts":{"start":"python3 -m http.server 4173","test":"node --check app.js && node tests/app.test.js"},"version":"0.1.0"}
+{"description":"Original Arabic math whiteboard web app: LaTeX, PDF/image import, geometry tools, focus tools, safe calculator and function graphing","name":"math-board","private":true,"scripts":{"start":"python3 -m http.server 4173","test":"node --check app.js && node tests/app.test.js"},"version":"0.2.0"}
