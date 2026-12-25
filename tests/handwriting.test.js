@@ -228,6 +228,7 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
       [[78,10],[22,90]],
       Array.from({length: 13}, (_, i) => { const a = i/12*Math.PI*2;
         return [74 + Math.cos(a)*16, 74 + Math.sin(a)*16]; })],
+    "x": [[[30,10],[48,34],[60,62],[74,90]], [[74,12],[56,36],[42,64],[28,88]]],
   };
   let seed = 7;
   const jitter = () => { seed = (seed * 1103515245 + 12345) % 2147483648;
@@ -282,6 +283,68 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     assert.ok(/محلي|أرقام/.test(r.note), "note states local scope honestly");
     const empty = await H.recognizeHandwriting([], { recognizer: null });
     assert.strictEqual(empty.isMock, true); assert.strictEqual(empty.text, "");
+  });
+  /* --- كسور مرسومة وأسس مرتفعة (موضع فوق/تحت الخط) --- */
+  function drawFraction(num, den, ox = 0, barY = 80, size = 54) {
+    const step = size * 1.18;
+    const numW = [...num].length * step, denW = [...den].length * step;
+    const barW = Math.max(numW, denW) + 36;
+    const out = [stroke([[ox, barY], [ox + barW / 2, barY + 2], [ox + barW, barY - 1]])];
+    [...num].forEach((ch, i) =>
+      out.push(...drawGlyph(ch, ox + (barW - numW) / 2 + i * step, barY - 14 - size, size)));
+    [...den].forEach((ch, i) =>
+      out.push(...drawGlyph(ch, ox + (barW - denW) / 2 + i * step, barY + 14, size)));
+    return { strokes: out, barW };
+  }
+  check("local recognizer: drawn fraction 3 over 4 reads (3)/(4)", () => {
+    const r = H.recognizeMathExpression(drawFraction("3", "4").strokes);
+    assert.strictEqual(r.text, "(3)/(4)", `got ${r.text}`);
+    assert.ok(r.confidence > 0.3);
+    const multi = H.recognizeMathExpression(drawFraction("12", "34").strokes);
+    assert.strictEqual(multi.text, "(12)/(34)", `got ${multi.text}`);
+    const arabic = H.recognizeMathExpression(drawFraction("3", "4").strokes,
+      { arabicIndic: true });
+    assert.strictEqual(arabic.text, "(٣)/(٤)", `got ${arabic.text}`);
+  });
+  check("local recognizer: fraction inside expression and expression numerator", () => {
+    const frac = drawFraction("3", "4", 230, 75);
+    const strokes = [...drawGlyph("1", 0, 30, 90), ...drawGlyph("+", 110, 30, 90),
+      ...frac.strokes];
+    const r = H.recognizeMathExpression(strokes);
+    assert.strictEqual(r.text, "1+(3)/(4)", `got ${r.text}`);
+    const numExpr = H.recognizeMathExpression(drawFraction("3+1", "4", 0, 110, 48).strokes);
+    assert.strictEqual(numExpr.text, "(3+1)/(4)", `got ${numExpr.text}`);
+    const squared = drawFraction("3", "4", 0, 80);
+    const sq = H.recognizeMathExpression(
+      [...squared.strokes, ...drawGlyph("2", squared.barW + 15, 5, 46)]);
+    assert.strictEqual(sq.text, "(3)/(4)^2", `got ${sq.text}`);
+  });
+  check("local recognizer: raised small exponent x² reads x^2", () => {
+    assert.strictEqual(H.recognizeGlyph(drawGlyph("x", 0, 0, 95)).char, "x");
+    assert.strictEqual(H.recognizeGlyph(drawGlyph("×", 0, 0, 95)).char, "×");
+    const r = H.recognizeMathExpression(
+      [...drawGlyph("x", 0, 0, 90), ...drawGlyph("2", 98, 0, 48)]);
+    assert.strictEqual(r.text, "x^2", `got ${r.text}`);
+    const pow = H.recognizeMathExpression(
+      [...drawGlyph("2", 0, 0, 90), ...drawGlyph("3", 100, 2, 46),
+       ...drawGlyph("+", 165, 0, 90), ...drawGlyph("5", 270, 0, 90)]);
+    assert.strictEqual(pow.text, "2^3+5", `got ${pow.text}`);
+  });
+  check("local recognizer: multi-digit and negative exponents", () => {
+    const multi = H.recognizeMathExpression(
+      [...drawGlyph("x", 0, 0, 90), ...drawGlyph("1", 96, 2, 44),
+       ...drawGlyph("2", 146, 2, 44)]);
+    assert.strictEqual(multi.text, "x^12", `got ${multi.text}`);
+    const neg = H.recognizeMathExpression(
+      [...drawGlyph("x", 0, 0, 90), ...drawGlyph("-", 94, 0, 44),
+       ...drawGlyph("2", 146, 2, 44)]);
+    assert.strictEqual(neg.text, "x^-2", `got ${neg.text}`);
+  });
+  check("local recognizer: fraction/exponent logic does not break ÷, minus, decimal", () => {
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("9÷3=3")).text, "9÷3=3");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("45-17=28")).text, "45-17=28");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("12.5")).text, "12.5");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("6×7=42")).text, "6×7=42");
   });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
