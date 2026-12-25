@@ -9,6 +9,8 @@
     if (typeof raw !== "string") throw new Error("أدخل تعبيرًا رياضيًا.");
     const expr = raw.trim().replace(/[πΠ]/g, "pi").replace(/×/g, "*")
       .replace(/÷/g, "/").replace(/−/g, "-").replace(/√\s*\(/g, "sqrt(");
+    // Do not send factorial notation to a symbolic engine with different parsing semantics.
+    if (expr.includes("!")) throw new Error("المضروب ! والمضروب المزدوج !! متاحان في وضع الحساب، وليس التبسيط الدقيق.");
     if (!expr || expr.length > 120) throw new Error("أدخل تعبيرًا من 1 إلى 120 حرفًا.");
     let pos = 0, depth = 0;
     while (pos < expr.length) {

@@ -9,6 +9,17 @@ const ev = (e, env) => S.sciEvaluate(e, env);
 // حساب أساسي وأولويات وضرب ضمني
 ok(ev("2+3*4") === 14); ok(ev("2(3+4)^2") === 98); ok(ev("-2^2") === -4);
 ok(ev("2^3^2") === 512); ok(ev("5!") === 120); ok(near(ev("0.5!"), Math.sqrt(Math.PI) / 2, 1e-9));
+// Double factorial is NOT nested factorial. Unary minus retains ordinary precedence.
+ok(ev("5!!") === 15); ok(ev("6!!") === 48); ok(ev("0!!") === 1); ok(ev("1!!") === 1);
+ok(ev("(-1)!!") === 1); ok(ev("-1!!") === -1); ok(ev("5! !") === 15);
+ok(ev("(5!)!") === S.sciFactorial(120)); ok(ev("(5!!)!!") === ev("15!!"));
+ok(ev("2^5!!") === 32768); ok(ev("5!!^2") === 225); ok(ev("-5!!") === -15);
+ok(ev("5!!+2") === 17); ok(ev("2(3+2)!!") === 30); ok(Number.isFinite(ev("300!!")));
+for (const [expr, err] of [["(-2)!!", /صحيح/], ["2.5!!", /صحيح/], ["1000!!", /حد العرض/],
+  ["9007199254740992!!", /صحيح/], ["5!!!", /المتعدد/], ["5!!!!", /المتعدد/]]) {
+  assert.throws(() => ev(expr), err); passed++;
+}
+assert.throws(() => ev("5!!", { complex: true }), /المركب/); passed++;
 ok(ev("10%3") === 1); ok(near(ev("sqrt(81)+cbrt(27)"), 12));
 ok(near(ev("log(1000)"), 3)); ok(near(ev("ln(e)"), 1)); ok(near(ev("logb(8,2)"), 3));
 ok(near(ev("root(3,27)"), 3)); ok(ev("ncr(10,3)") === 120); ok(ev("npr(10,3)") === 720);

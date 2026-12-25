@@ -36,6 +36,17 @@ function sciFactorial(n) {
   }
   return sciGamma(n + 1);
 }
+// n!! = n(n-2)...; the elementary double factorial is defined for integers n >= -1.
+function sciDoubleFactorial(n) {
+  if (!Number.isSafeInteger(n) || n < -1)
+    throw new Error("المضروب المزدوج يحتاج عددًا صحيحًا لا يقل عن −1");
+  let r = 1;
+  for (let i = n; i > 1; i -= 2) {
+    r *= i;
+    if (!Number.isFinite(r)) throw new Error("المضروب المزدوج أكبر من حد العرض");
+  }
+  return r;
+}
 function sciGamma(z) { // Lanczos
   const p = [0.9999999999998099, 676.5203681218851, -1259.1392167224028,
     771.3234287776531, -176.6150291621406, 12.507343278686905,
@@ -92,7 +103,7 @@ const R = { // عمليات حقيقية
   lift: v => v, add: (a, b) => a + b, sub: (a, b) => a - b, mul: (a, b) => a * b,
   div: (a, b) => { if (b === 0) throw new Error("القسمة على صفر غير معرّفة"); return a / b; },
   mod: (a, b) => { if (b === 0) throw new Error("القسمة على صفر غير معرّفة"); return a % b; },
-  pow: (a, b) => Math.pow(a, b), neg: a => -a, fact: sciFactorial,
+  pow: (a, b) => Math.pow(a, b), neg: a => -a, fact: sciFactorial, doubleFact: sciDoubleFactorial,
 };
 const C = { // عمليات مركبة {re, im}
   lift: v => (typeof v === "object" && v ? v : { re: Number(v) || 0, im: 0 }),
@@ -117,6 +128,7 @@ const C = { // عمليات مركبة {re, im}
   },
   neg: a => ({ re: -a.re, im: -a.im }),
   fact: () => { throw new Error("المضروب غير متاح في الوضع المركب"); },
+  doubleFact: () => { throw new Error("المضروب المزدوج غير متاح في الوضع المركب"); },
 };
 
 function sciFunctions(mode, complex) {
@@ -208,7 +220,14 @@ function sciEvaluate(input, env = {}) {
   }
   function parsePower() {
     let base = parsePrimary();
-    while (peek() && peek().t === "!") { next(); base = ops.fact(base); }
+    if (peek() && peek().t === "!") {
+      next();
+      if (peek() && peek().t === "!") {
+        next();
+        if (peek() && peek().t === "!") throw new Error("المضروب المتعدد غير مدعوم؛ استخدم ! أو !! أو أقواسًا للمضروب المتداخل");
+        base = ops.doubleFact(base);
+      } else base = ops.fact(base);
+    }
     if (peek() && peek().t === "^") { next(); return ops.pow(base, parseUnary()); }
     return base;
   }

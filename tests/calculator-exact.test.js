@@ -24,3 +24,9 @@ test("exact adapter rejects scripting, unknown names and invalid expressions", (
   assert.throws(() => exactCompute(null, "x"));
   assert.throws(() => exactCompute(n, "1+"));
 });
+
+test("factorial notation is explicitly directed to calculation mode, never silently reinterpreted", () => {
+  for (const expr of ["5!", "5!!", "(5!)!", "0!!", "(-1)!!", "5!!!"]) {
+    assert.throws(() => exactCompute(n, expr), /وضع الحساب/);
+  }
+});

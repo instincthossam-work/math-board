@@ -72,6 +72,12 @@ function eq(got,want,msg){assert.equal(got,want,msg);}
     assert.ok(await page.locator("#calcConstSel option").count()>25);
     await page.locator("#calcFracBtn").click();
     assert.match(await val(),/1\/2/);
+    for (const [expr, result] of [["5!","= 120"],["5!!","= 15"],["0!!","= 1"],["(-1)!!","= 1"],["5!!^2","= 225"]]) {
+      await page.locator("#calcFloatInput").fill(expr);
+      await page.locator("#calcFloatInput").press("Enter"); eq(await val(),result,expr);
+    }
+    await page.locator("#calcFloatInput").fill("5!!!"); await page.locator("#calcFloatInput").press("Enter");
+    assert.match(await val(),/خطأ.*المتعدد/);
     await page.locator("#calcInput").fill("sqrt(81)");
     await page.locator("#calcInput").press("Enter");
     eq(await val(),"= 9","sidebar keyboard input");
@@ -115,6 +121,8 @@ function eq(got,want,msg){assert.equal(got,want,msg);}
     assert.match(await read(),/0\.224041/);
     await mode("exact"); await page.locator("#exactCalc").click();
     await page.waitForFunction(()=>document.querySelector("#calcModeOut")?.textContent === "5·√2");
+    await page.locator("#exactExpr").fill("5!!"); await page.locator("#exactCalc").click();
+    await page.waitForFunction(()=>document.querySelector("#calcModeOut")?.textContent.includes("وضع الحساب"));
     await page.locator("#exactExpr").fill("pi/3+pi/6"); await page.locator("#exactCalc").click();
     await page.waitForFunction(()=>document.querySelector("#calcModeOut")?.textContent.includes("π"));
     await page.locator("#exactExpr").fill("x^3+2*x"); await page.locator("#exactOperation").selectOption("derivative");
