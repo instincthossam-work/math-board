@@ -29,6 +29,7 @@
       <button data-tool="circle">◯ دائرة</button>
       <button data-tool="triangle">△ مثلث</button>
       <button data-tool="text">T نص</button>
+      <button data-tool="handwriting">✍ حسّن الخط</button>
     </div></section>
     <section><h2>أدوات هندسية</h2><div class="tools" id="measureTools">
       <button data-tool="ruler">📏 مسطرة</button>
@@ -49,6 +50,7 @@
       <button data-panel="timerPanel">⏱ مؤقت</button>
       <button data-panel="calcPanel">🧮 حاسبة ورسم</button>
       <button data-panel="projectPanel">🗂 مشروع</button>
+      <button data-panel="handwritingPanel">✍ تحسين الخط</button>
     </div></section>
     <section class="hint">اختصارات: Ctrl+Z للتراجع، Ctrl+Y للإعادة، واختر «نص» ثم انقر على السبورة للكتابة. كل مربع شبكة = وحدة واحدة في القياس.</section>
   </aside>
@@ -155,9 +157,34 @@
     <button id="exportPngBtn2" class="wide">🖼 تصدير الصفحة الحالية PNG</button>
     <p class="mini">ملف المشروع يحفظ الصفحات كصور قابلة للاستكمال والتعليق بعد الاستيراد.</p>
   </aside>
+  <aside class="panel" id="handwritingPanel" hidden>
+    <h2>تحسين الخط اليدوي <button class="close" data-close>✕</button></h2>
+    <p class="mini">اختر أداة «حسّن الخط» واكتب على السبورة بخطك العادي، وبعد رفع القلم هنعرض معاينة. التعرّف الأصلي في المتصفح يُستخدم إن وُجد؛ غير كده المحرك تجريبي وتصحح النص بنفسك قبل الاستبدال.</p>
+    <label>النص المتعرف عليه (قابل للتصحيح)
+      <textarea id="hwText" rows="2" placeholder="مثال: محمد يلعب في الحديقة"></textarea></label>
+    <div class="chips" id="hwPredictions" aria-live="polite"></div>
+    <p class="mini" id="hwStatus">لسه ما كتبتش بأداة تحسين الخط.</p>
+    <div class="row">
+      <button id="hwRecognizeBtn">تعرّف على الخط</button>
+      <button id="hwBeautifyBtn" class="primary">تجميل خطي</button>
+    </div>
+    <div class="row">
+      <button id="hwReplaceBtn" class="primary">استبدال بخط أنيق</button>
+      <button id="hwKeepBtn">إبقاء الأصل</button>
+    </div>
+    <div class="row">
+      <button id="hwUndoBtn">↩ تراجع عن التحسين</button>
+      <label>المحاذاة <select id="hwAlign">
+        <option value="">تلقائية</option><option value="right">يمين</option>
+        <option value="center">وسط</option><option value="left">يسار</option></select></label>
+    </div>
+    <label class="check"><input type="checkbox" id="hwAuto" checked> تعرّف تلقائي بعد رفع القلم</label>
+  </aside>
+
 </main>
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="handwriting.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

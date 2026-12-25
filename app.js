@@ -202,6 +202,8 @@ if (typeof document !== "undefined") {
   let tool = "pen", color = PALETTE[0], width = 4, drawing = false, start = null, snapshot = null;
   let pages = [createPage()], current = 0;
   let protractorPoints = [];
+  const hwSession = window.Handwriting ? new window.Handwriting.HandwritingSession() : null;
+  let hwStroke = null, hwBaseSnapshot = null, hwTimer = null;
 
   function status(msg) { $("status").textContent = msg || ""; }
   function drawGrid() {
@@ -324,9 +326,11 @@ if (typeof document !== "undefined") {
       }
       return;
     }
+    if (tool === "handwriting" && hwSession && !hwSession.strokes.length) hwBaseSnapshot = canvas.toDataURL();
     pushHistory(); drawing = true; start = p; snapshot = canvas.toDataURL();
+    if (tool === "handwriting") hwStroke = [{ ...p, t: event.timeStamp, pressure: event.pressure || 0.5 }];
     canvas.setPointerCapture(event.pointerId); style(); ctx.beginPath(); ctx.moveTo(p.x, p.y);
-    if (tool === "pen" || tool === "eraser") { ctx.lineTo(p.x + 0.1, p.y + 0.1); ctx.stroke(); }
+    if (tool === "pen" || tool === "eraser" || tool === "handwriting") { ctx.lineTo(p.x + 0.1, p.y + 0.1); ctx.stroke(); }
   });
   canvas.addEventListener("pointermove", event => {
     const p = pos(event);
@@ -336,7 +340,8 @@ if (typeof document !== "undefined") {
       return;
     }
     if (!drawing) return;
-    if (tool === "pen" || tool === "eraser") {
+    if (tool === "pen" || tool === "eraser" || tool === "handwriting") {
+      if (tool === "handwriting" && hwStroke) hwStroke.push({ ...p, t: event.timeStamp, pressure: event.pressure || 0.5 });
       ctx.strokeStyle = tool === "eraser" ? "#fff" : color;
       ctx.lineWidth = tool === "eraser" ? width * 5 : width;
       ctx.lineTo(p.x, p.y); ctx.stroke();
@@ -354,6 +359,11 @@ if (typeof document !== "undefined") {
     drawing = false;
     if (tool === "ruler" && start) status(`المسافة = ${formatNumber(distance(start, pos(event)) / GRID)} وحدة`);
     if (tool === "compass" && start) status(`نصف القطر = ${formatNumber(distance(start, pos(event)) / GRID)} وحدة`);
+    if (tool === "handwriting" && hwSession && hwStroke) {
+      hwSession.addStroke(hwStroke, { color, width }); hwStroke = null;
+      $("hwStatus").textContent = `اتسجلت ${hwSession.strokes.length} ضربة قلم.`;
+      if ($("hwAuto").checked) { clearTimeout(hwTimer); hwTimer = setTimeout(hwRecognize, 900); }
+    }
     setTimeout(save, 60); // انتظر آخر معاينة مرسومة من اللقطة
   }
   canvas.addEventListener("pointerup", endDraw);
@@ -375,6 +385,67 @@ if (typeof document !== "undefined") {
   });
   $("customColor").oninput = e => { color = e.target.value; };
   $("width").oninput = e => { width = clampWidth(e.target.value); $("widthValue").textContent = width; };
+
+  /* ---------- تحسين الخط اليدوي ---------- */
+  function hwShowPredictions() {
+    const box = $("hwPredictions"); box.innerHTML = "";
+    if (!window.Handwriting) return;
+    for (const w of window.Handwriting.predictWords($("hwText").value)) {
+      const b = document.createElement("button"); b.textContent = w;
+      b.onclick = () => { const parts = $("hwText").value.trim().split(/\s+/);
+        parts[parts.length - 1] = w; $("hwText").value = parts.join(" ") + " "; hwShowPredictions(); };
+      box.appendChild(b);
+    }
+  }
+  async function hwRecognize() {
+    if (!hwSession || !hwSession.strokes.length) { status("اكتب بأداة «حسّن الخط» الأول"); return; }
+    $("hwStatus").textContent = "جاري التعرّف على الخط…";
+    const r = await window.Handwriting.recognizeHandwriting(hwSession.strokes, { languages: ["ar", "en"] });
+    if (r.text) $("hwText").value = r.text;
+    $("hwStatus").textContent = r.isMock
+      ? "المحرك التجريبي شغال لأن المتصفح ده ما فيهوش معرّف خط يدوي عربي — اكتب النص الصحيح في المعاينة ثم اختر الاستبدال أو التجميل."
+      : `اتعرفنا على النص بثقة تقريبية ${Math.round((r.confidence || 0) * 100)}٪ — راجعه وصححه قبل الاستبدال.`;
+    hwShowPredictions();
+    document.querySelector('[data-panel="handwritingPanel"]').click();
+  }
+  function hwDrawStrokes(strokes) {
+    for (const s of strokes) {
+      ctx.save(); ctx.strokeStyle = s.color || color; ctx.lineWidth = s.width || width;
+      ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.beginPath();
+      s.points.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
+      ctx.stroke(); ctx.restore();
+    }
+  }
+  function hwApply(draw) {
+    if (!hwSession || !hwSession.strokes.length || !hwBaseSnapshot) { status("مفيش كتابة يدوية مسجلة لسه"); return; }
+    pushHistory(); // التراجع العام يرجع الأصل
+    const base = hwBaseSnapshot;
+    withSnapshot(base, () => { draw(); save(); });
+  }
+  $("hwRecognizeBtn").onclick = hwRecognize;
+  $("hwText").oninput = hwShowPredictions;
+  $("hwBeautifyBtn").onclick = () => hwApply(() => {
+    hwSession.beautify({ grid: GRID }); hwDrawStrokes(hwSession.strokes);
+    status("اتجمّل خطك: تنعيم وتثبيت خط أساس وضبط ميل ومسافات. التراجع يرجع الأصل.");
+  });
+  $("hwReplaceBtn").onclick = () => {
+    const text = $("hwText").value.trim();
+    if (!text) { status("اكتب أو صحح النص في المعاينة الأول"); return; }
+    const layout = hwSession && hwSession.replacementLayout(text,
+      { align: $("hwAlign").value || undefined });
+    if (!layout) { status("مفيش كتابة يدوية مسجلة لسه"); return; }
+    hwApply(() => {
+      ctx.save(); ctx.fillStyle = color; ctx.textAlign = layout.canvasAlign;
+      ctx.direction = layout.dir;
+      ctx.font = `${layout.fontSize}px "Noto Kufi Arabic","Segoe UI",system-ui,sans-serif`;
+      ctx.fillText(layout.text, layout.x, layout.y); ctx.restore();
+      status("اتبدلت الكتابة بنص أنيق بمحاذاة مضبوطة. التراجع يرجع الأصل.");
+    });
+  };
+  $("hwKeepBtn").onclick = () => { if (hwSession) hwSession.clear(); hwBaseSnapshot = null;
+    $("hwStatus").textContent = "سبنا الأصل زي ما هو."; };
+  $("hwUndoBtn").onclick = undo;
+
   $("grid").onchange = () => restore(canvas.toDataURL());
   $("undoBtn").onclick = undo; $("redoBtn").onclick = redo;
   $("clearBtn").onclick = () => { if (confirm("مسح الصفحة الحالية؟")) { pushHistory(); blank(); save(); } };

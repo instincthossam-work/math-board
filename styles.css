@@ -64,3 +64,6 @@ canvas#board{display:block;width:100%;height:auto;aspect-ratio:8/5;background:#f
   #timerDisplay{font-size:48px}
 }
 @media print{.topbar,.toolbar,.panel,.pages,#status{display:none}}
+
+#hwText{width:100%;font-size:20px;line-height:1.6;padding:8px;border-radius:10px}
+#hwPredictions button{font-size:16px}
