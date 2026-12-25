@@ -245,6 +245,8 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
         return [50 + Math.cos(a)*30, 50 + Math.sin(a)*42]; }),
       [[30,50],[70,50]]],
     "k": [[[30,8],[30,92]], [[72,30],[34,58],[74,92]]],
+    "m": [[[16,92],[16,16],[18,38],[32,20],[44,36],[44,92],[46,38],[60,20],[74,36],[74,92]]],
+    "س": [[[88,44],[72,44],[70,28],[56,44],[42,44],[40,28],[27,44],[14,44],[17,74],[42,93],[72,90],[88,68]]],
   };
   let seed = 7;
   const jitter = () => { seed = (seed * 1103515245 + 12345) % 2147483648;
@@ -1079,6 +1081,56 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     assert.strictEqual(H.recognizeMathExpression(drawExpr("5")).text, "5");
     assert.strictEqual(H.recognizeMathExpression(drawExpr("θ")).text, "θ");
     assert.strictEqual(H.recognizeMathExpression(drawExpr("e")).text, "e");
+  });
+
+  /* --- حرف m (الميل/الكتلة): ثلاث سيقان وقوسان علويان --- */
+  check("local recognizer: drawn m glyph, stem+arches, rounded and pointed variants", () => {
+    const r = H.recognizeGlyph(drawGlyph("m", 50, 50, 100));
+    assert.strictEqual(r.char, "m", `m read as ${r.char}`);
+    assert.ok(r.confidence > 0.35, `m confidence ${r.confidence}`);
+    const stemArches = H.recognizeGlyph([stroke([[16,14],[16,92]]),
+      stroke([[16,40],[30,18],[44,36],[44,92],[46,38],[60,18],[74,36],[74,92]])]);
+    assert.strictEqual(stemArches.char, "m", `stem+arches m read as ${stemArches.char}`);
+    const rounded = H.recognizeGlyph([stroke(
+      [[14,92],[14,24],[16,40],[28,22],[42,34],[42,92],[44,36],[58,22],[72,34],[72,92]])]);
+    assert.strictEqual(rounded.char, "m", `rounded m read as ${rounded.char}`);
+    const pointed = H.recognizeGlyph([stroke(
+      [[16,92],[16,18],[30,42],[44,18],[44,92],[44,42],[58,42],[72,18],[72,92]])]);
+    assert.strictEqual(pointed.char, "m", `pointed m read as ${pointed.char}`);
+  });
+  check("local recognizer: m in expressions m+1, 2m, m=3, f(m), mx", () => {
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("m+1")).text, "m+1");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("2m")).text, "2m");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("m=3")).text, "m=3");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("f(m)")).text, "f(m)");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("mx")).text, "mx");
+    const arabic = H.recognizeMathExpression(drawExpr("m=2"),
+      { arabicIndic: true });
+    assert.strictEqual(arabic.text, "m=٢", `got ${arabic.text}`);
+    const reversed = H.recognizeMathExpression(drawExpr("m+1").reverse());
+    assert.strictEqual(reversed.text, "m+1");
+  });
+  check("local recognizer: m exponent m^2, subscript, fraction, absolute", () => {
+    const sq = H.recognizeMathExpression(
+      [...drawGlyph("m", 0, 0, 90), ...drawGlyph("2", 98, 0, 48)]);
+    assert.strictEqual(sq.text, "m^2", `got ${sq.text}`);
+    const sub = H.recognizeMathExpression(
+      [...drawGlyph("m", 0, 0, 90), ...drawGlyph("1", 95, 48, 48)]);
+    assert.strictEqual(sub.text, "m_1", `got ${sub.text}`);
+    const frac = H.recognizeMathExpression(drawFraction("m", "2").strokes);
+    assert.strictEqual(frac.text, "(m)/(2)", `got ${frac.text}`);
+    const abs = H.recognizeMathExpression(drawAbsolute("m").strokes);
+    assert.strictEqual(abs.text, "|m|", `got ${abs.text}`);
+  });
+  check("local recognizer: m logic does not claim n, π, k, t, x, س", () => {
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("n")).text, "n");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("n+1")).text, "n+1");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("π")).text, "π");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("k")).text, "k");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("k=3")).text, "k=3");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("t")).text, "t");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("x")).text, "x");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("س")).text, "س");
   });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
