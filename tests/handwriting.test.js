@@ -474,5 +474,71 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
       H.recognizeMathExpression([...innerFrac.strokes, outerBar, ...den]).text,
       "((1)/(2))/(3)");
   });
+  /* --- دليل جذر مرسوم: رقم صغير مرتفع في شق علامة √ قبلها --- */
+  function drawIndexedRadical(index, radicand, ox = 200, oy = 0, size = 90,
+      separateBar = false) {
+    const rad = drawRadical(radicand, ox, oy, size, separateBar);
+    const isz = size * 0.46, step = isz * 0.78, out = [...rad.strokes];
+    [...index].forEach((ch, i) =>
+      out.push(...drawGlyph(ch, ox - 6 - ([...index].length - i) * step,
+        oy + size * 0.02, isz)));
+    return { strokes: out, width: rad.width };
+  }
+  check("local recognizer: drawn root index ³√27, ⁴√16, ⁵√32 reads as index not coefficient", () => {
+    assert.strictEqual(
+      H.recognizeMathExpression(drawIndexedRadical("3", "27").strokes).text,
+      "³√(27)");
+    assert.strictEqual(
+      H.recognizeMathExpression(drawIndexedRadical("4", "16").strokes).text,
+      "⁴√(16)");
+    assert.strictEqual(
+      H.recognizeMathExpression(drawIndexedRadical("5", "32").strokes).text,
+      "⁵√(32)");
+    const arabic = H.recognizeMathExpression(
+      drawIndexedRadical("3", "9").strokes, { arabicIndic: true });
+    assert.strictEqual(arabic.text, "³√(٩)", `got ${arabic.text}`);
+  });
+  check("local recognizer: multi-digit root index and separate vinculum", () => {
+    assert.strictEqual(
+      H.recognizeMathExpression(drawIndexedRadical("12", "8").strokes).text,
+      "¹²√(8)");
+    assert.strictEqual(
+      H.recognizeMathExpression(
+        drawIndexedRadical("3", "27", 200, 0, 90, true).strokes).text,
+      "³√(27)");
+  });
+  check("local recognizer: root index inside expression, coefficient before it", () => {
+    const coef = H.recognizeMathExpression(
+      [...drawGlyph("2", 0, 0, 90), ...drawIndexedRadical("3", "27", 170).strokes]);
+    assert.strictEqual(coef.text, "2³√(27)", `got ${coef.text}`);
+    const rad = drawIndexedRadical("3", "27", 60);
+    const after = H.recognizeMathExpression([...rad.strokes,
+      ...drawGlyph("+", 60 + rad.width + 16, 0, 90),
+      ...drawGlyph("1", 60 + rad.width + 122, 0, 90)]);
+    assert.strictEqual(after.text, "³√(27)+1", `got ${after.text}`);
+    const squared = H.recognizeMathExpression([...rad.strokes,
+      ...drawGlyph("2", 60 + rad.width + 15, 2, 46)]);
+    assert.strictEqual(squared.text, "³√(27)^2", `got ${squared.text}`);
+  });
+  check("local recognizer: root index logic does not break coefficient, plain radical, scripts", () => {
+    const coef = H.recognizeMathExpression(
+      [...drawGlyph("2", 0, 0, 90), ...drawRadical("9", 112, 0, 90).strokes]);
+    assert.strictEqual(coef.text, "2√(9)", `got ${coef.text}`);
+    const smallLowCoef = H.recognizeMathExpression(
+      [...drawGlyph("2", 150, 48, 44), ...drawRadical("9", 200, 0, 90).strokes]);
+    assert.strictEqual(smallLowCoef.text, "2√(9)", `got ${smallLowCoef.text}`);
+    assert.strictEqual(
+      H.recognizeMathExpression(drawRadical("9", 0, 0, 90).strokes).text, "√(9)");
+    const sup = H.recognizeMathExpression(
+      [...drawGlyph("x", 0, 0, 90), ...drawGlyph("2", 98, 0, 48),
+       ...drawRadical("9", 210, 0, 90).strokes]);
+    assert.strictEqual(sup.text, "x^2√(9)", `got ${sup.text}`);
+    const sub = H.recognizeMathExpression(
+      [...drawGlyph("x", 0, 0, 90), ...drawGlyph("1", 95, 48, 48)]);
+    assert.strictEqual(sub.text, "x_1", `got ${sub.text}`);
+    const implicit = H.recognizeMathExpression(
+      [...drawGlyph("3", 0, 0, 90), ...drawGlyph("x", 105, 0, 90)]);
+    assert.strictEqual(implicit.text, "3x", `got ${implicit.text}`);
+  });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });

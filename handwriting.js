@@ -561,7 +561,7 @@ function groupStrokesIntoGlyphs(strokes) {
   return glyphs.sort((a, c) => a.bounds.minX - c.bounds.minX);
 }
 const LOCAL_NOTE = "تعرّف محلي على الأرقام والرموز الرياضية والكسور والأسس " +
-  "والأدلة السفلية والجذور المرسومة فقط، بلا إنترنت؛ الكلمات العربية تحتاج تصحيحًا يدويًا في المعاينة أو معرّف متصفح.";
+  "والأدلة السفلية والجذور المرسومة وأدلتها (³√) فقط، بلا إنترنت؛ الكلمات العربية تحتاج تصحيحًا يدويًا في المعاينة أو معرّف متصفح.";
 
 /* ضربات جهة واحدة من خط كسر: بذرة قريبة من الخط ثم توسّع عنقودي بعيدًا عنه
    (يضم أجزاء الرمز الواحد كشرطة + الأفقية وسالب البسط) */
@@ -680,6 +680,43 @@ function radicalSignGeometry(stroke) {
   return { bounds: b, dip, riseX, barY: b.minY, barEndX,
     vinculum: barEndX - riseX >= 0.45 * h };
 }
+const SUPERSCRIPT_DIGITS = { "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴",
+  "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹" };
+/* دليل جذر مرسوم (³√): أرقام صغيرة مرتفعة ملاصقة لشق العلامة يسار صعودها،
+   قمّتها قرب خط الجذر وقاعها فوق منتصف العلامة بوضوح. المعامل كامل الحجم
+   على خط الأساس، والمعامل الصغير المنخفض، وأسّ الحد السابق المتباعد عن
+   العلامة لا يُدّعون دليلًا؛ سلسلة أرقام متلاصقة تُقرأ دليلًا متعددًا.
+   الإخراج بصيغة عرض الجذر الحالية نفسها: ³√(27) و⁴√(16) و¹²√(8). */
+function radicalIndexGlyphs(items, claimed, geo) {
+  const h = geo.bounds.height, top = geo.bounds.minY;
+  const zone = items.filter(i => !claimed.has(i.stroke) &&
+    i.bounds.height <= 0.75 * h &&
+    i.bounds.maxY <= top + 0.75 * h && i.bounds.minY >= top - 0.4 * h &&
+    i.bounds.maxX <= geo.riseX + 0.1 * h &&
+    i.bounds.minX >= geo.bounds.minX - 2.4 * h);
+  if (!zone.length) return [];
+  const glyphs = groupStrokesIntoGlyphs(zone.map(i => i.stroke))
+    .filter(g => g.bounds.height >= 0.16 * h && g.bounds.height <= 0.62 * h &&
+      g.bounds.maxY <= top + 0.68 * h && g.bounds.minY <= top + 0.45 * h &&
+      (g.bounds.minX + g.bounds.maxX) / 2 < geo.riseX - 0.05 * h)
+    .sort((a, c) => c.bounds.maxX - a.bounds.maxX);
+  const chain = [];
+  let edge = geo.bounds.minX; // ملاصقة للعلامة أو داخل شقّها
+  for (const g of glyphs) {
+    if (g.bounds.maxX < edge - (chain.length ? 0.45 : 0.55) * h) break;
+    if (chain.length && (g.bounds.height < 0.55 * chain[0].bounds.height ||
+        g.bounds.height > 1.8 * chain[0].bounds.height)) break;
+    const r = recognizeGlyph(g.strokes, { minSize: 8 });
+    /* موضع الدليل رقمي حتمًا: بديل رقمي قريب الثقة يغلب حرفًا مشابهًا (5/ع) */
+    const digit = /^[0-9]$/.test(r.char || "") ? r
+      : (r.alternatives || []).find(a => /^[0-9]$/.test(a.char) &&
+          a.confidence >= 0.5 * r.confidence);
+    if (!digit) break;
+    chain.push({ ...g, char: digit.char, confidence: digit.confidence });
+    edge = g.bounds.minX;
+  }
+  return chain.reverse();
+}
 /* جذر مرسوم: علامة √ وخط فوق المُجذَّر؛ ما تحت الخط ويمين الصعود وداخل
    ارتفاع العلامة يُدّعى مُجذَّرًا ويُقرأ بعودية (كسور وأسس وجذور داخله).
    خط كسر خارجي أعرض من خط الجذر لا يُبتلع، والعلامة بلا مُجذَّر تبقى رمزًا. */
@@ -716,13 +753,28 @@ function detectRadicals(strokes) {
       if (b.maxY > geo.bounds.maxY + 0.3 * h) return false;
       if (b.width > span + 0.35 * h && b.height <= Math.max(7, 0.16 * b.width))
         return false; // خط كسر خارجي لا مُجذَّر
+      /* رقم صغير مرتفع يسار الصعود دليل جذر محتمل لا مُجذَّر */
+      if (cx < geo.riseX + 0.05 * h && b.height <= 0.62 * h &&
+          b.maxY <= geo.bounds.minY + 0.68 * h) return false;
       return true;
     });
     if (!radicand.length) continue;
+    const claimedHere = new Set([...claimed, item.stroke,
+      ...(barStroke ? [barStroke.stroke] : []),
+      ...radicand.map(i => i.stroke)]);
+    const indexGlyphs = radicalIndexGlyphs(items, claimedHere, geo);
+    const indexStrokes = indexGlyphs.flatMap(g => g.strokes);
     const all = [item, ...(barStroke ? [barStroke] : []), ...radicand];
     all.forEach(i => claimed.add(i.stroke));
-    radicals.push({ bounds: strokeBounds(all.map(i => i.stroke)),
-      signBounds: geo.bounds, barY: geo.barY, strokeCount: all.length,
+    indexStrokes.forEach(s => claimed.add(s));
+    radicals.push({ bounds: strokeBounds(
+        [...all.map(i => i.stroke), ...indexStrokes]),
+      signBounds: geo.bounds, barY: geo.barY,
+      strokeCount: all.length + indexStrokes.length,
+      index: indexGlyphs.map(g => SUPERSCRIPT_DIGITS[g.char]).join(""),
+      indexConfidence: indexGlyphs.length
+        ? indexGlyphs.reduce((a, g) => a + g.confidence, 0) / indexGlyphs.length
+        : null,
       radicand: radicand.map(i => i.stroke) });
   }
   return { radicals, rest: (strokes || []).filter(s => !claimed.has(s)) };
@@ -798,7 +850,9 @@ function recognizeMathExpression(strokes, options = {}) {
   const radicalTokens = radicals.map(r => {
     const inner = recognizeMathExpression(r.radicand, options);
     allGlyphs.push(...inner.glyphs);
-    return { char: `√(${inner.text || "؟"})`, confidence: inner.confidence,
+    return { char: `${r.index || ""}√(${inner.text || "؟"})`,
+      confidence: r.indexConfidence == null ? inner.confidence
+        : (inner.confidence + r.indexConfidence) / 2,
       alternatives: [], bounds: r.bounds, sortX: r.bounds.minX, radical: true,
       raised: false, centerY: (r.bounds.minY + r.bounds.maxY) / 2,
       strokeCount: r.strokeCount };
