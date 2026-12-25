@@ -1109,6 +1109,7 @@ if (typeof document !== "undefined") {
   $("featuresBtn").onclick = () => {
     $("featuresDrawer").hidden = !$("featuresDrawer").hidden;
     $("featuresBtn").setAttribute("aria-expanded", String(!$("featuresDrawer").hidden));
+    if (!$("featuresDrawer").hidden) $("drawerSearch").focus();
   };
   document.addEventListener("keydown", e => {
     if (e.key !== "Escape") return;
@@ -1116,7 +1117,22 @@ if (typeof document !== "undefined") {
     $("featuresBtn").setAttribute("aria-expanded", "false");
     document.querySelectorAll(".panel").forEach(p => { p.hidden = true; });
   });
-  $("drawerClose").onclick = () => { $("featuresDrawer").hidden = true; };
+  $("drawerClose").onclick = () => { $("featuresDrawer").hidden = true;
+    $("featuresBtn").setAttribute("aria-expanded", "false"); };
+  $("drawerSearch").addEventListener("input", e => {
+    const q = e.target.value.trim().toLowerCase(); let any = false;
+    document.querySelectorAll("#featuresDrawer .drawer-grid > section").forEach(sec => {
+      let secAny = false;
+      sec.querySelectorAll("button").forEach(btn => {
+        const hit = !q || btn.textContent.toLowerCase().includes(q);
+        btn.hidden = !hit; if (hit) secAny = true;
+      });
+      const titleHit = !q || (sec.querySelector("h2")?.textContent || "").toLowerCase().includes(q);
+      if (titleHit) sec.querySelectorAll("button").forEach(btn => { btn.hidden = false; secAny = true; });
+      sec.hidden = !secAny; if (secAny) any = true;
+    });
+    $("drawerEmpty").hidden = any;
+  });
   $("customizeBtn").onclick = () => {
     $("featuresDrawer").hidden = true;
     const panel = $("customizePanel"), was = panel.hidden;

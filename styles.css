@@ -239,3 +239,19 @@ body.writing .topbar{opacity:.12;pointer-events:none;transition:opacity .25s}
 .calc-memory-row #calcConstSel{flex:1;min-width:130px}
 .calc-credit{font-size:11px;color:#94a3b8;margin:8px 0 2px}
 .row.wrap{flex-wrap:wrap}
+
+/* درج مزايا شبكي: كل الفئات ظاهرة فورًا بلا عمود طويل */
+.toolbar#featuresDrawer{width:min(980px,96vw);padding:14px;overflow:hidden;display:flex;flex-direction:column}
+.toolbar#featuresDrawer[hidden]{display:none}
+.drawer-head{position:sticky;top:0;z-index:2;background:#fff;padding:2px 0 10px;gap:10px}
+.drawer-head strong{font-size:19px;white-space:nowrap}
+#drawerSearch{flex:1;min-width:120px;padding:10px 12px;border:2px solid #c7d2fe;border-radius:11px;font:inherit;background:#f8fafc}
+#featuresDrawer .drawer-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;overflow-y:auto;padding-inline-end:2px;align-content:start}
+#featuresDrawer section{background:#f8fafc;border:1px solid #e0e7ff;border-radius:14px;padding:10px;margin:0}
+#featuresDrawer section h2{margin:0 0 8px;font-size:15px}
+#featuresDrawer .tools{grid-template-columns:1fr 1fr;gap:6px}
+#featuresDrawer .tools button{padding:7px 6px;font-size:14px;line-height:1.25}
+#featuresDrawer .hint{grid-column:1/-1}
+#featuresDrawer [hidden]{display:none!important}
+@media(max-width:900px){#featuresDrawer .drawer-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.toolbar#featuresDrawer{width:96vw;padding:10px}#featuresDrawer .drawer-grid{grid-template-columns:1fr}.drawer-head{flex-wrap:wrap}#drawerSearch{order:3;flex-basis:100%}}
