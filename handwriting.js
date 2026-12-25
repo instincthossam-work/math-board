@@ -92,8 +92,14 @@ function groupStrokesIntoLines(strokes) {
       const centerGap = Math.abs((l.bounds.minY + l.bounds.maxY) / 2 -
         (item.bounds.minY + item.bounds.maxY) / 2);
       const typical = Math.max(l.bounds.height || 1, item.bounds.height || 1);
+      /* نقطة صغيرة محاذية أفقيًا لضربة في السطر (نقطة ! أو ÷) لا تفتح
+         سطرًا وحدها ولو ابتعدت عن خطها قليلًا */
+      const icx = (item.bounds.minX + item.bounds.maxX) / 2;
+      const dotMerge = item.bounds.height < 0.22 * typical &&
+        item.bounds.width < 0.22 * typical && centerGap < 1.7 * typical &&
+        icx >= l.bounds.minX - 0.3 * typical && icx <= l.bounds.maxX + 0.3 * typical;
       return overlap > 0.3 * Math.min(l.bounds.height || 1, item.bounds.height || 1) ||
-        centerGap < typical;
+        centerGap < typical || dotMerge;
     });
     if (line) { line.strokes.push(item.stroke); line.bounds = strokeBounds(line.strokes); }
     else lines.push({ strokes: [item.stroke], bounds: item.bounds });
@@ -413,6 +419,11 @@ const GLYPH_TEMPLATES = [
          [[0.7, 0.06], [0.3, 0.94]]]],
   ["≠", [[[0.12, 0.32], [0.88, 0.32]], [[0.12, 0.62], [0.88, 0.62]],
          [[0.3, 0.06], [0.7, 0.94]]]],
+  /* مضروب: خط عمودي (مستقيم أو مائل أو بخطاف كالواحد) فوق نقطة؛
+     النقطة هي الفارق عن 1 و|، ونقطة i فوق الخط لا تحققه */
+  ["!", [[[0.5, 0.06], [0.5, 0.68]], [[0.47, 0.88], [0.53, 0.94]]]],
+  ["!", [[[0.45, 0.06], [0.53, 0.7]], [[0.48, 0.88], [0.54, 0.94]]]],
+  ["!", [[[0.3, 0.26], [0.53, 0.06], [0.54, 0.68]], [[0.5, 0.88], [0.56, 0.94]]]],
   ["√", [[[0.05, 0.55], [0.26, 0.56], [0.41, 0.9], [0.62, 0.1], [0.96, 0.1]]]],
   ["%", [arcPts(0.25, 0.25, 0.17, 0.17, 0, Math.PI * 2, 12),
          [[0.8, 0.08], [0.2, 0.92]], arcPts(0.75, 0.75, 0.17, 0.17, 0, Math.PI * 2, 12)]],
@@ -543,10 +554,14 @@ function groupStrokesIntoGlyphs(strokes) {
   if (!items.length) return [];
   const heights = items.map(i => i.bounds.height).sort((a, c) => a - c);
   const refH = Math.max(heights[Math.floor(heights.length * 0.75)] || 1, 1);
+  /* النقط الصغيرة (نقطة ! ونقطتا ÷) تُعالج بعد الضربات الكبيرة: لو سبق
+     مركزها مركز خطها باهتزاز بسيط انفصلت عنه وصارت نقطة عشرية وهمية */
+  const isTiny = i => i.bounds.width < 0.22 * refH && i.bounds.height < 0.22 * refH;
+  const ordered = items.filter(i => !isTiny(i)).concat(items.filter(isTiny));
   const glyphs = [];
-  for (const item of items) {
+  for (const item of ordered) {
     const ib = item.bounds, icx = (ib.minX + ib.maxX) / 2;
-    const tiny = ib.width < 0.22 * refH && ib.height < 0.22 * refH;
+    const tiny = isTiny(item);
     const target = glyphs.find(g => {
       const gb = g.bounds;
       const combinedW = Math.max(gb.maxX, ib.maxX) - Math.min(gb.minX, ib.minX);
@@ -571,7 +586,7 @@ function groupStrokesIntoGlyphs(strokes) {
   return glyphs.sort((a, c) => a.bounds.minX - c.bounds.minX);
 }
 const LOCAL_NOTE = "تعرّف محلي على الأرقام والرموز الرياضية والكسور والأسس " +
-  "والأدلة السفلية والجذور المرسومة وأدلتها (³√) والقيمة المطلقة |x| وعلاقات المتباينات ≤/≥/≠ فقط، بلا إنترنت؛ الكلمات العربية تحتاج تصحيحًا يدويًا في المعاينة أو معرّف متصفح.";
+  "والأدلة السفلية والجذور المرسومة وأدلتها (³√) والقيمة المطلقة |x| وعلاقات المتباينات ≤/≥/≠ والمضروب 5! فقط، بلا إنترنت؛ الكلمات العربية تحتاج تصحيحًا يدويًا في المعاينة أو معرّف متصفح.";
 
 /* ضربات جهة واحدة من خط كسر: بذرة قريبة من الخط ثم توسّع عنقودي بعيدًا عنه
    (يضم أجزاء الرمز الواحد كشرطة + الأفقية وسالب البسط) */
@@ -923,7 +938,7 @@ function renderLineTokens(tokens) {
   for (let i = 0; i < sorted.length; i++) {
     const t = sorted[i], prev = sorted[i - 1];
     const baseOk = prev && (prev.fraction || prev.radical || prev.absolute || prev.char === "×" ||
-      /[0-9٠-٩A-Za-zسصعπ)]/.test(prev.char || ""));
+      /[0-9٠-٩A-Za-zسصعπ)!]/.test(prev.char || ""));
     /* الدليل بعد متغير/قوس/مركّب/أس فقط: رقم عادي صغير منخفض بعد رقم
        (21) ونقطة عشرية وعلامة ضرب لا تصير دليلًا */
     const subBaseOk = prev && (prev.fraction || prev.radical || prev.absolute || prev.raised ||
@@ -1019,7 +1034,7 @@ function recognizeMathExpression(strokes, options = {}) {
           g.bounds.minY <= topRef + (r.char === "-" ? 0.5 : 0.38) * maxH &&
           /* سالب الأس أضيق بوضوح من سالب العملية العادي */
           (r.char !== "-" || g.bounds.width <= 0.6 * maxH) &&
-          !/[=<>≤≥≠+×÷/|]/.test(r.char || "") };
+          !/[=<>≤≥≠+×÷/|!]/.test(r.char || "") };
       tokens.push(token); allGlyphs.push(token);
     }
     lines.push({ tokens, height: line.bounds.height,

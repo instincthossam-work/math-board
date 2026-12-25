@@ -232,6 +232,7 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
       Array.from({length: 13}, (_, i) => { const a = i/12*Math.PI*2;
         return [74 + Math.cos(a)*16, 74 + Math.sin(a)*16]; })],
     "x": [[[30,10],[48,34],[60,62],[74,90]], [[74,12],[56,36],[42,64],[28,88]]],
+    "!": [[[50,8],[50,68]], [[47,88],[53,94]]],
   };
   let seed = 7;
   const jitter = () => { seed = (seed * 1103515245 + 12345) % 2147483648;
@@ -659,6 +660,67 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     assert.strictEqual(H.recognizeMathExpression(drawExpr("4×2=8")).text, "4×2=8");
     assert.strictEqual(H.recognizeMathExpression(drawExpr("12÷3=4")).text, "12÷3=4");
     assert.strictEqual(H.recognizeMathExpression(drawExpr("3/4")).text, "3/4");
+  });
+  /* --- مضروب مرسوم !: خط عمودي فوق نقطة --- */
+  check("local recognizer: drawn factorial ! glyph, slanted and hooked variants", () => {
+    const r = H.recognizeGlyph(drawGlyph("!", 50, 50, 100));
+    assert.strictEqual(r.char, "!", `factorial read as ${r.char}`);
+    assert.ok(r.confidence > 0.35, `! confidence ${r.confidence}`);
+    const slanted = H.recognizeGlyph(
+      [stroke([[46,8],[54,68]]), stroke([[48,88],[54,94]])]);
+    assert.strictEqual(slanted.char, "!", `slanted ! read as ${slanted.char}`);
+    const hooked = H.recognizeGlyph(
+      [stroke([[30,28],[52,8],[54,68]]), stroke([[50,88],[56,94]])]);
+    assert.strictEqual(hooked.char, "!", `hooked ! read as ${hooked.char}`);
+  });
+  check("local recognizer: factorial in expressions 5!, 3!+2, (3+1)!, 5!!, 10!", () => {
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("5!")).text, "5!");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("3!+2")).text, "3!+2");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("(3+1)!")).text, "(3+1)!");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("5!!")).text, "5!!");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("10!")).text, "10!");
+    const arabic = H.recognizeMathExpression(drawExpr("5!"),
+      { arabicIndic: true });
+    assert.strictEqual(arabic.text, "٥!", `got ${arabic.text}`);
+    const reversed = H.recognizeMathExpression(drawExpr("5!").reverse());
+    assert.strictEqual(reversed.text, "5!", `got ${reversed.text}`);
+  });
+  check("local recognizer: factorial after absolute/fraction, not swallowed by exponent", () => {
+    const abs = drawAbsolute("x");
+    const r = H.recognizeMathExpression([...abs.strokes,
+      ...drawGlyph("!", abs.width + 27, 11, 90)]);
+    assert.strictEqual(r.text, "|x|!", `got ${r.text}`);
+    const droppedDot = H.recognizeMathExpression([...abs.strokes,
+      stroke([[abs.width + 40, 11], [abs.width + 40, 65]]),
+      stroke([[abs.width + 37, 92], [abs.width + 43, 98]])]);
+    assert.strictEqual(droppedDot.text, "|x|!", `got ${droppedDot.text}`);
+    const frac = H.recognizeMathExpression(drawFraction("5!", "3").strokes);
+    assert.strictEqual(frac.text, "(5!)/(3)", `got ${frac.text}`);
+    const supFact = H.recognizeMathExpression(
+      [...drawGlyph("x", 0, 0, 90), ...drawGlyph("2", 98, 0, 48),
+       ...drawGlyph("!", 160, 0, 90)]);
+    assert.strictEqual(supFact.text, "x^2!", `got ${supFact.text}`);
+    const smallRaised = H.recognizeMathExpression(
+      [...drawGlyph("x", 0, 0, 90), ...drawGlyph("!", 98, 0, 44)]);
+    assert.strictEqual(smallRaised.text, "x!", `got ${smallRaised.text}`);
+    const factSup = H.recognizeMathExpression(
+      [...drawExpr("5!"), ...drawGlyph("2", 190, 0, 48)]);
+    assert.strictEqual(factSup.text, "5!^2", `got ${factSup.text}`);
+  });
+  check("local recognizer: factorial logic does not claim 1, 51, bar, decimals, i/l", () => {
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("1")).text, "1");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("51")).text, "51");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("11")).text, "11");
+    const bar = H.recognizeMathExpression([stroke([[50,8],[51,50],[50,94]])]);
+    assert.strictEqual(bar.text, "1", `bare bar read as ${bar.text}`);
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("3.5")).text, "3.5");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("12.5")).text, "12.5");
+    assert.ok(!H.recognizeMathExpression(drawExpr("5.")).text.includes("!"));
+    const dottedI = H.recognizeMathExpression(
+      [stroke([[47,10],[53,16]]), stroke([[50,35],[50,94]])]);
+    assert.ok(!dottedI.text.includes("!"), `i read as ${dottedI.text}`);
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("12÷3=4")).text, "12÷3=4");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("1+1")).text, "1+1");
   });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
