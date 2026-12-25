@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect } from 'react'
 import { toAccelerator } from '../../../shared/commands'
 import { ensureFontsLoaded } from '../core/resources'
 import { bindingFromEvent, hasModifier, indexKeymap } from '../core/shortcuts'
@@ -22,7 +22,7 @@ import { PropertyBar } from './chrome/PropertyBar'
 import { Toasts, BusyOverlay } from './chrome/Toasts'
 import { ToolDock } from './chrome/ToolDock'
 import { TopBar } from './chrome/TopBar'
-import { Widgets } from './widgets/Widgets'
+import { RecorderDock, Widgets } from './widgets/Widgets'
 import { cx } from './primitives'
 import { dirFor, useLocale, useT } from '../i18n'
 import { currentKeymap } from './useKeymap'
@@ -67,7 +67,7 @@ function useGlobalKeys(): void {
       const ui = useUi.getState()
       if (ui.presenting) return
       const editing = isEditingText()
-      if (e.key === ' ' && !editing && !ui.dialog) {
+      if (e.key === ' ' && !editing && !ui.dialog && !(e.target instanceof HTMLElement && e.target.closest('button, [role=button], [role=option], [role=listbox], [role=toolbar]'))) {
         if (!keyState.space) {
           keyState.space = true
           window.dispatchEvent(new Event('tb-space'))
@@ -185,6 +185,33 @@ function useLocaleDirection(): void {
   }, [locale])
 }
 
+/** Compact windows start with a full stage; the existing Pages toggle opens
+ * its real section/page panel as an overlay. Restore desktop preference when
+ * the window grows; manual open/close while compact remains available. */
+function useResponsivePages(): void {
+  useLayoutEffect(() => {
+    const mq = window.matchMedia('(max-width: 900px)')
+    let compact = false
+    let desktopOpen = useUi.getState().pagesOpen
+    const sync = () => {
+      if (mq.matches && !compact) {
+        desktopOpen = useUi.getState().pagesOpen
+        compact = true
+        useUi.getState().set({ pagesOpen: false })
+      } else if (!mq.matches && compact) {
+        compact = false
+        useUi.getState().set({ pagesOpen: desktopOpen })
+      }
+    }
+    sync()
+    mq.addEventListener('change', sync)
+    return () => {
+      mq.removeEventListener('change', sync)
+      if (compact) useUi.getState().set({ pagesOpen: desktopOpen })
+    }
+  }, [])
+}
+
 export function App() {
   const loaded = useSettings((s) => s.loaded)
   const t = useT()
@@ -196,14 +223,17 @@ export function App() {
     void bootstrap()
   }, [])
   useTheme()
+  useResponsivePages()
   useLocaleDirection()
   useGlobalKeys()
   useMainProcessBridge()
 
+  const web = typeof navigator !== 'undefined' && !/Electron\//i.test(navigator.userAgent)
+
   if (!loaded) return <div className="boot" aria-busy="true" />
 
   return (
-    <div className={cx('app', isMac ? 'is-mac' : 'is-win', dockLeft && 'dock-left')}>
+    <div className={cx('app', web ? 'is-web' : isMac ? 'is-mac' : 'is-win', dockLeft && 'dock-left')}>
       <TopBar />
       <div className="workspace">
         {pagesOpen && <PagesPanel />}
@@ -216,6 +246,7 @@ export function App() {
           <Drawer />
         </main>
       </div>
+      <RecorderDock />
       <Dialogs />
       <Toasts />
       <BusyOverlay />

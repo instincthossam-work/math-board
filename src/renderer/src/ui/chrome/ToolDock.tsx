@@ -116,7 +116,7 @@ export function ToolDock() {
 
   return (
     <>
-      <nav ref={ref} className={cx('dock', dockLeft && 'dock--left')} aria-label={t('chrome.tools')}>
+      <nav ref={ref} className={cx('dock', dockLeft && 'dock--left')} aria-label={t('chrome.tools')} tabIndex={0}>
         {groups.map((g, gi) => (
           <div key={gi} className="dock__group">
             {g.map((it) => (

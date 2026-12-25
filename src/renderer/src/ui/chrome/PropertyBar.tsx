@@ -460,7 +460,7 @@ export function PropertyBar() {
 
   if (!content) return null
   return (
-    <div className={cx('pbar', dockLeft && 'pbar--top')} role="toolbar" aria-label={t('prop.toolOptions')} data-keep-text-edit>
+    <div className={cx('pbar', dockLeft && 'pbar--top')} role="toolbar" aria-label={t('prop.toolOptions')} tabIndex={0} data-keep-text-edit>
       {content}
     </div>
   )

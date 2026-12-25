@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Minus, Plus, X } from 'lucide-react'
 import { useT } from '../../i18n'
 import { useUi } from '../../state/ui'
@@ -205,16 +205,44 @@ export function Widgets() {
           <CameraWidget size={cameraSize} onSize={setCameraSize} />
         </FloatingPanel>
       )}
-      {widgets.includes('recorder') && (
-        <FloatingPanel id="recorder" title={t('teach.recorder')} width={320} initial={{ x: 700, y: 24 }} onClose={() => close('recorder')}>
-          <RecorderWidget />
-        </FloatingPanel>
-      )}
       {widgets.includes('picker') && (
         <FloatingPanel id="picker" title={t('teach.picker')} width={260} initial={{ x: 610, y: 24 }} onClose={() => close('picker')}>
           <PickerWidget />
         </FloatingPanel>
       )}
     </>
+  )
+}
+
+
+/** Recorder controls are chrome, never a floating object over the page.
+ * The same RecorderWidget instance owns its original capture lifecycle. */
+export function RecorderDock() {
+  const t = useT()
+  const open = useUi((s) => s.widgets.includes('recorder'))
+  const close = useUi((s) => s.closeWidget)
+  const ref = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    const app = el?.parentElement
+    if (!open || !el || !app) return
+    const update = () => app.style.setProperty('--tb-recorder-height', `${el.offsetHeight}px`)
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(el)
+    return () => {
+      observer.disconnect()
+      app.style.removeProperty('--tb-recorder-height')
+    }
+  }, [open])
+  if (!open) return null
+  return (
+    <aside className="recording-dock" ref={ref} aria-label={t('teach.recorder')}>
+      <div className="recording-dock__title">
+        <span>{t('teach.recorder')}</span>
+        <button type="button" className="icon-btn icon-btn--s" aria-label={t('widget.closePanel', { title: t('teach.recorder') })} onClick={() => close('recorder')}><X size={15} /></button>
+      </div>
+      <RecorderWidget />
+    </aside>
   )
 }
