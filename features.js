@@ -53,7 +53,7 @@ function shapeGeometry(type, params = {}, pxPerCm = 40) {
 }
 
 /* تفضيلات تثبيت الأدوات في الشريط الأساسي */
-const DEFAULT_PINNED = ["pen", "handwriting", "shapes", "timer", "record", "camera"];
+const DEFAULT_PINNED = ["pen", "clear", "eraser", "handwriting", "shapes", "timer", "record", "camera"];
 function normalizePinned(list, validIds) {
   const valid = new Set(validIds || []);
   const out = [];
@@ -167,3 +167,44 @@ function compositeLayout(frameW, frameH, overlays = {}) {
   return out;
 }
 Object.assign(BoardFeatures, { compositeLayout });
+
+/* أنواع السبورة: خلفية وحبر وشبكة، تُحفظ وتظهر في التسجيل والتصدير لأنها تُرسم على الكانفس */
+const BOARD_TYPES = [
+  { id: "white", label: "⚪ بيضاء", bg: "#ffffff", ink: "#172554", line: "#e0e7ff", pattern: "none" },
+  { id: "black", label: "⚫ سوداء", bg: "#111827", ink: "#f8fafc", line: "rgba(248,250,252,.22)", pattern: "none" },
+  { id: "green", label: "🟢 خضراء", bg: "#14532d", ink: "#fefce8", line: "rgba(254,252,232,.22)", pattern: "none" },
+  { id: "grid", label: "▦ شبكية", bg: "#ffffff", ink: "#172554", line: "#c7d2fe", pattern: "grid" },
+  { id: "lined", label: "☰ مسطرة", bg: "#fffbeb", ink: "#172554", line: "#93c5fd", pattern: "lined" },
+  { id: "dots", label: "⠿ منقطة", bg: "#ffffff", ink: "#172554", line: "#818cf8", pattern: "dots" },
+  { id: "music", label: "🎼 موسيقية", bg: "#fffdf5", ink: "#172554", line: "#64748b", pattern: "music" },
+  { id: "axes", label: "✚ محاور", bg: "#ffffff", ink: "#172554", line: "#c7d2fe", pattern: "axes" },
+];
+function boardType(id) { return BOARD_TYPES.find(t => t.id === id) || BOARD_TYPES[3]; }
+function ensureClearPinned(list, validIds) {
+  const cur = normalizePinned(list, validIds).filter(id => id !== "clear");
+  const at = cur.indexOf("pen");
+  cur.splice(at >= 0 ? at + 1 : 0, 0, "clear");
+  return normalizePinned(cur, validIds);
+}
+function clampZoom(z) { return featClamp(featNum(z, 1), 0.5, 3); }
+function normalizeCrop(a, b, W, H) {
+  const x = featClamp(Math.min(a.x, b.x), 0, W), y = featClamp(Math.min(a.y, b.y), 0, H);
+  const x2 = featClamp(Math.max(a.x, b.x), 0, W), y2 = featClamp(Math.max(a.y, b.y), 0, H);
+  return { x: Math.round(x), y: Math.round(y),
+    w: Math.max(1, Math.round(x2 - x)), h: Math.max(1, Math.round(y2 - y)) };
+}
+const PAGE_PRESETS = {
+  "16x10": { label: "16:10", w: 1600, h: 1000 },
+  "16x9": { label: "16:9", w: 1600, h: 900 },
+  "4x3": { label: "4:3", w: 1440, h: 1080 },
+  "a4": { label: "A4 بورتريه", w: 1000, h: 1414 },
+  "square": { label: "مربع", w: 1200, h: 1200 },
+};
+function formatBytes(n) {
+  n = Math.max(0, featNum(n, 0));
+  if (n < 1024) return `${Math.round(n)} بايت`;
+  if (n < 1048576) return `${(n / 1024).toFixed(0)} كيلوبايت`;
+  return `${(n / 1048576).toFixed(1)} ميجا`;
+}
+Object.assign(BoardFeatures, { BOARD_TYPES, boardType, ensureClearPinned,
+  clampZoom, normalizeCrop, PAGE_PRESETS, formatBytes });

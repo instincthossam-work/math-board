@@ -92,4 +92,31 @@ check("composite layout clamps overlays inside frame", () => {
   assert.ok(l.timer.w === 240 && l.board.w === 1600);
   assert.strictEqual(F.compositeLayout(1600, 1000, {}).camera, undefined);
 });
+check("board types cover white black green grid lined dots music axes", () => {
+  const ids = F.BOARD_TYPES.map(t => t.id);
+  for (const id of ["white","black","green","grid","lined","dots","music","axes"])
+    assert.ok(ids.includes(id), id);
+  assert.strictEqual(F.boardType("black").bg, "#111827");
+  assert.strictEqual(F.boardType("nope").id, "grid");
+});
+check("clear is pinned right after pen by default and on migration", () => {
+  assert.strictEqual(F.DEFAULT_PINNED[0], "pen");
+  assert.strictEqual(F.DEFAULT_PINNED[1], "clear");
+  const migrated = F.ensureClearPinned(["pen","timer"], ["pen","clear","timer"]);
+  assert.deepStrictEqual(migrated, ["pen","clear","timer"]);
+  assert.deepStrictEqual(F.ensureClearPinned(["timer"], ["pen","clear","timer"]), ["clear","timer"]);
+});
+check("zoom clamps and crop normalizes", () => {
+  assert.strictEqual(F.clampZoom(9), 3); assert.strictEqual(F.clampZoom(0.1), 0.5);
+  assert.deepStrictEqual(F.normalizeCrop({x:300,y:200},{x:100,y:50},1600,1000),
+    {x:100,y:50,w:200,h:150});
+  assert.strictEqual(F.normalizeCrop({x:-5,y:-5},{x:9999,y:9999},1600,1000).w, 1600);
+});
+check("page presets and byte formatting", () => {
+  assert.strictEqual(F.PAGE_PRESETS["16x9"].h, 900);
+  assert.strictEqual(F.PAGE_PRESETS.a4.w, 1000);
+  assert.ok(F.formatBytes(2048).includes("كيلوبايت"));
+  assert.ok(F.formatBytes(3*1048576).includes("ميجا"));
+});
 console.log(`features tests: ${passed} passed`);
+// جولة الحواف: أنواع سبورة + مسح الكل + زوم/قص/مقاسات

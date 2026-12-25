@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>سبورة الرياضيات</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
 <link rel="stylesheet" href="styles.css">
@@ -11,6 +11,10 @@
 <header class="topbar">
   <div class="brand"><span class="logo">∑</span><div><strong>سبورة الرياضيات</strong><small>ارسم، اشرح، واحفظ صفحاتك</small></div></div>
   <nav id="pinnedBar" aria-label="الأدوات المثبتة"></nav>
+  <div class="quick-pen" aria-label="لون وسماكة القلم بسرعة">
+    <span id="quickColors"></span>
+    <input type="range" id="quickWidth" min="1" max="30" value="4" aria-label="سماكة القلم">
+  </div>
   <div class="actions">
     <button id="featuresBtn" class="primary" aria-haspopup="true">☰ المزايا</button>
     <button id="customizeBtn" title="تخصيص الأدوات المثبتة">⚙ Customize</button>
@@ -38,6 +42,8 @@
       <button data-tool="arrow">➜ سهم</button>
       <button data-tool="diamond">◆ معيّن</button>
       <button data-tool="sticky">🗒 ملاحظة لاصقة</button>
+      <button data-tool="capture">✂ التقاط منطقة</button>
+      <button data-tool="pan">✋ تحريك العرض</button>
     </div></section>
     <section><h2>أدوات هندسية</h2><div class="tools" id="measureTools">
       <button data-tool="ruler">📏 مسطرة</button>
@@ -51,11 +57,15 @@
       <input type="color" id="customColor" value="#1e3a8a" aria-label="لون مخصص"></section>
     <section><h2>سماكة الخط <span id="widthValue">4</span></h2>
       <input type="range" id="width" min="1" max="30" value="4"></section>
-    <section><label class="check"><input type="checkbox" id="grid" checked> شبكة رياضية</label>
+    <section><h2>نوع السبورة</h2><div class="board-types" id="boardTypes"></div>
+      <label class="check"><input type="checkbox" id="grid" checked> إظهار الشبكة فوق النوع</label>
       <label class="check"><input type="checkbox" id="fill"> تعبئة الأشكال</label>
-      <label>خلفية السبورة <select id="bgSelect">
-        <option value="grid">شبكة رياضية</option><option value="lined">مسطرة</option>
-        <option value="dots">نقطية</option><option value="plain">بيضاء</option></select></label></section>
+      <label class="check"><input type="checkbox" id="autoHideBar"> إخفاء الشريط العلوي أثناء الكتابة</label>
+      <label>مقاس الصفحة <select id="pagePreset">
+        <option value="16x10">16:10 (افتراضي)</option><option value="16x9">16:9</option>
+        <option value="4x3">4:3</option><option value="a4">A4 بورتريه</option>
+        <option value="square">مربع</option></select></label>
+      <select id="bgSelect" hidden aria-hidden="true"><option value="grid">شبكية</option></select></section>
     <section><h2>لوحات وأدوات صف</h2><div class="tools panels-nav">
       <button data-panel="latexPanel">∑ معادلات</button>
       <button data-panel="importPanel">⬆ استيراد</button>
@@ -65,7 +75,8 @@
       <button data-panel="projectPanel">🗂 مشروع</button>
       <button data-panel="handwritingPanel">✍ تحسين الخط</button>
       <button data-panel="shapesPanel">⬟ أشكال بأبعاد</button>
-      <button data-panel="recordPanel">⏺ تسجيل وكاميرا</button>
+      <button data-panel="recordPanel">⏺ تسجيل الدرس (فيديو)</button>
+      <button data-panel="cameraPanel">📷 كاميرا المعلم (معاينة)</button>
       <button data-panel="teachPanel">🎓 أدوات تدريس</button>
       <button data-panel="insertPanel">▦ جدول ومذكرة</button>
     </div></section>
@@ -76,8 +87,10 @@
       <button id="favPenSave">★ حفظ القلم الحالي</button>
     </div><div class="tools" id="favPens" style="margin-top:8px"></div></section>
     <section><h2>الصفحة</h2><div class="tools">
-      <button id="clearBtn" class="danger">مسح الصفحة</button>
+      <button id="clearBtn" class="danger">🧹 مسح الكل</button>
       <button id="exportBtn">تصدير PNG</button>
+      <button id="exportJpegBtn">تصدير JPEG</button>
+      <button id="presentBtn">🖥 وضع العرض (إخفاء الواجهة)</button>
       <button id="exportPdfBtn">تصدير PDF</button>
       <button id="exportProjectBtn" class="primary">حفظ مشروع</button>
     </div></section>
@@ -113,6 +126,14 @@
         <button id="lassoCopy" class="primary">نسخ بجانبه</button>
         <button id="lassoDelete">حذف التحديد</button>
         <button id="lassoCancel">إلغاء</button></div>
+      <nav id="edgeRail" aria-label="أدوات الحافة السريعة">
+        <button data-rail="pen" title="قلم">✎</button>
+        <button data-rail="eraser" title="ممحاة">⌫</button>
+        <button data-rail="clear" class="danger" title="مسح الكل">🧹</button>
+        <button data-rail="undo" title="تراجع">↩</button>
+        <button data-rail="redo" title="إعادة">↪</button>
+        <button data-rail="collapse" title="طي/فتح شريط الحافة">‹</button>
+      </nav>
       <div id="hwQuick" hidden><span id="hwQuickText">كتابة يدوية جاهزة</span>
         <button id="hwQuickBeautify" class="primary">تجميل خطي</button>
         <button id="hwQuickReplace">استبدال بخط أنيق</button>
@@ -122,7 +143,11 @@
       <button id="prevPage">السابق</button>
       <div id="pageTabs"></div>
       <button id="addPage">＋ صفحة</button>
+      <button id="dupPage" title="تكرار الصفحة الحالية">⧉ تكرار</button>
       <button id="deletePage">حذف الصفحة</button>
+      <span class="zoom-ctl"><button id="zoomOut" title="تصغير العرض">−</button>
+      <button id="zoomReset" title="إعادة العرض 100%">100%</button>
+      <button id="zoomIn" title="تكبير العرض">＋</button></span>
       <button id="nextPage">التالي</button>
       <span id="saveState">محفوظ محليًا</span>
     </nav>
@@ -284,20 +309,24 @@
   </aside>
 
   <aside class="panel" id="recordPanel" hidden>
-    <h2>تسجيل السبورة والكاميرا <button class="close" data-close>✕</button></h2>
-    <h3>⏺ تسجيل الدرس</h3>
-    <p class="mini">بيسجل فيديو WebM ينزل على جهازك بعد الإيقاف، وبيظهر فيه ما يراه الطالب: السبورة والآلة العلمية والكاميرا والمؤقت. الصوت اختياري وبإذنك.</p>
+    <h2>⏺ تسجيل الدرس — فيديو <button class="close" data-close>✕</button></h2>
+    <p class="mini"><strong>التسجيل</strong> يلتقط المشهد ويحفظه ملف فيديو WebM ينزل على جهازك.
+      هو مش الكاميرا: الكاميرا معاينة حية منفصلة، ولو شغالة بتظهر طبقة جوه الفيديو المسجل.</p>
     <label>وضع التسجيل <select id="recMode">
         <option value="composite">مشهد مركّب: سبورة + آلة علمية + كاميرا + مؤقت</option>
         <option value="screen">مشاركة شاشة: كل ما يظهر على الشاشة</option></select></label>
-    <p class="mini">المشهد المركّب بيظهر الآلة العلمية والكاميرا والمؤقت داخل الفيديو لو ظاهرة قدامك. مشاركة الشاشة بتسجل النافذة/الشاشة اللي تختارها بالكامل وبإذن المتصفح.</p>
     <label class="check"><input type="checkbox" id="recMic"> تضمين صوت المايك</label>
     <div class="row"><button id="recStartBtn" class="primary">⏺ بدء التسجيل</button>
       <button id="recStopBtn" disabled>⏹ إيقاف وتنزيل</button></div>
-    <p class="mini" id="recStatus">التسجيل واقف.</p>
-    <hr><h3>📷 الكاميرا</h3>
-    <p class="mini">معاينة صغيرة قابلة للسحب فوق السبورة، وتقدر تاخد لقطة منها على الصفحة. المتصفح هيطلب إذن الكاميرا.</p>
-    <div class="row"><button id="cameraStartBtn" class="primary">تشغيل الكاميرا</button>
+    <p class="mini" id="recStatus">التسجيل واقف. لسه ما فيش ملف.</p>
+  </aside>
+
+  <aside class="panel" id="cameraPanel" hidden>
+    <h2>📷 كاميرا المعلم — معاينة حية <button class="close" data-close>✕</button></h2>
+    <p class="mini"><strong>الكاميرا</strong> معاينة حية لصورتك فوق السبورة، قابلة للسحب،
+      وتقدر تاخد منها لقطة ثابتة على الصفحة. هي لوحدها لا تسجل ولا تحفظ فيديو؛
+      التسجيل من لوحة «⏺ تسجيل الدرس».</p>
+    <div class="row"><button id="cameraStartBtn" class="primary">📷 تشغيل الكاميرا</button>
       <button id="cameraStopBtn" disabled>إيقاف الكاميرا</button></div>
     <p class="mini" id="cameraStatus">الكاميرا واقفة.</p>
   </aside>

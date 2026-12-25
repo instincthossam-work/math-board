@@ -215,14 +215,46 @@ if (typeof document !== "undefined") {
   let hwStroke = null, hwBaseSnapshot = null, hwTimer = null, hwBeautifyTimer = null;
 
   function status(msg) { $("status").textContent = msg || ""; }
-  function drawGrid() {
-    if (!$("grid").checked) return;
-    ctx.save(); ctx.strokeStyle = "#e0e7ff"; ctx.lineWidth = 1;
-    for (let x = 0; x <= canvas.width; x += GRID) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke(); }
-    for (let y = 0; y <= canvas.height; y += GRID) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke(); }
+  const BF0 = window.BoardFeatures;
+  let boardTypeId = "grid";
+  try { boardTypeId = localStorage.getItem("math-board-type-v1") || "grid"; } catch { /* اختياري */ }
+  function boardStyle() { return BF0 ? BF0.boardType(boardTypeId)
+    : { bg: "#fff", ink: "#172554", line: "#e0e7ff", pattern: "grid" }; }
+  function drawBoardPattern() {
+    const t = boardStyle();
+    ctx.save(); ctx.strokeStyle = t.line; ctx.fillStyle = t.line; ctx.lineWidth = 1.5;
+    const gridOn = t.pattern === "grid" || t.pattern === "axes" ||
+      ($("grid") && $("grid").checked && t.pattern === "none");
+    if (gridOn) {
+      for (let x = 0; x <= canvas.width; x += GRID) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke(); }
+      for (let y = 0; y <= canvas.height; y += GRID) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke(); }
+    }
+    if (t.pattern === "lined")
+      for (let y = GRID; y < canvas.height; y += GRID) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke(); }
+    if (t.pattern === "dots")
+      for (let x = GRID; x < canvas.width; x += GRID)
+        for (let y = GRID; y < canvas.height; y += GRID) {
+          ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill(); }
+    if (t.pattern === "music") {
+      ctx.lineWidth = 2;
+      for (let staff = GRID * 2; staff < canvas.height - GRID; staff += GRID * 4)
+        for (let i = 0; i < 5; i++) { const y = staff + i * 14;
+          ctx.beginPath(); ctx.moveTo(40, y); ctx.lineTo(canvas.width - 40, y); ctx.stroke(); }
+    }
+    if (t.pattern === "axes") {
+      ctx.strokeStyle = "#475569"; ctx.lineWidth = 3;
+      const cx = canvas.width / 2, cy = canvas.height / 2;
+      ctx.beginPath(); ctx.moveTo(30, cy); ctx.lineTo(canvas.width - 30, cy);
+      ctx.moveTo(cx, 30); ctx.lineTo(cx, canvas.height - 30); ctx.stroke();
+      ctx.fillStyle = "#475569"; ctx.font = "bold 28px system-ui";
+      ctx.fillText("x", canvas.width - 58, cy - 14); ctx.fillText("y", cx + 16, 62);
+    }
     ctx.restore();
   }
-  function blank() { ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height); drawGrid(); }
+  function drawGrid() { drawBoardPattern(); }
+  function blank() { ctx.fillStyle = boardStyle().bg;
+    ctx.fillRect(0, 0, canvas.width, canvas.height); drawBoardPattern(); }
   function renderPage() {
     blank();
     const image = pages[current].image;
@@ -344,8 +376,9 @@ if (typeof document !== "undefined") {
       if (line) ctx.fillText(line, p.x + 170, ly);
       ctx.restore(); save(); return;
     }
-    if (tool === "laser") {
+    if (tool === "laser" || tool === "capture" || tool === "pan") {
       drawing = true; start = p; snapshot = canvas.toDataURL();
+      if (tool === "pan") panStart = { x: event.clientX, y: event.clientY, px: panX, py: panY };
       canvas.setPointerCapture(event.pointerId); return;
     }
     if (tool === "lasso") {
@@ -391,6 +424,19 @@ if (typeof document !== "undefined") {
         ctx.beginPath(); ctx.arc(p.x, p.y, 13, 0, Math.PI * 2); ctx.fill(); ctx.restore(); });
       return;
     }
+    if (tool === "pan" && panStart) {
+      panX = panStart.px + (event.clientX - panStart.x);
+      panY = panStart.py + (event.clientY - panStart.y);
+      applyView(); return;
+    }
+    if (tool === "capture") {
+      const a = start, snap = snapshot;
+      withSnapshot(snap, () => { ctx.save(); ctx.strokeStyle = "#dc2626";
+        ctx.lineWidth = 3; ctx.setLineDash([14, 9]);
+        ctx.strokeRect(Math.min(a.x, p.x), Math.min(a.y, p.y),
+          Math.abs(p.x - a.x), Math.abs(p.y - a.y)); ctx.restore(); });
+      return;
+    }
     if (tool === "lasso") {
       lassoPoints.push(p);
       const snap = snapshot, pts = [...lassoPoints];
@@ -406,7 +452,7 @@ if (typeof document !== "undefined") {
         for (const ev of events.length ? events : [event])
           hwStroke.push({ ...pos(ev), t: ev.timeStamp, pressure: ev.pressure || 0.5 });
       }
-      ctx.strokeStyle = tool === "eraser" ? "#fff" : color;
+      ctx.strokeStyle = tool === "eraser" ? boardStyle().bg : color;
       ctx.globalAlpha = tool === "highlighter" ? 0.32 : 1;
       ctx.lineWidth = tool === "eraser" ? width * 5
         : tool === "highlighter" ? width * 7
@@ -428,6 +474,21 @@ if (typeof document !== "undefined") {
     if (!drawing) return;
     drawing = false;
     if (tool === "laser") { restore(snapshot); return; }
+    if (tool === "pan") { panStart = null; return; }
+    if (tool === "capture") {
+      const crop = BF ? BF.normalizeCrop(start, pos(event), canvas.width, canvas.height) : null;
+      const snap = snapshot;
+      const img = new Image();
+      img.onload = () => { blank(); ctx.drawImage(img, 0, 0);
+        if (crop && crop.w > 8 && crop.h > 8) {
+          const off = document.createElement("canvas");
+          off.width = crop.w; off.height = crop.h;
+          off.getContext("2d").drawImage(canvas, crop.x, crop.y, crop.w, crop.h, 0, 0, crop.w, crop.h);
+          download(off.toDataURL("image/png"), `math-board-region-${Date.now()}.png`);
+          status(`اتلتقطت منطقة ${crop.w}×${crop.h} ونزلت PNG ✂`);
+        } };
+      img.src = snap; return;
+    }
     if (tool === "lasso") {
       lassoSnapshot = snapshot;
       if (lassoPoints.length > 4) { $("lassoBar").hidden = false;
@@ -554,9 +615,13 @@ if (typeof document !== "undefined") {
     $("hwStatus").textContent = "سبنا الأصل زي ما هو."; };
   $("hwUndoBtn").onclick = undo;
 
-  $("grid").onchange = () => restore(canvas.toDataURL());
   $("undoBtn").onclick = undo; $("redoBtn").onclick = redo;
-  $("clearBtn").onclick = () => { if (confirm("مسح الصفحة الحالية؟")) { pushHistory(); blank(); save(); } };
+  function clearAll() {
+    if (!confirm("مسح الكل من الصفحة الحالية؟ تقدر ترجع بـ Ctrl+Z.")) return;
+    pushHistory(); blank(); save();
+    status("اتمسح الكل 🧹 — Ctrl+Z أو زر التراجع يرجع الشغل.");
+  }
+  $("clearBtn").onclick = clearAll;
 
   function download(href, name) { const a = document.createElement("a"); a.download = name; a.href = href; a.click(); }
   function exportPng() { download(canvas.toDataURL("image/png"), `math-board-page-${current + 1}.png`); }
@@ -604,13 +669,20 @@ if (typeof document !== "undefined") {
 
   function renderTabs() {
     const tabs = $("pageTabs"); tabs.innerHTML = "";
-    pages.forEach((_, i) => {
-      const b = document.createElement("button"); b.textContent = i + 1;
-      b.className = i === current ? "active" : "";
+    pages.forEach((pg, i) => {
+      const b = document.createElement("button");
+      b.className = "page-tab" + (i === current ? " active" : "");
+      b.title = `صفحة ${i + 1}`;
+      if (pg.image) { const img = document.createElement("img");
+        img.src = pg.image; img.alt = ""; b.appendChild(img); }
+      const n = document.createElement("span"); n.textContent = i + 1; b.appendChild(n);
       b.onclick = () => { save(); current = i; renderPage(); };
       tabs.appendChild(b);
     });
   }
+  $("dupPage").onclick = () => { save();
+    pages.splice(current + 1, 0, { image: pages[current].image, undo: [], redo: [] });
+    current++; renderPage(); save(); status(`اتكررت الصفحة — بقيت ${pages.length} صفحة.`); };
   $("addPage").onclick = () => { save(); pages.push(createPage()); current = pages.length - 1; renderPage(); save(); };
   $("deletePage").onclick = () => {
     if (pages.length === 1) { alert("لازم تفضل صفحة واحدة على الأقل"); return; }
@@ -623,6 +695,7 @@ if (typeof document !== "undefined") {
     if (/INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); redo(); }
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === "Backspace") { e.preventDefault(); clearAll(); }
   });
 
   /* ---------- اللوحات ---------- */
@@ -933,11 +1006,12 @@ if (typeof document !== "undefined") {
 
 
   /* ---------- درج المزايا + Customize + الأدوات المثبتة ---------- */
-  const PIN_KEY = "math-board-pinned-v1";
+  const PIN_KEY = "math-board-pinned-v2";
   const toolBtn = t => document.querySelector(`[data-tool="${t}"]`);
   const panelBtn = id => document.querySelector(`[data-panel="${id}"]`);
   const PIN_ITEMS = [
     { id: "pen", label: "✎ قلم", run: () => toolBtn("pen").click() },
+    { id: "clear", label: "🧹 مسح الكل", run: () => clearAll() },
     { id: "eraser", label: "⌫ ممحاة", run: () => toolBtn("eraser").click() },
     { id: "line", label: "╱ خط", run: () => toolBtn("line").click() },
     { id: "rect", label: "▭ مستطيل", run: () => toolBtn("rect").click() },
@@ -950,7 +1024,9 @@ if (typeof document !== "undefined") {
     { id: "compass", label: "🧭 بركار", run: () => toolBtn("compass").click() },
     { id: "shapes", label: "⬟ أشكال بأبعاد", run: () => panelBtn("shapesPanel").click() },
     { id: "record", label: "⏺ تسجيل", run: () => panelBtn("recordPanel").click() },
-    { id: "camera", label: "📷 كاميرا", run: () => { panelBtn("recordPanel").click(); } },
+    { id: "camera", label: "📷 كاميرا", run: () => { panelBtn("cameraPanel").click(); } },
+    { id: "capture", label: "✂ التقاط منطقة", run: () => toolBtn("capture").click() },
+    { id: "present", label: "🖥 عرض", run: () => $("presentBtn").click() },
     { id: "timer", label: "⏱ مؤقت", run: () => panelBtn("timerPanel").click() },
     { id: "latex", label: "∑ معادلات", run: () => panelBtn("latexPanel").click() },
     { id: "import", label: "⬆ استيراد", run: () => panelBtn("importPanel").click() },
@@ -963,7 +1039,16 @@ if (typeof document !== "undefined") {
   ];
   const PIN_IDS = PIN_ITEMS.map(i => i.id);
   const BF = window.BoardFeatures;
-  let pinned = BF ? BF.parsePinned(localStorage.getItem(PIN_KEY), PIN_IDS) : [];
+  let pinned = [];
+  if (BF) {
+    const savedV2 = localStorage.getItem(PIN_KEY);
+    if (savedV2) pinned = BF.parsePinned(savedV2, PIN_IDS);
+    else { // ترحيل: تفضيل قديم + مسح الكل جنب القلم كما طلب المستخدم
+      pinned = BF.ensureClearPinned(
+        BF.parsePinned(localStorage.getItem("math-board-pinned-v1"), PIN_IDS), PIN_IDS);
+      try { localStorage.setItem(PIN_KEY, BF.serializePinned(pinned, PIN_IDS)); } catch { /* اختياري */ }
+    }
+  }
   function renderPinned() {
     const bar = $("pinnedBar"); bar.innerHTML = "";
     for (const id of pinned) {
@@ -1017,23 +1102,46 @@ if (typeof document !== "undefined") {
   renderPinned();
 
   /* ---------- خلفيات السبورة ---------- */
-  $("bgSelect").onchange = e => {
-    const mode = e.target.value;
-    $("grid").checked = mode === "grid";
+  /* ---------- أنواع السبورة ---------- */
+  function applyBoardType(id, announce = true) {
+    const prev = boardStyle();
+    boardTypeId = id;
+    try { localStorage.setItem("math-board-type-v1", id); } catch { /* اختياري */ }
+    document.querySelectorAll("#boardTypes button").forEach(b =>
+      b.classList.toggle("active", b.dataset.boardType === id));
+    const t = boardStyle();
     pushHistory();
     const snap = canvas.toDataURL();
-    withSnapshot(snap, () => {
-      ctx.save(); ctx.strokeStyle = "rgba(99,102,241,.35)"; ctx.fillStyle = "rgba(99,102,241,.45)";
-      ctx.lineWidth = 1.5;
-      if (mode === "lined") for (let y = GRID; y < canvas.height; y += GRID) {
-        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke(); }
-      if (mode === "dots") for (let x = GRID; x < canvas.width; x += GRID)
-        for (let y = GRID; y < canvas.height; y += GRID) {
-          ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill(); }
-      ctx.restore(); save();
+    const img = new Image();
+    img.onload = () => {
+      ctx.fillStyle = t.bg; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      drawBoardPattern();
+      ctx.save();
+      // الحبر القديم يفضل مقروءًا: ضرب على الفاتح، وعكس+شاشة على الغامق
+      const dark = ["black", "green"].includes(id);
+      const wasDark = ["black", "green"].includes(prev.id || "");
+      if (dark && !wasDark) { ctx.filter = "invert(1)"; ctx.globalCompositeOperation = "screen"; }
+      else if (!dark && wasDark) { ctx.filter = "invert(1)"; ctx.globalCompositeOperation = "multiply"; }
+      else ctx.globalCompositeOperation = dark ? "screen" : "multiply";
+      ctx.drawImage(img, 0, 0);
+      ctx.restore();
+      save();
+      if (announce) status(`نوع السبورة: ${t.label} — بيظهر في التسجيل والتصدير.`);
+    };
+    img.src = snap;
+  }
+  if (BF) {
+    const box = $("boardTypes");
+    BF.BOARD_TYPES.forEach(t => {
+      const b = document.createElement("button");
+      b.dataset.boardType = t.id; b.textContent = t.label;
+      b.style.background = t.bg; b.style.color = t.ink;
+      b.className = t.id === boardTypeId ? "active" : "";
+      b.onclick = () => applyBoardType(t.id);
+      box.appendChild(b);
     });
-    status(mode === "plain" ? "خلفية بيضاء للصفحات الجديدة والمسح." : "اتطبقت الخلفية على الصفحة.");
-  };
+  }
+  $("grid").onchange = () => { pushHistory(); blank(); save(); };
 
   /* ---------- أشكال بأبعاد دقيقة ---------- */
   let lastShape = null, shapePlaceArmed = false;
@@ -1213,7 +1321,7 @@ if (typeof document !== "undefined") {
   }
 
   /* ---------- تسجيل السبورة ---------- */
-  let recorder = null, recChunks = [], recStream = null, recStartedAt = 0, recTick = null;
+  let recorder = null, recChunks = [], recStream = null, recStartedAt = 0, recTick = null, recBytes = 0;
   $("recStartBtn").onclick = async () => {
     if (recorder) return;
     if (!canvas.captureStream || typeof MediaRecorder === "undefined") {
@@ -1240,8 +1348,8 @@ if (typeof document !== "undefined") {
       const mime = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"]
         .find(m => MediaRecorder.isTypeSupported(m));
       recorder = new MediaRecorder(recStream, mime ? { mimeType: mime } : undefined);
-      recChunks = [];
-      recorder.ondataavailable = e => { if (e.data.size) recChunks.push(e.data); };
+      recChunks = []; recBytes = 0;
+      recorder.ondataavailable = e => { if (e.data.size) { recChunks.push(e.data); recBytes += e.data.size; } };
       recorder.onstop = () => {
         const blob = new Blob(recChunks, { type: "video/webm" });
         const url = URL.createObjectURL(blob);
@@ -1258,8 +1366,9 @@ if (typeof document !== "undefined") {
       recorder.start(1000);
       recStartedAt = Date.now();
       $("recBadge").hidden = false;
-      const tick = () => { $("recBadge").textContent =
-        `⏺ ${formatTimer((Date.now() - recStartedAt) / 1000)}`; };
+      const tick = () => { const el = formatTimer((Date.now() - recStartedAt) / 1000);
+        $("recBadge").textContent = `⏺ ${el}`;
+        $("recStatus").textContent = `⏺ بيسجل دلوقتي… ${el} · الحجم حتى الآن ${BF ? BF.formatBytes(recBytes) : recBytes + " بايت"} — الإيقاف ينزّل ملف WebM.`; };
       tick(); recTick = setInterval(tick, 500);
       $("recStartBtn").disabled = true; $("recStopBtn").disabled = false;
       $("recStatus").textContent = ($("recMode").value === "screen"
@@ -1341,7 +1450,7 @@ if (typeof document !== "undefined") {
     $("lassoBar").hidden = true;
     const snap = lassoSnapshot, pts = [...lassoPoints];
     withSnapshot(snap, () => { ctx.save(); lassoPoints = pts; lassoPath(ctx);
-      ctx.clip(); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.clip(); ctx.fillStyle = boardStyle().bg; ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.restore(); save(); status("اتحذف تحديد اللاسو."); });
     lassoPoints = [];
   };
@@ -1738,6 +1847,75 @@ if (typeof document !== "undefined") {
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
   });
+
+
+  /* ---------- عرض: زوم/تحريك/تقديم + حواف + مقاسات + تصدير JPEG ---------- */
+  let zoom = 1, panX = 0, panY = 0, panStart = null;
+  function applyView() {
+    canvas.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
+    $("zoomReset").textContent = `${Math.round(zoom * 100)}%`;
+  }
+  function setZoom(z) { zoom = BF ? BF.clampZoom(z) : Math.max(.5, Math.min(3, z)); applyView(); }
+  $("zoomIn").onclick = () => setZoom(zoom * 1.2);
+  $("zoomOut").onclick = () => setZoom(zoom / 1.2);
+  $("zoomReset").onclick = () => { panX = 0; panY = 0; setZoom(1); };
+  canvas.addEventListener("wheel", e => {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    e.preventDefault(); setZoom(zoom * (e.deltaY < 0 ? 1.1 : 0.9));
+  }, { passive: false });
+  $("presentBtn").onclick = () => {
+    document.body.classList.toggle("present");
+    status(document.body.classList.contains("present")
+      ? "وضع العرض: الواجهة مخفية — Esc يرجعها." : "رجعت الواجهة.");
+  };
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape") document.body.classList.remove("present");
+  });
+  canvas.addEventListener("pointerdown", () => {
+    if ($("autoHideBar").checked) document.body.classList.add("writing");
+  });
+  window.addEventListener("pointerup", () => document.body.classList.remove("writing"));
+  $("exportJpegBtn").onclick = () =>
+    download(canvas.toDataURL("image/jpeg", 0.92), `math-board-page-${current + 1}.jpg`);
+  $("pagePreset").onchange = e => {
+    const preset = BF && BF.PAGE_PRESETS[e.target.value];
+    if (!preset) return;
+    pushHistory();
+    const snap = canvas.toDataURL();
+    const img = new Image();
+    img.onload = () => {
+      const ow = canvas.width, oh = canvas.height;
+      canvas.width = preset.w; canvas.height = preset.h;
+      canvas.style.aspectRatio = `${preset.w}/${preset.h}`;
+      blank();
+      const sc = Math.min(preset.w / ow, preset.h / oh);
+      ctx.drawImage(img, (preset.w - ow * sc) / 2, (preset.h - oh * sc) / 2, ow * sc, oh * sc);
+      save(); status(`مقاس الصفحة: ${preset.label} (${preset.w}×${preset.h}).`);
+    };
+    img.src = snap;
+  };
+  /* ألوان سريعة فوق + سماكة */
+  const quick = $("quickColors");
+  PALETTE.slice(0, 6).forEach(c => {
+    const b = document.createElement("button");
+    b.className = "quick-swatch"; b.style.background = c; b.title = c;
+    b.onclick = () => { color = c; $("customColor").value = c; };
+    quick.appendChild(b);
+  });
+  $("quickWidth").oninput = e => { width = clampWidth(e.target.value);
+    $("width").value = width; $("widthValue").textContent = width; };
+  /* شريط الحافة */
+  document.querySelectorAll("[data-rail]").forEach(b => {
+    b.onclick = () => {
+      const a = b.dataset.rail;
+      if (a === "clear") clearAll();
+      else if (a === "undo") undo();
+      else if (a === "redo") redo();
+      else if (a === "collapse") $("edgeRail").classList.toggle("collapsed");
+      else toolBtn(a).click();
+    };
+  });
+  applyView();
 
   const restored = parseState(localStorage.getItem(STORAGE_KEY));
   if (restored) { pages = restored.pages; current = restored.current; }
