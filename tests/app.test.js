@@ -104,4 +104,10 @@ ok(!/new Function/.test(js), "لا Function constructor");
 ok(readme.includes("KaTeX") && readme.includes("MIT"), "ترخيص KaTeX مذكور");
 ok(readme.includes("pdf.js") && readme.includes("Apache-2.0"), "ترخيص pdf.js مذكور");
 
+eq(evaluateExpression("5!"), 120);
+eq(evaluateExpression("0!"), 1);
+throws(() => evaluateExpression("3.5!"), "مضروب غير صحيح مرفوض");
+eq(evaluateExpression("ans*2", { ans: 21 }), 42);
+throws(() => evaluateExpression("ans+1"), "Ans بلا نتيجة سابقة مرفوض");
+near(evaluateExpression("sin(90)", { degrees: true }), 1, "جيب 90 درجة");
 console.log(`math-board tests: ${passed} passed`);

@@ -152,3 +152,18 @@ function tableGeometry(rows, cols, cellW = 150, cellH = 64) {
 }
 Object.assign(BoardFeatures, { gcd, simplifyFraction, statsSummary, placeValueParts,
   balanceCompare, clockAngles, spinnerPick, tableGeometry });
+
+/* تخطيط تركيب التسجيل: مواضع العناصر المرئية داخل إطار الفيديو */
+function compositeLayout(frameW, frameH, overlays = {}) {
+  const W = Math.max(320, featNum(frameW, 1600)), H = Math.max(240, featNum(frameH, 1000));
+  const clampRect = r => {
+    const w = featClamp(featNum(r.w, 300), 80, W), h = featClamp(featNum(r.h, 200), 60, H);
+    return { x: featClamp(featNum(r.x, 0), 0, W - w), y: featClamp(featNum(r.y, 0), 0, H - h), w, h };
+  };
+  const out = { board: { x: 0, y: 0, w: W, h: H } };
+  if (overlays.camera) out.camera = clampRect(overlays.camera);
+  if (overlays.calculator) out.calculator = clampRect(overlays.calculator);
+  if (overlays.timer) out.timer = clampRect({ w: 240, h: 64, ...overlays.timer });
+  return out;
+}
+Object.assign(BoardFeatures, { compositeLayout });

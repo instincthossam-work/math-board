@@ -6,5 +6,5 @@
     "start": "python3 -m http.server 4173",
     "test": "node --check app.js && node --check handwriting.js && node --check features.js && node tests/app.test.js && node tests/handwriting.test.js && node tests/features.test.js"
   },
-  "version": "0.4.0"
+  "version": "0.5.0"
 }

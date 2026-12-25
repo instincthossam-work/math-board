@@ -88,7 +88,7 @@ function tokenize(input) {
       while (j < input.length && /[a-zA-Z0-9]/.test(input[j])) j++;
       tokens.push({ type: "id", value: input.slice(i, j).toLowerCase() }); i = j; continue;
     }
-    if ("+-*/^%()".includes(ch)) { tokens.push({ type: ch }); i++; continue; }
+    if ("+-*/^%()!".includes(ch)) { tokens.push({ type: ch }); i++; continue; }
     throw new Error(`رمز غير مدعوم: ${ch}`);
   }
   return tokens;
@@ -130,8 +130,13 @@ function evaluateExpression(input, env = {}) {
     if (t && t.type === "+") { next(); return parseUnary(); }
     return parsePower();
   }
+  function factorial(n) {
+    if (!Number.isInteger(n) || n < 0 || n > 170) throw new Error("المضروب لعدد صحيح بين 0 و170");
+    let r = 1; for (let i = 2; i <= n; i++) r *= i; return r;
+  }
   function parsePower() {
-    const base = parsePrimary();
+    let base = parsePrimary();
+    while (peek() && peek().type === "!") { next(); base = factorial(base); }
     if (peek() && peek().type === "^") { next(); return Math.pow(base, parseUnary()); }
     return base;
   }
@@ -145,6 +150,10 @@ function evaluateExpression(input, env = {}) {
       return v;
     }
     if (t.type === "id") {
+      if (t.value === "ans") {
+        if (typeof env.ans !== "number") throw new Error("لا توجد نتيجة سابقة Ans بعد");
+        return env.ans;
+      }
       if (t.value === "x") {
         if (typeof env.x !== "number") throw new Error("المتغير x يُستخدم في رسم الدوال فقط");
         return env.x;
@@ -811,11 +820,37 @@ if (typeof document !== "undefined") {
     $("calcKeys").appendChild(b);
   });
   let lastResult = null;
+  const calcHistory = [];
   function calculate() {
+    const expr = $("calcInput").value;
     try {
-      lastResult = evaluateExpression($("calcInput").value, { degrees: $("calcDegrees").checked });
-      $("calcResult").textContent = `= ${formatNumber(lastResult)}`;
-    } catch (err) { lastResult = null; $("calcResult").textContent = `خطأ: ${err.message}`; }
+      const value = evaluateExpression(expr,
+        { degrees: $("calcDegrees").checked, ans: lastResult === null ? undefined : lastResult });
+      if (!Number.isFinite(value)) throw new Error("الناتج غير معرّف أو لا نهائي");
+      lastResult = value;
+      $("calcResult").textContent = `= ${formatNumber(value)}`;
+      $("calcFloatResult").textContent = `= ${formatNumber(value)}`;
+      calcHistory.unshift({ expr, value });
+      if (calcHistory.length > 12) calcHistory.pop();
+      renderCalcHistory();
+    } catch (err) {
+      $("calcResult").textContent = `خطأ: ${err.message}`;
+      $("calcFloatResult").textContent = `خطأ: ${err.message}`;
+    }
+  }
+  function renderCalcHistory() {
+    const box = $("calcHistory"); box.innerHTML = "";
+    calcHistory.forEach(h => {
+      const d = document.createElement("div");
+      d.textContent = `${h.expr} = ${formatNumber(h.value)}`;
+      d.title = "انقر لاستعادة التعبير";
+      d.onclick = () => { setCalcExpr(h.expr); };
+      box.appendChild(d);
+    });
+  }
+  function setCalcExpr(v) { $("calcInput").value = v; $("calcFloatInput").value = v; }
+  function syncCalcMode() {
+    $("calcModeLabel").textContent = $("calcDegrees").checked ? "DEG" : "RAD";
   }
   $("calcBtn").onclick = calculate;
   $("calcInput").addEventListener("keydown", e => { if (e.key === "Enter") calculate(); });
@@ -908,7 +943,7 @@ if (typeof document !== "undefined") {
     { id: "latex", label: "∑ معادلات", run: () => panelBtn("latexPanel").click() },
     { id: "import", label: "⬆ استيراد", run: () => panelBtn("importPanel").click() },
     { id: "focus", label: "🔦 تركيز", run: () => panelBtn("focusPanel").click() },
-    { id: "calc", label: "🧮 حاسبة", run: () => panelBtn("calcPanel").click() },
+    { id: "calc", label: "🧮 آلة علمية", run: () => { $("calcFloat").hidden = false; $("calcFloatInput").focus(); } },
     { id: "project", label: "🗂 مشروع", run: () => panelBtn("projectPanel").click() },
     { id: "teach", label: "🎓 أدوات تدريس", run: () => panelBtn("teachPanel").click() },
     { id: "insert", label: "▦ جدول ومذكرة", run: () => panelBtn("insertPanel").click() },
@@ -1070,6 +1105,91 @@ if (typeof document !== "undefined") {
   };
   showStopwatch();
 
+
+  /* تركيب مشهد التسجيل: السبورة + الآلة + الكاميرا + المؤقت في إطار واحد */
+  let compositeCanvas = null, compositeRaf = null;
+  function overlayRect(el) {
+    if (!el || el.hidden) return null;
+    const cr = canvas.getBoundingClientRect(), r = el.getBoundingClientRect();
+    if (!r.width || !cr.width) return null;
+    const sx = canvas.width / cr.width, sy = canvas.height / cr.height;
+    return { x: (r.left - cr.left) * sx, y: (r.top - cr.top) * sy,
+      w: r.width * sx, h: r.height * sy };
+  }
+  function drawCompositeFrame() {
+    const g = compositeCanvas.getContext("2d");
+    const W = compositeCanvas.width, H = compositeCanvas.height;
+    g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+    g.drawImage(canvas, 0, 0, W, H);
+    const layout = BF.compositeLayout(W, H, {
+      camera: cameraStream && !$("cameraBox").hidden ? overlayRect($("cameraBox")) : null,
+      calculator: !$("calcFloat").hidden ? overlayRect($("calcFloat")) : null,
+      timer: !$("timerBadge").hidden ? { x: W - 270, y: 24 } : null,
+    });
+    if (layout.camera && $("cameraVideo").videoWidth) {
+      const r = layout.camera;
+      g.save(); g.beginPath(); g.roundRect(r.x, r.y, r.w, r.h, 18); g.clip();
+      g.drawImage($("cameraVideo"), r.x, r.y, r.w, r.h); g.restore();
+      g.strokeStyle = "#111827"; g.lineWidth = 5;
+      g.beginPath(); g.roundRect(r.x, r.y, r.w, r.h, 18); g.stroke();
+    }
+    if (layout.calculator) {
+      const r = layout.calculator;
+      g.save();
+      g.fillStyle = "#111827"; g.beginPath(); g.roundRect(r.x, r.y, r.w, r.h, 22); g.fill();
+      g.strokeStyle = "#475569"; g.lineWidth = 3; g.stroke();
+      g.fillStyle = "#f8fafc"; g.font = "bold 30px system-ui"; g.textAlign = "right";
+      g.fillText("🧮 آلة علمية", r.x + r.w - 22, r.y + 42);
+      g.fillStyle = "#a3e635"; g.font = "bold 24px system-ui"; g.textAlign = "left";
+      g.fillText($("calcDegrees").checked ? "DEG" : "RAD", r.x + 22, r.y + 42);
+      g.fillStyle = "#ecfccb"; g.beginPath();
+      g.roundRect(r.x + 18, r.y + 62, r.w - 36, 74, 14); g.fill();
+      g.fillStyle = "#172554"; g.font = "34px ui-monospace, Consolas, monospace";
+      g.textAlign = "left";
+      const expr = $("calcFloatInput").value || "";
+      g.fillText(expr.length > 24 ? "…" + expr.slice(-23) : expr, r.x + 34, r.y + 112);
+      g.fillStyle = "#a3e635"; g.font = "bold 42px ui-monospace, Consolas, monospace";
+      const res = $("calcFloatResult").textContent || "";
+      g.fillText(res.length > 22 ? res.slice(0, 22) + "…" : res, r.x + 34, r.y + 192);
+      g.fillStyle = "#cbd5e1"; g.font = "24px ui-monospace, Consolas, monospace";
+      calcHistory.slice(0, 3).forEach((h, i) => {
+        const line = `${h.expr} = ${formatNumber(h.value)}`;
+        g.fillText(line.length > 30 ? line.slice(0, 30) + "…" : line, r.x + 34, r.y + 242 + i * 36);
+      });
+      // شبكة مفاتيح مصغرة حتى يبدو شكل الآلة كاملًا في الفيديو
+      const keysTop = r.y + 360, kw = (r.w - 60) / 5, kh = Math.max(34, (r.h - 390) / 8);
+      if (kh > 20) for (let row = 0; row < 8; row++) for (let col = 0; col < 5; col++) {
+        g.fillStyle = row === 0 ? "#1e3a8a" : "#334155";
+        g.beginPath();
+        g.roundRect(r.x + 18 + col * (kw + 6), keysTop + row * (kh + 6), kw, kh, 9);
+        g.fill();
+      }
+      g.restore();
+    }
+    if (layout.timer) {
+      const r = layout.timer;
+      g.save(); g.fillStyle = "#1e1b4b";
+      g.beginPath(); g.roundRect(r.x, r.y, r.w, r.h, 32); g.fill();
+      g.fillStyle = "#fff"; g.font = "bold 36px system-ui"; g.textAlign = "center";
+      g.fillText($("timerBadge").textContent, r.x + r.w / 2, r.y + 44); g.restore();
+    }
+    if (!$("curtain").hidden) {
+      const pct = parseFloat($("curtain").style.height) || 55;
+      g.fillStyle = "#7c2d12"; g.fillRect(0, 0, W, H * pct / 100);
+    }
+    compositeRaf = requestAnimationFrame(drawCompositeFrame);
+  }
+  function startCompositeStream() {
+    compositeCanvas = document.createElement("canvas");
+    compositeCanvas.width = canvas.width; compositeCanvas.height = canvas.height;
+    drawCompositeFrame();
+    return compositeCanvas.captureStream(30);
+  }
+  function stopComposite() {
+    if (compositeRaf) cancelAnimationFrame(compositeRaf);
+    compositeRaf = null; compositeCanvas = null;
+  }
+
   /* ---------- تسجيل السبورة ---------- */
   let recorder = null, recChunks = [], recStream = null, recStartedAt = 0, recTick = null;
   $("recStartBtn").onclick = async () => {
@@ -1079,7 +1199,17 @@ if (typeof document !== "undefined") {
       return;
     }
     try {
-      const tracks = [...canvas.captureStream(30).getVideoTracks()];
+      const mode = $("recMode").value;
+      let videoTracks;
+      if (mode === "screen") {
+        if (!navigator.mediaDevices.getDisplayMedia)
+          throw new Error("مشاركة الشاشة غير مدعومة في هذا المتصفح");
+        const screen = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+        videoTracks = screen.getVideoTracks();
+      } else {
+        videoTracks = startCompositeStream().getVideoTracks();
+      }
+      const tracks = [...videoTracks];
       if ($("recMic").checked) {
         const mic = await navigator.mediaDevices.getUserMedia({ audio: true });
         tracks.push(...mic.getAudioTracks());
@@ -1097,6 +1227,7 @@ if (typeof document !== "undefined") {
         setTimeout(() => URL.revokeObjectURL(url), 10000);
         $("recStatus").textContent = `خلص التسجيل ونزل ملف WebM بحجم ${(blob.size / 1048576).toFixed(1)} ميجا ✓`;
         recorder = null;
+        stopComposite();
         if (recStream) recStream.getTracks().forEach(t => t.stop());
         recStream = null; clearInterval(recTick);
         $("recBadge").hidden = true;
@@ -1109,8 +1240,10 @@ if (typeof document !== "undefined") {
         `⏺ ${formatTimer((Date.now() - recStartedAt) / 1000)}`; };
       tick(); recTick = setInterval(tick, 500);
       $("recStartBtn").disabled = true; $("recStopBtn").disabled = false;
-      $("recStatus").textContent = $("recMic").checked
-        ? "بيسجل السبورة والصوت دلوقتي…" : "بيسجل السبورة دلوقتي (من غير صوت)…";
+      $("recStatus").textContent = ($("recMode").value === "screen"
+        ? "بيسجل الشاشة المختارة بالكامل دلوقتي…"
+        : "بيسجل المشهد المركّب: السبورة والآلة العلمية والكاميرا والمؤقت…") +
+        ($("recMic").checked ? " مع صوت المايك." : " من غير صوت.");
     } catch (err) {
       $("recStatus").textContent = `تعذر بدء التسجيل: ${err.message}. لو رفضت إذن المايك، شيل علامة الصوت وجرّب تاني.`;
       recorder = null;
@@ -1493,6 +1626,96 @@ if (typeof document !== "undefined") {
     renderPage(); setTimeout(save, 80);
     status("اتضافت صفحة مذكرة A4 جديدة.");
   };
+
+
+  /* ---------- آلة علمية عائمة ---------- */
+  const FLOAT_KEYS = [
+    ["sin(", "fn"], ["cos(", "fn"], ["tan(", "fn"], ["π", "fn"], ["e", "fn"],
+    ["asin(", "fn"], ["acos(", "fn"], ["atan(", "fn"], ["ln(", "fn"], ["log(", "fn"],
+    ["√", "fn"], ["x²", "fn"], ["x^y", "fn"], ["1/x", "fn"], ["n!", "fn"],
+    ["(", ""], [")", ""], ["Ans", "fn"], ["⌫", "clear"], ["AC", "clear"],
+    ["7", ""], ["8", ""], ["9", ""], ["÷", "fn"], ["%", "fn"],
+    ["4", ""], ["5", ""], ["6", ""], ["×", "fn"], ["−", "fn"],
+    ["1", ""], ["2", ""], ["3", ""], ["+", "fn"], ["=", "eq"],
+    ["0", ""], [".", ""], ["a/b", "fn"], ["EXP", "fn"], ["±", "fn"],
+  ];
+  function calcInsert(text) {
+    const input = $("calcFloatInput");
+    const start = input.selectionStart ?? input.value.length;
+    const end = input.selectionEnd ?? input.value.length;
+    input.value = input.value.slice(0, start) + text + input.value.slice(end);
+    $("calcInput").value = input.value;
+    input.focus();
+    input.setSelectionRange(start + text.length, start + text.length);
+  }
+  FLOAT_KEYS.forEach(([labelText, cls]) => {
+    const b = document.createElement("button");
+    b.textContent = labelText; b.className = cls; b.type = "button";
+    b.onclick = () => {
+      const v = $("calcFloatInput").value;
+      if (labelText === "=") calculate();
+      else if (labelText === "AC") { setCalcExpr(""); $("calcFloatResult").textContent = ""; }
+      else if (labelText === "⌫") { setCalcExpr(v.slice(0, -1)); $("calcFloatInput").focus(); }
+      else if (labelText === "π") calcInsert("pi");
+      else if (labelText === "√") calcInsert("sqrt(");
+      else if (labelText === "x²") calcInsert("^2");
+      else if (labelText === "x^y") calcInsert("^");
+      else if (labelText === "1/x") calcInsert("1/(");
+      else if (labelText === "n!") calcInsert("!");
+      else if (labelText === "÷") calcInsert("/");
+      else if (labelText === "×") calcInsert("*");
+      else if (labelText === "−") calcInsert("-");
+      else if (labelText === "a/b") calcInsert("/(");
+      else if (labelText === "EXP") calcInsert("*10^(");
+      else if (labelText === "±") setCalcExpr(v.startsWith("-") ? v.slice(1) : "-" + v);
+      else if (labelText === "Ans") calcInsert("ans");
+      else calcInsert(labelText);
+    };
+    $("calcFloatKeys").appendChild(b);
+  });
+  $("calcFloatInput").addEventListener("input", e => { $("calcInput").value = e.target.value; });
+  $("calcInput").addEventListener("input", e => { $("calcFloatInput").value = e.target.value; });
+  $("calcFloatInput").addEventListener("keydown", e => {
+    if (e.key === "Enter") { e.preventDefault(); calculate(); }
+    if (e.key === "Escape") $("calcFloat").hidden = true;
+  });
+  $("calcOpenBtn").onclick = () => { $("calcFloat").hidden = false; $("calcFloatInput").focus(); };
+  $("calcHideBtn").onclick = () => { $("calcFloat").hidden = true; };
+  $("calcDegBtn").onclick = () => {
+    $("calcDegrees").checked = !$("calcDegrees").checked; syncCalcMode();
+    status($("calcDegrees").checked ? "الآلة على الدرجات DEG" : "الآلة على الراديان RAD");
+  };
+  $("calcDegrees").addEventListener("change", syncCalcMode);
+  $("calcInsertBtn2").onclick = () => $("calcInsertBtn").click();
+  syncCalcMode();
+  // سحب الآلة وتغيير حجمها
+  $("calcDrag").addEventListener("pointerdown", e => {
+    if (e.target.closest("button")) return;
+    e.preventDefault();
+    const box = $("calcFloat"), r = box.getBoundingClientRect(),
+      wrapRect = wrap.getBoundingClientRect();
+    const offX = e.clientX - r.left, offY = e.clientY - r.top;
+    box.style.insetInlineStart = "auto";
+    const move = ev => {
+      box.style.left = `${Math.max(0, Math.min(wrapRect.width - r.width, ev.clientX - wrapRect.left - offX))}px`;
+      box.style.top = `${Math.max(0, Math.min(wrapRect.height - 80, ev.clientY - wrapRect.top - offY))}px`;
+    };
+    const up = () => { window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up); };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  });
+  $("calcResize").addEventListener("pointerdown", e => {
+    e.preventDefault(); e.stopPropagation();
+    const box = $("calcFloat"), startX = e.clientX, startW = box.offsetWidth;
+    const move = ev => {
+      box.style.width = `${Math.max(280, Math.min(560, startW + (ev.clientX - startX)))}px`;
+    };
+    const up = () => { window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up); };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  });
 
   const restored = parseState(localStorage.getItem(STORAGE_KEY));
   if (restored) { pages = restored.pages; current = restored.current; }

@@ -127,3 +127,28 @@ canvas#board{width:min(100%,calc((100dvh - 150px)*1.6));height:auto;max-height:1
   display:flex;gap:8px;align-items:center;background:#1e1b4bee;color:#fff;border-radius:999px;padding:7px 12px}
 #lassoBar[hidden]{display:none}
 #lassoBar button{padding:6px 11px}
+#calcFloat{position:absolute;top:16px;inset-inline-start:16px;z-index:8;width:340px;max-width:92%;
+  background:linear-gradient(160deg,#111827,#1e293b);color:#f8fafc;border-radius:20px;
+  padding:12px;box-shadow:0 22px 55px #0009;border:1px solid #475569}
+#calcFloat[hidden]{display:none}
+.calc-head{display:flex;align-items:center;gap:7px;cursor:move;touch-action:none;margin-bottom:9px}
+.calc-head strong{flex:1}
+.calc-head button{padding:4px 9px;background:#334155;color:#fff;border-color:#64748b}
+#calcModeLabel{background:#a3e635;color:#1a2e05;font-weight:800;border-radius:7px;padding:2px 8px;font-size:13px}
+#calcFloatInput{width:100%;font-size:25px;padding:12px;border-radius:13px;border:2px solid #475569;
+  background:#ecfccb;color:#172554;text-align:left;font-family:ui-monospace,Consolas,monospace}
+#calcFloatInput:focus{outline:3px solid #a3e635;outline-offset:1px}
+#calcFloatResult{display:block;min-height:42px;font-size:31px;font-weight:800;text-align:left;
+  color:#a3e635;padding:4px 2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#calcHistory{max-height:74px;overflow-y:auto;font-size:14px;color:#cbd5e1;text-align:left;
+  font-family:ui-monospace,Consolas,monospace}
+#calcHistory div{padding:2px 0;border-bottom:1px solid #334155;cursor:pointer}
+.calc-keys-float{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;margin-top:9px}
+.calc-keys-float button{padding:12px 2px;font-size:17px;font-weight:700;background:#334155;
+  color:#f8fafc;border-color:#475569;border-radius:12px}
+.calc-keys-float button.fn{background:#1e3a8a}
+.calc-keys-float button.eq{background:#a3e635;color:#1a2e05}
+.calc-keys-float button.clear{background:#7f1d1d}
+.calc-keys-float button:focus-visible,button:focus-visible{outline:3px solid #f59e0b;outline-offset:2px}
+#calcResize{position:absolute;bottom:3px;inset-inline-end:3px;width:24px;height:24px;cursor:nwse-resize;
+  touch-action:none;border-bottom:4px solid #94a3b8;border-inline-end:4px solid #94a3b8;border-radius:0 0 14px 0}

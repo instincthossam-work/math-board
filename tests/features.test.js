@@ -82,4 +82,14 @@ check("table geometry clamps", () => {
   assert.strictEqual(g.width, 450); assert.strictEqual(g.height, 256);
   assert.strictEqual(F.tableGeometry(99, 99).rows, 20);
 });
+check("composite layout clamps overlays inside frame", () => {
+  const l = F.compositeLayout(1600, 1000, {
+    camera: { x: 1500, y: 900, w: 400, h: 300 },
+    calculator: { x: -50, y: 10, w: 500, h: 700 },
+    timer: { x: 1330, y: 24 } });
+  assert.ok(l.camera.x + l.camera.w <= 1600 && l.camera.y + l.camera.h <= 1000);
+  assert.strictEqual(l.calculator.x, 0);
+  assert.ok(l.timer.w === 240 && l.board.w === 1600);
+  assert.strictEqual(F.compositeLayout(1600, 1000, {}).camera, undefined);
+});
 console.log(`features tests: ${passed} passed`);

@@ -95,6 +95,19 @@
         <div class="camera-bar"><span>📷 الكاميرا — اسحب</span>
         <button id="cameraSnapBtn" title="لقطة على السبورة">لقطة</button>
         <button id="cameraHideBtn" title="إخفاء">✕</button></div></div>
+      <section id="calcFloat" hidden aria-label="آلة علمية">
+        <div class="calc-head" id="calcDrag"><strong>🧮 آلة علمية</strong>
+          <span id="calcModeLabel">DEG</span>
+          <button id="calcDegBtn" title="تبديل درجات/راديان">DEG/RAD</button>
+          <button id="calcInsertBtn2" title="إدراج الناتج على السبورة">إدراج</button>
+          <button id="calcHideBtn" title="إخفاء">✕</button></div>
+        <input id="calcFloatInput" dir="ltr" value="2*(3+4)^2 + sqrt(81)"
+          aria-label="التعبير" autocomplete="off" spellcheck="false">
+        <output id="calcFloatResult" dir="ltr" aria-live="polite"></output>
+        <div id="calcHistory" dir="ltr" aria-label="سجل العمليات"></div>
+        <div class="calc-keys-float" id="calcFloatKeys"></div>
+        <div id="calcResize" title="اسحب لتغيير الحجم"></div>
+      </section>
       <canvas id="magnifier" width="220" height="220" hidden></canvas>
       <div id="lassoBar" hidden><span>تحديد لاسو</span>
         <button id="lassoCopy" class="primary">نسخ بجانبه</button>
@@ -176,7 +189,8 @@
   </aside>
 
   <aside class="panel" id="calcPanel" hidden>
-    <h2>آلة حاسبة ورسم دوال <button class="close" data-close>✕</button></h2>
+    <h2>آلة علمية ورسم دوال <button class="close" data-close>✕</button></h2>
+    <button id="calcOpenBtn" class="wide primary">🧮 افتح الآلة العلمية العائمة</button>
     <label>التعبير <input id="calcInput" dir="ltr" value="2*(3+4)^2 + sqrt(81)"></label>
     <div class="calc-keys" dir="ltr" id="calcKeys"></div>
     <label class="check"><input type="checkbox" id="calcDegrees"> زوايا بالدرجات (بدل الراديان)</label>
@@ -269,7 +283,11 @@
   <aside class="panel" id="recordPanel" hidden>
     <h2>تسجيل السبورة والكاميرا <button class="close" data-close>✕</button></h2>
     <h3>⏺ تسجيل الدرس</h3>
-    <p class="mini">بيسجل السبورة فيديو WebM ينزل على جهازك بعد الإيقاف. الصوت اختياري وبإذنك.</p>
+    <p class="mini">بيسجل فيديو WebM ينزل على جهازك بعد الإيقاف، وبيظهر فيه ما يراه الطالب: السبورة والآلة العلمية والكاميرا والمؤقت. الصوت اختياري وبإذنك.</p>
+    <label>وضع التسجيل <select id="recMode">
+        <option value="composite">مشهد مركّب: سبورة + آلة علمية + كاميرا + مؤقت</option>
+        <option value="screen">مشاركة شاشة: كل ما يظهر على الشاشة</option></select></label>
+    <p class="mini">المشهد المركّب بيظهر الآلة العلمية والكاميرا والمؤقت داخل الفيديو لو ظاهرة قدامك. مشاركة الشاشة بتسجل النافذة/الشاشة اللي تختارها بالكامل وبإذن المتصفح.</p>
     <label class="check"><input type="checkbox" id="recMic"> تضمين صوت المايك</label>
     <div class="row"><button id="recStartBtn" class="primary">⏺ بدء التسجيل</button>
       <button id="recStopBtn" disabled>⏹ إيقاف وتنزيل</button></div>
