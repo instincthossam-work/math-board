@@ -1160,8 +1160,8 @@ if (typeof document !== "undefined") {
       drawBoardPattern();
       ctx.save();
       // الحبر القديم يفضل مقروءًا: ضرب على الفاتح، وعكس+شاشة على الغامق
-      const dark = ["black", "green"].includes(id);
-      const wasDark = ["black", "green"].includes(prev.id || "");
+      const dark = ["black", "green", "navy"].includes(id);
+      const wasDark = ["black", "green", "navy"].includes(prev.id || "");
       if (dark && !wasDark) { ctx.filter = "invert(1)"; ctx.globalCompositeOperation = "screen"; }
       else if (!dark && wasDark) { ctx.filter = "invert(1)"; ctx.globalCompositeOperation = "multiply"; }
       else ctx.globalCompositeOperation = dark ? "screen" : "multiply";

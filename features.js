@@ -178,6 +178,12 @@ const BOARD_TYPES = [
   { id: "dots", label: "⠿ منقطة", bg: "#ffffff", ink: "#172554", line: "#818cf8", pattern: "dots" },
   { id: "music", label: "🎼 موسيقية", bg: "#fffdf5", ink: "#172554", line: "#64748b", pattern: "music" },
   { id: "axes", label: "✚ محاور", bg: "#ffffff", ink: "#172554", line: "#c7d2fe", pattern: "axes" },
+  { id: "cream", label: "📜 كريمي مسطر", bg: "#fef3c7", ink: "#451a03", line: "#d97706", pattern: "lined" },
+  { id: "sky", label: "☁️ سماوي شبكي", bg: "#e0f2fe", ink: "#0c4a6e", line: "#7dd3fc", pattern: "grid" },
+  { id: "mint", label: "🌿 نعناعي منقط", bg: "#d1fae5", ink: "#064e3b", line: "#34d399", pattern: "dots" },
+  { id: "navy", label: "🌌 كحلي محاور", bg: "#172554", ink: "#eff6ff", line: "rgba(239,246,255,.25)", pattern: "axes" },
+  { id: "sand", label: "🏜️ رملي", bg: "#f5e6c8", ink: "#451a03", line: "#d6b25e", pattern: "none" },
+  { id: "lavender", label: "💜 لافندر شبكي", bg: "#ede9fe", ink: "#4c1d95", line: "#c4b5fd", pattern: "grid" },
 ];
 function boardType(id) { return BOARD_TYPES.find(t => t.id === id) || BOARD_TYPES[3]; }
 function ensureClearPinned(list, validIds) {

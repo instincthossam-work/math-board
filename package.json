@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "start": "python3 -m http.server 4173",
-    "test": "node --check app.js && node --check handwriting.js && node --check features.js && node --check calculator.js && node tests/app.test.js && node tests/handwriting.test.js && node tests/features.test.js && node tests/calculator.test.js"
+    "test": "node --check app.js && node --check handwriting.js && node --check features.js && node --check calculator.js && node --check parity.js && node tests/app.test.js && node tests/handwriting.test.js && node tests/features.test.js && node tests/calculator.test.js && node tests/parity.test.js"
   },
   "version": "0.7.0"
 }
