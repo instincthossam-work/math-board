@@ -13,12 +13,72 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     assert.strictEqual(pts.length, 2);
   });
   check("smooth reduces jitter, keeps endpoints", () => {
-    const raw = stroke([[0, 50], [20, 30], [40, 70], [60, 30], [80, 50]]);
+    const raw = stroke(Array.from({length:41}, (_, i) => [i*2, 50 + (i === 0 || i === 40 ? 0 : i%2 ? 1.2 : -1.2)]));
     const sm = H.smoothStroke(raw.points);
     assert.deepStrictEqual([sm[0].x, sm[0].y], [0, 50]);
     assert.deepStrictEqual([sm[sm.length - 1].x, sm[sm.length - 1].y], [80, 50]);
     const jitter = a => a.reduce((s, p, i) => i ? s + Math.abs(p.y - a[i - 1].y) : s, 0);
     assert.ok(jitter(sm) < jitter(raw.points), "jitter must shrink");
+  });
+  check("spatial filter reduces RMS jitter at multiple sampling rates, bounded displacement", () => {
+    const rms = a => Math.sqrt(a.reduce((sum, p) => sum + (p.y - 50) ** 2, 0) / a.length);
+    for (const step of [1, 2, 3, 4]) {
+      const raw = Array.from({length:81}, (_, i) => ({x:i*step, y:50 + (i===0 || i===80 ? 0 : i%2 ? 1.2 : -1.2), t:i*8, pressure:0.2+i/100}));
+      const sm = H.smoothStroke(raw, 0.8, 4);
+      assert.ok(rms(sm) < 0.4 * rms(raw), "RMS jitter reduction >= 60%");
+      assert.ok(sm.every((p,i) => Math.hypot(p.x-raw[i].x,p.y-raw[i].y) <= 2.08+1e-9));
+      assert.ok(sm.every((p,i) => p.t === raw[i].t && p.pressure === raw[i].pressure));
+      assert.deepStrictEqual(sm[0], raw[0]); assert.deepStrictEqual(sm.at(-1), raw.at(-1));
+    }
+  });
+  check("Arabic-like connected body, dots, diacritics, decimal and exponent preserve geometry/order", () => {
+    const input = [
+      stroke([[100,60],[90,80],[75,82],[60,70],[45,80],[25,78],[5,62]]),
+      stroke([[75,44]]), stroke([[85,43],[88,44]]), stroke([[50,42],[47,38],[44,42]]),
+      stroke([[140,90]]), // decimal
+      stroke([[180,48],[185,40],[193,43],[184,52],[195,52]]), // small exponent
+      stroke([[120,100],[210,100]]) // fraction bar
+    ];
+    const out = H.beautifyStrokes(input, {strength:0.95});
+    assert.strictEqual(out.length,input.length);
+    for (let i of [1,2,3,4]) assert.deepStrictEqual(out[i].points,H.normalizeStroke(input[i].points));
+    for (let i=0; i<out.length; i++) {
+      assert.deepStrictEqual(out[i].points[0],H.normalizeStroke(input[i].points)[0]);
+      assert.deepStrictEqual(out[i].points.at(-1),H.normalizeStroke(input[i].points).at(-1));
+      assert.ok(!out[i].snappedShape);
+    }
+  });
+  check("sharp math radical apex and V vertices are preserved", () => {
+    for (const points of [
+      [[0,30],[20,32],[30,60],[55,0],[90,0]],
+      [[0,0],[25,40],[50,0]],
+      [[0,0],[0,40],[40,40]]
+    ]) {
+      const raw = H.normalizeStroke(stroke(points).points), out = H.smoothStroke(raw,0.95,4);
+      const i = points.length === 5 ? 2 : 1;
+      assert.deepStrictEqual(out[i], raw[i]);
+    }
+  });
+  check("zero strength is exactly normalized ink; no default grid or spacing", () => {
+    const input = [stroke([[10,13],[20,20],[30,27]]), stroke([[400,31]])];
+    const out = H.beautifyStrokes(input,{strength:0});
+    assert.deepStrictEqual(out.map(s=>s.points),input.map(s=>H.normalizeStroke(s.points)));
+  });
+  check("resampling interpolates timestamp and pressure, invalid spacing terminates", () => {
+    const input=[{x:0,y:0,t:100,pressure:0},{x:20,y:0,t:200,pressure:1}];
+    assert.deepStrictEqual(H.resampleStroke(input,5)[1],{x:5,y:0,t:125,pressure:0.25});
+    assert.ok(H.resampleStroke(input,0).length<10);
+  });
+  check("slider reprocessing is idempotent and reversible from original raw ink", () => {
+    const session=new H.HandwritingSession();
+    session.addStroke(stroke(Array.from({length:40},(_,i)=>[2*i,50+(i%2?1.2:-1.2)])).points,{width:4});
+    const original=JSON.stringify(session.rawStrokes);
+    const first=JSON.stringify(session.beautify({strength:0.8}));
+    assert.strictEqual(JSON.stringify(session.beautify({strength:0.8})),first);
+    assert.strictEqual(JSON.stringify(session.rawStrokes),original);
+    session.beautify({strength:0});
+    assert.deepStrictEqual(session.strokes,session.rawStrokes);
+    assert.ok(session.undo()); assert.strictEqual(JSON.stringify(session.strokes),first);
   });
   check("bounds", () => {
     const b = H.strokeBounds([stroke([[10, 20], [110, 70]])]);
@@ -41,14 +101,14 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
   check("beautify snaps baseline to grid and deskews", () => {
     const slanted = [stroke([[0, 103], [40, 113]]), stroke([[100, 133], [140, 143]]),
       stroke([[200, 163], [240, 173]])];
-    const out = H.beautifyStrokes(slanted, { grid: 40 });
+    const out = H.beautifyStrokes(slanted, { grid: 40, layoutMode: true });
     const b = H.strokeBounds(out);
     assert.strictEqual(Math.round(b.maxY) % 40, 0, `baseline ${b.maxY} on grid`);
     assert.ok(Math.abs(H.estimateSkewAngle(out)) < Math.abs(H.estimateSkewAngle(slanted)));
   });
   check("beautify equalizes huge word gaps", () => {
     const wide = [stroke([[0, 100], [40, 140]]), stroke([[400, 100], [440, 140]])];
-    const out = H.beautifyStrokes(wide, { grid: 40 });
+    const out = H.beautifyStrokes(wide, { grid: 40, layoutMode: true });
     assert.ok(H.strokeBounds(out).width < H.strokeBounds(wide).width - 200);
   });
   check("direction detection ar/en", () => {
@@ -102,7 +162,7 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     s.addStroke([{ x: 0, y: 103, t: 0 }, { x: 40, y: 113, t: 16 }]);
     s.addStroke([{ x: 100, y: 133, t: 32 }, { x: 140, y: 143, t: 48 }]);
     const before = JSON.stringify(s.strokes);
-    s.beautify({ grid: 40 });
+    s.beautify({ grid: 40, layoutMode: true });
     assert.notStrictEqual(JSON.stringify(s.strokes), before);
     assert.strictEqual(s.undo(), true);
     assert.strictEqual(JSON.stringify(s.strokes), before);
@@ -122,7 +182,7 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
   check("beautify uniform width + tiny gap expansion", () => {
     const strokes = [stroke([[0,100],[40,140]]), stroke([[46,100],[86,140]])];
     strokes[0].width = 3; strokes[1].width = 9;
-    const out = H.beautifyStrokes(strokes, { grid: 40, uniformWidth: true, width: 5 });
+    const out = H.beautifyStrokes(strokes, { grid: 40, uniformWidth: true, width: 5, layoutMode: true });
     assert.ok(out.every(s => s.width === 5));
     assert.ok(H.strokeBounds(out).width > H.strokeBounds(strokes).width);
   });
@@ -176,7 +236,7 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     const circlePts = [];
     for (let i = 0; i <= 36; i++) { const a = i / 36 * Math.PI * 2;
       circlePts.push({ x: 300 + Math.cos(a) * 140, y: 300 + Math.sin(a) * 140 }); }
-    const out = H.beautifyStrokes([{ points: circlePts }, stroke([[700,100],[740,140]])], { grid: 40 });
+    const out = H.beautifyStrokes([{ points: circlePts }, stroke([[700,100],[740,140]])], { grid: 40, snapShapes: true });
     assert.strictEqual(out.filter(x => x.snappedShape === "circle").length, 1);
     assert.strictEqual(out.length, 2);
     const off = H.beautifyStrokes([{ points: circlePts }], { grid: 40, snapShapes: false });
@@ -185,7 +245,7 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
   check("normalizeHeight pulls letter heights toward median", () => {
     const mk = (x, h) => stroke([[x, 200 - h], [x + 30, 200]]);
     const strokes = [mk(0, 40), mk(80, 42), mk(160, 78), mk(240, 41), mk(320, 39)];
-    const out = H.beautifyStrokes(strokes, { grid: 40, normalizeHeight: true, snapShapes: false });
+    const out = H.beautifyStrokes(strokes, { grid: 40, layoutMode: true, normalizeHeight: true, snapShapes: false });
     const heights = out.map(x => H.strokeBounds([x]).height);
     assert.ok(Math.max(...heights) < 70, `tall letter shrunk: ${heights}`);
     assert.ok(heights.every(h => h > 25));
@@ -317,7 +377,13 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     const squared = drawFraction("3", "4", 0, 80);
     const sq = H.recognizeMathExpression(
       [...squared.strokes, ...drawGlyph("2", squared.barW + 15, 5, 46)]);
-    assert.strictEqual(sq.text, "(3)/(4)^2", `got ${sq.text}`);
+    assert.strictEqual(sq.text, "((3)/(4))^2", `got ${sq.text}`);
+    const denominatorPower = H.recognizeMathExpression([
+      stroke([[0,80],[92,82],[185,79]]),
+      ...drawGlyph("3",60,-4,65), ...drawGlyph("4",45,102,65),
+      ...drawGlyph("2",112,91,35)
+    ]);
+    assert.strictEqual(denominatorPower.text, "(3)/(4^2)", `got ${denominatorPower.text}`);
   });
   check("local recognizer: raised small exponent x² reads x^2", () => {
     assert.strictEqual(H.recognizeGlyph(drawGlyph("x", 0, 0, 95)).char, "x");
@@ -325,6 +391,9 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     const r = H.recognizeMathExpression(
       [...drawGlyph("x", 0, 0, 90), ...drawGlyph("2", 98, 0, 48)]);
     assert.strictEqual(r.text, "x^2", `got ${r.text}`);
+    const translated = H.recognizeMathExpression(
+      [...drawGlyph("x", 200, 320, 90), ...drawGlyph("2", 298, 320, 48)]);
+    assert.strictEqual(translated.text, "x^2", `translated got ${translated.text}`);
     const pow = H.recognizeMathExpression(
       [...drawGlyph("2", 0, 0, 90), ...drawGlyph("3", 100, 2, 46),
        ...drawGlyph("+", 165, 0, 90), ...drawGlyph("5", 270, 0, 90)]);

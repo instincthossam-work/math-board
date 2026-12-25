@@ -4,9 +4,10 @@
   "private": true,
   "scripts": {
     "start": "python3 -m http.server 4173",
-    "test": "node --check app.js && node --check handwriting.js && node --check features.js && node --check calculator.js && node --check calculator-extended.js && node --check calculator-exact.js && node tests/app.test.js && node tests/handwriting.test.js && node tests/features.test.js && node tests/calculator.test.js && node --test tests/calculator-extended.test.js tests/calculator-exact.test.js && node tests/deployment.test.js",
+    "test": "node --check app.js && node --check handwriting.js && node --check features.js && node --check calculator.js && node --check calculator-extended.js && node --check calculator-exact.js && node tests/app.test.js && node tests/handwriting.test.js && node tests/features.test.js && node tests/calculator.test.js && node --test tests/calculator-extended.test.js tests/calculator-exact.test.js && node tests/deployment.test.js && node --check studio.js && node tests/studio.test.js",
     "test:browser": "node tests/browser-calculator-smoke.cjs",
-    "test:docker": "bash tests/docker-calculator-smoke.sh"
+    "test:docker": "bash tests/docker-calculator-smoke.sh",
+    "test:studio:browser": "node tests/browser-studio-smoke.cjs"
   },
   "version": "0.7.0"
 }

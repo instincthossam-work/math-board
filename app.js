@@ -212,7 +212,16 @@ if (typeof document !== "undefined") {
   let pages = [createPage()], current = 0;
   let protractorPoints = []; let lassoPoints = [], lassoSnapshot = null;
   const hwSession = window.Handwriting ? new window.Handwriting.HandwritingSession() : null;
-  let hwStroke = null, hwBaseSnapshot = null, hwTimer = null, hwBeautifyTimer = null;
+  let hwStroke = null, hwBaseSnapshot = null, hwTimer = null, hwBeautifyTimer = null, hwEpoch = 0;
+  function hwFinishSession() {
+    hwEpoch++;
+    clearTimeout(hwTimer); clearTimeout(hwBeautifyTimer);
+    hwStroke = null; hwBaseSnapshot = null;
+    if (hwSession) hwSession.clear();
+    $("hwQuick").hidden = true;
+    $("hwText").value = ""; $("hwPredictions").replaceChildren();
+    $("hwStatus").textContent = "اكتب بأداة تحسين الخط لبدء جلسة جديدة.";
+  }
 
   function status(msg) { $("status").textContent = msg || ""; }
   const BF0 = window.BoardFeatures;
@@ -256,6 +265,7 @@ if (typeof document !== "undefined") {
   function blank() { ctx.fillStyle = boardStyle().bg;
     ctx.fillRect(0, 0, canvas.width, canvas.height); drawBoardPattern(); }
   function renderPage() {
+    hwFinishSession();
     blank();
     const image = pages[current].image;
     if (!image) { renderTabs(); return; }
@@ -268,7 +278,8 @@ if (typeof document !== "undefined") {
     try { localStorage.setItem(STORAGE_KEY, serializeState(pages, current)); $("saveState").textContent = "محفوظ محليًا ✓"; }
     catch { $("saveState").textContent = "تعذر الحفظ المحلي (المساحة ممتلئة) — صدّر ملف مشروع"; }
   }
-  function pushHistory() {
+  function pushHistory(preserveInk = false) {
+    if (!preserveInk && hwBaseSnapshot) hwFinishSession();
     const page = pages[current];
     page.undo.push(canvas.toDataURL("image/png"));
     if (page.undo.length > 40) page.undo.shift();
@@ -284,8 +295,8 @@ if (typeof document !== "undefined") {
     img.onload = () => { blank(); ctx.drawImage(img, 0, 0); draw(); };
     img.src = dataUrl;
   }
-  function undo() { const p = pages[current]; if (!p.undo.length) return; p.redo.push(canvas.toDataURL()); restore(p.undo.pop()); }
-  function redo() { const p = pages[current]; if (!p.redo.length) return; p.undo.push(canvas.toDataURL()); restore(p.redo.pop()); }
+  function undo() { const p = pages[current]; if (!p.undo.length) return; hwFinishSession(); p.redo.push(canvas.toDataURL()); restore(p.undo.pop()); }
+  function redo() { const p = pages[current]; if (!p.redo.length) return; hwFinishSession(); p.undo.push(canvas.toDataURL()); restore(p.redo.pop()); }
   function pos(event) {
     const r = canvas.getBoundingClientRect();
     return { x: (event.clientX - r.left) * canvas.width / r.width, y: (event.clientY - r.top) * canvas.height / r.height };
@@ -402,10 +413,10 @@ if (typeof document !== "undefined") {
       }
       return;
     }
-    if (tool === "handwriting") clearTimeout(hwBeautifyTimer);
+    if (tool === "handwriting") { hwEpoch++; clearTimeout(hwBeautifyTimer); clearTimeout(hwTimer); }
     if (tool === "handwriting" && hwSession && !hwSession.strokes.length) hwBaseSnapshot = canvas.toDataURL();
-    pushHistory(); drawing = true; start = p; snapshot = canvas.toDataURL();
-    if (tool === "handwriting") hwStroke = [{ ...p, t: event.timeStamp, pressure: event.pressure || 0.5 }];
+    pushHistory(tool === "handwriting"); drawing = true; start = p; snapshot = canvas.toDataURL();
+    if (tool === "handwriting") hwStroke = [{ ...p, t: event.timeStamp, pressure: Number.isFinite(event.pressure) ? event.pressure : 0.5 }];
     canvas.setPointerCapture(event.pointerId); style(); ctx.beginPath(); ctx.moveTo(p.x, p.y);
     if (["pen","eraser","handwriting","highlighter","calligraphy"].includes(tool)) { ctx.lineTo(p.x + 0.1, p.y + 0.1); ctx.stroke(); }
   });
@@ -450,7 +461,7 @@ if (typeof document !== "undefined") {
       if (tool === "handwriting" && hwStroke) {
         const events = event.getCoalescedEvents ? event.getCoalescedEvents() : [event];
         for (const ev of events.length ? events : [event])
-          hwStroke.push({ ...pos(ev), t: ev.timeStamp, pressure: ev.pressure || 0.5 });
+          hwStroke.push({ ...pos(ev), t: ev.timeStamp, pressure: Number.isFinite(ev.pressure) ? ev.pressure : 0.5 });
       }
       ctx.strokeStyle = tool === "eraser" ? boardStyle().bg : color;
       ctx.globalAlpha = tool === "highlighter" ? 0.32 : 1;
@@ -498,6 +509,8 @@ if (typeof document !== "undefined") {
     if (tool === "ruler" && start) status(`المسافة = ${formatNumber(distance(start, pos(event)) / GRID)} وحدة`);
     if (tool === "compass" && start) status(`نصف القطر = ${formatNumber(distance(start, pos(event)) / GRID)} وحدة`);
     if (tool === "handwriting" && hwSession && hwStroke) {
+      if (event.type === "pointerup") hwStroke.push({ ...pos(event), t: event.timeStamp,
+        pressure: Number.isFinite(event.pressure) ? event.pressure : 0.5 });
       hwSession.addStroke(hwStroke, { color, width }); hwStroke = null;
       $("hwStatus").textContent = `اتسجلت ${hwSession.strokes.length} ضربة قلم.`;
       hwShowQuick();
@@ -514,6 +527,7 @@ if (typeof document !== "undefined") {
   canvas.addEventListener("pointercancel", endDraw);
 
   function setTool(next, btn) {
+    if (tool === "handwriting" && next !== tool) hwFinishSession();
     tool = next; protractorPoints = [];
     document.querySelectorAll("[data-tool]").forEach(b => b.classList.toggle("active", b === btn));
   }
@@ -547,7 +561,9 @@ if (typeof document !== "undefined") {
   async function hwRecognize() {
     if (!hwSession || !hwSession.strokes.length) { status("اكتب بأداة «حسّن الخط» الأول"); return; }
     $("hwStatus").textContent = "جاري التعرّف على الخط…";
-    const r = await window.Handwriting.recognizeHandwriting(hwSession.strokes, { languages: ["ar", "en"] });
+    const epoch = hwEpoch;
+    const r = await window.Handwriting.recognizeHandwriting(hwSession.rawStrokes, { languages: ["ar", "en"] });
+    if (epoch !== hwEpoch) return;
     if (r.text) $("hwText").value = r.text;
     $("hwStatus").textContent = r.isMock
       ? "ما قدرناش نتعرف على الكتابة: المتصفح ما فيهوش معرّف عربي، والتعرّف المحلي للأرقام والرموز الرياضية بس — اكتب النص الصحيح في المعاينة ثم اختر الاستبدال أو التجميل."
@@ -560,15 +576,29 @@ if (typeof document !== "undefined") {
     for (const s of strokes) {
       ctx.save(); ctx.strokeStyle = s.color || color; ctx.lineWidth = s.width || width;
       ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.beginPath();
-      s.points.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
-      ctx.stroke(); ctx.restore();
+      if (s.points.length === 1) {
+        const p = s.points[0]; ctx.fillStyle = ctx.strokeStyle;
+        ctx.arc(p.x, p.y, ctx.lineWidth / 2, 0, 2 * Math.PI); ctx.fill();
+      } else {
+        s.points.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
+        ctx.stroke();
+      }
+      ctx.restore();
     }
   }
   function hwApply(draw) {
     if (!hwSession || !hwSession.strokes.length || !hwBaseSnapshot) { status("مفيش كتابة يدوية مسجلة لسه"); return; }
-    pushHistory(); // التراجع العام يرجع الأصل
-    const base = hwBaseSnapshot;
-    withSnapshot(base, () => { draw(); save(); });
+    if (drawing) return;
+    // Do not replay a stale bitmap after another stroke, edit, or page switch.
+    const base = hwBaseSnapshot, epoch = ++hwEpoch, page = current;
+    clearTimeout(hwTimer); clearTimeout(hwBeautifyTimer);
+    const img = new Image();
+    img.onload = () => {
+      if (epoch !== hwEpoch || page !== current || drawing || base !== hwBaseSnapshot) return;
+      pushHistory(true); blank(); ctx.drawImage(img, 0, 0);
+      draw(); save();
+    };
+    img.src = base;
   }
   $("hwRecognizeBtn").onclick = hwRecognize;
   $("hwText").oninput = hwShowPredictions;
@@ -593,10 +623,11 @@ if (typeof document !== "undefined") {
     hwSession.beautify({ grid: GRID, strength: Number($("hwStrength").value) / 100,
       uniformWidth: $("hwUniform").checked, width,
       snapShapes: $("hwSnapShapes").checked,
+      layoutMode: $("hwLayout").checked,
       normalizeHeight: $("hwNormalizeHeight").checked });
     hwDrawStrokes(hwSession.strokes); hwShowQuick();
     const snappedCount = hwSession.strokes.filter(x => x.snappedShape).length;
-    status(`اتجمّل خطك: تنعيم ومحاذاة وضبط ميل ومسافات${snappedCount ? ` وتثبيت ${snappedCount} شكل مرسوم` : ""}. التراجع يرجع الأصل.`);
+    status(`اتحسّن خطك: تنعيم محافظ${$("hwLayout").checked ? " ومحاذاة وضبط المسافات" : ""}${snappedCount ? ` وتثبيت ${snappedCount} شكل مرسوم` : ""}. التراجع يرجع الأصل.`);
   });
   $("hwReplaceBtn").onclick = () => {
     const text = $("hwText").value.trim();
@@ -609,12 +640,19 @@ if (typeof document !== "undefined") {
       ctx.direction = layout.dir;
       ctx.font = `${layout.fontSize}px "Noto Kufi Arabic","Segoe UI",system-ui,sans-serif`;
       ctx.fillText(layout.text, layout.x, layout.y); ctx.restore();
+      hwFinishSession();
       status("اتبدلت الكتابة بنص أنيق بمحاذاة مضبوطة. التراجع يرجع الأصل.");
     });
   };
-  $("hwKeepBtn").onclick = () => { if (hwSession) hwSession.clear(); hwBaseSnapshot = null;
-    $("hwQuick").hidden = true;
-    $("hwStatus").textContent = "سبنا الأصل زي ما هو."; };
+  $("hwKeepBtn").onclick = () => {
+    if (!hwSession || !hwSession.rawStrokes.length) return;
+    hwApply(() => {
+      hwDrawStrokes(hwSession.rawStrokes);
+      hwFinishSession();
+      $("hwStatus").textContent = "رجعنا الكتابة الأصلية وثبتناها.";
+      status("اتثبتت الكتابة الأصلية بدون تحسين.");
+    });
+  };
   $("hwUndoBtn").onclick = undo;
 
   $("undoBtn").onclick = undo; $("redoBtn").onclick = redo;

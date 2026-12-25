@@ -25,7 +25,12 @@ function eq(got,want,msg){assert.equal(got,want,msg);}
   assert.ok(["http:","https:"].includes(target.protocol)&&["127.0.0.1","localhost","[::1]"].includes(target.hostname)&&target.pathname==="/"&&!target.username&&!target.password&&!target.search&&!target.hash,"Smoke target must be a local web-server origin");
   const url=target.origin;
   const sameOrigin=request=>new URL(request.url()).origin===url;
-  const assets=["/","/styles.css","/app.js","/handwriting.js","/features.js","/calculator.js","/calculator-extended.js","/calculator-exact.js","/vendor/nerdamer/nerdamer-2.1.0.js"];
+  const read=p=>fs.readFileSync(path.join(root,p),"utf8");
+  const localFiles=[...read("index.html").matchAll(/\b(?:src|href)="([^"]+\.(?:js|css))"/g)]
+    .map(m=>m[1]).filter(p=>!/^(https?:|\/\/)/.test(p));
+  const workers=[...read("app.js").matchAll(/new Worker\("([^"]+)"\)/g)].map(m=>m[1]);
+  for(const worker of workers) localFiles.push(worker,...[...read(worker).matchAll(/importScripts\("([^"]+)"\)/g)].map(m=>m[1]));
+  const assets=["/",...new Set(localFiles.map(p=>"/"+p.replace(/^\//,"")))];
   for (const asset of assets) {
     const response=await fetch(url+asset,{redirect:"error"});
     assert.equal(response.status,200,`HTTP asset check failed: ${asset}`);
