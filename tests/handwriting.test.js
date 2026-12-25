@@ -238,6 +238,7 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
         return [42 + Math.cos(t)*28, 52 + Math.sin(t)*34]; }),
       [[68,16],[68,88]]],
     "π": [[[12,24],[88,24]], [[32,24],[30,90]], [[68,24],[70,90]]],
+    "f": [[[70,16],[50,10],[42,28],[42,90]], [[24,46],[66,44]]],
   };
   let seed = 7;
   const jitter = () => { seed = (seed * 1103515245 + 12345) % 2147483648;
@@ -829,6 +830,48 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     assert.strictEqual(H.recognizeMathExpression(drawExpr("8")).text, "8");
     assert.strictEqual(H.recognizeMathExpression(drawExpr("6")).text, "6");
     assert.strictEqual(H.recognizeMathExpression(drawExpr("n")).text, "n");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("x")).text, "x");
+  });
+  /* --- حرف f مرسوم: خطاف علوي وساق طويلة وشرطة عرضية (f(x) وf(2)) --- */
+  check("local recognizer: drawn f glyph, slanted-bar and foot-hook variants", () => {
+    const r = H.recognizeGlyph(drawGlyph("f", 50, 50, 100));
+    assert.strictEqual(r.char, "f", `f read as ${r.char}`);
+    assert.ok(r.confidence > 0.35, `f confidence ${r.confidence}`);
+    const slanted = H.recognizeGlyph(
+      [stroke([[64,12],[48,18],[45,92]]), stroke([[26,40],[70,48]])]);
+    assert.strictEqual(slanted.char, "f", `slanted-bar f read as ${slanted.char}`);
+    const hooked = H.recognizeGlyph(
+      [stroke([[74,18],[54,10],[44,28],[44,84],[58,92]]),
+       stroke([[24,46],[66,44]])]);
+    assert.strictEqual(hooked.char, "f", `foot-hook f read as ${hooked.char}`);
+  });
+  check("local recognizer: f in expressions f(x), f(2)=5, f(a), f(x)+1", () => {
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("f(x)")).text, "f(x)");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("f(2)=5")).text, "f(2)=5");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("f(a)")).text, "f(a)");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("f(x)+1")).text, "f(x)+1");
+    const arabic = H.recognizeMathExpression(drawExpr("f(2)"),
+      { arabicIndic: true });
+    assert.strictEqual(arabic.text, "f(٢)", `got ${arabic.text}`);
+    const reversed = H.recognizeMathExpression(drawExpr("f(x)").reverse());
+    assert.strictEqual(reversed.text, "f(x)");
+  });
+  check("local recognizer: f subscript base, in fraction and absolute", () => {
+    const sub = H.recognizeMathExpression(
+      [...drawGlyph("f", 0, 0, 90), ...drawGlyph("1", 95, 48, 48)]);
+    assert.strictEqual(sub.text, "f_1", `got ${sub.text}`);
+    const frac = H.recognizeMathExpression(drawFraction("f", "2").strokes);
+    assert.strictEqual(frac.text, "(f)/(2)", `got ${frac.text}`);
+    const abs = H.recognizeMathExpression(drawAbsolute("f").strokes);
+    assert.strictEqual(abs.text, "|f|", `got ${abs.text}`);
+  });
+  check("local recognizer: f logic does not claim +, 1, ÷, ≠, √, x", () => {
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("+")).text, "+");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("2+3=5")).text, "2+3=5");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("1")).text, "1");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("6÷2=3")).text, "6÷2=3");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("x≠3")).text, "x≠3");
+    assert.strictEqual(H.recognizeGlyph(drawGlyph("√", 50, 50, 100)).char, "√");
     assert.strictEqual(H.recognizeMathExpression(drawExpr("x")).text, "x");
   });
   console.log(`handwriting tests: ${passed} passed`);
