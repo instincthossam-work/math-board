@@ -198,5 +198,90 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     assert.ok(H.predictWords("المعادل").includes("المعادلة"));
     assert.ok(H.predictWords("prob").includes("probability"));
   });
+
+  /* --- تعرّف محلي على الأرقام/الرموز (بلا واجهة متصفح) --- */
+  const DRAW = {
+    "0": [Array.from({length: 25}, (_, i) => { const a = -Math.PI/2 + i/24*Math.PI*2;
+      return [50 + Math.cos(a)*30, 50 + Math.sin(a)*44]; })],
+    "1": [[[30,28],[52,8],[54,94]]],
+    "2": [[[24,34],[34,16],[56,10],[72,22],[70,42],[30,88],[78,90]]],
+    "3": [[[26,18],[52,8],[72,20],[60,40],[44,46],[64,54],[74,74],[56,92],[28,90],[20,78]]],
+    "4": [[[62,92],[60,10],[18,64],[84,64]]],
+    "5": [[[74,10],[32,12],[30,40],[56,36],[74,52],[70,80],[48,94],[24,86]]],
+    "6": [[[66,14],[44,32],[30,56],[28,78],[44,94],[64,90],[72,70],[58,52],[38,54],[30,70]]],
+    "7": [[[16,12],[84,10],[46,94]]],
+    "8": [[[50,48],[32,34],[36,14],[54,8],[68,18],[64,38],[50,48],[30,66],[34,88],[52,94],[70,86],[68,64],[50,48]]],
+    "9": [[[34,86],[56,68],[70,44],[72,22],[56,6],[36,10],[28,30],[42,48],[62,46],[70,30]]],
+    "+": [[[50,12],[48,88]], [[14,50],[86,52]]],
+    "-": [[[14,50],[86,48]]],
+    "=": [[[16,36],[84,34]], [[16,64],[84,66]]],
+    "×": [[[18,16],[82,84]], [[82,16],[18,84]]],
+    "÷": [[[48,16],[52,20]], [[14,50],[86,50]], [[48,80],[52,84]]],
+    "/": [[[74,8],[28,92]]],
+    "(": [[[68,8],[42,28],[34,50],[42,74],[68,92]]],
+    ")": [[[32,8],[58,28],[66,50],[58,74],[32,92]]],
+    "<": [[[78,16],[24,50],[78,84]]],
+    ">": [[[22,16],[76,50],[22,84]]],
+    "√": [[[8,54],[26,56],[40,88],[62,12],[94,12]]],
+    "%": [Array.from({length: 13}, (_, i) => { const a = i/12*Math.PI*2;
+        return [26 + Math.cos(a)*16, 26 + Math.sin(a)*16]; }),
+      [[78,10],[22,90]],
+      Array.from({length: 13}, (_, i) => { const a = i/12*Math.PI*2;
+        return [74 + Math.cos(a)*16, 74 + Math.sin(a)*16]; })],
+  };
+  let seed = 7;
+  const jitter = () => { seed = (seed * 1103515245 + 12345) % 2147483648;
+    return (seed / 2147483648 - 0.5) * 5; };
+  function drawGlyph(ch, ox = 0, oy = 0, size = 90) {
+    return DRAW[ch].map(pts => stroke(pts.map(([x, y]) =>
+      [ox + x / 100 * size + jitter(), oy + y / 100 * size + jitter()])));
+  }
+  function drawExpr(text, size = 90, step = 105) {
+    const out = [];
+    [...text].forEach((ch, i) => {
+      if (ch === ".") out.push(stroke([[i*step + 40, size - 6], [i*step + 46, size - 2]]));
+      else out.push(...drawGlyph(ch, i * step, 0, size));
+    });
+    return out;
+  }
+  check("local recognizer: all digits 0-9 with jitter, no browser API", () => {
+    for (const d of "0123456789") {
+      const r = H.recognizeGlyph(drawGlyph(d, 200, 100, 110));
+      assert.strictEqual(r.char, d, `digit ${d} read as ${r.char} (conf ${r.confidence})`);
+      assert.ok(r.confidence > 0.35 && r.confidence <= 1);
+      assert.ok(r.alternatives.length >= 2, "alternatives offered for correction");
+    }
+  });
+  check("local recognizer: math symbols incl. multi-stroke", () => {
+    for (const s of ["+", "-", "=", "×", "÷", "/", "(", ")", "<", ">", "√", "%"]) {
+      const r = H.recognizeGlyph(drawGlyph(s, 50, 50, 100));
+      assert.strictEqual(r.char, s, `symbol ${s} read as ${r.char}`);
+    }
+  });
+  check("local recognizer: stroke order/direction do not matter for + and =", () => {
+    const plus = drawGlyph("+").reverse().map(s => ({ points: [...s.points].reverse() }));
+    assert.strictEqual(H.recognizeGlyph(plus).char, "+");
+    const eq = drawGlyph("=").reverse();
+    assert.strictEqual(H.recognizeGlyph(eq).char, "=");
+  });
+  check("local recognizer: full expression grouping 3+5=8 and 12.5", () => {
+    const r = H.recognizeMathExpression(drawExpr("3+5=8"));
+    assert.strictEqual(r.text, "3+5=8", `got ${r.text}`);
+    assert.strictEqual(r.isMock, false); assert.strictEqual(r.engine, "local-template");
+    assert.ok(r.confidence > 0.35);
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("12.5")).text, "12.5");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("(7-2)×4")).text, "(7-2)×4");
+  });
+  check("local recognizer: arabic-indic digit output option", () => {
+    const r = H.recognizeMathExpression(drawExpr("3+5"), { arabicIndic: true });
+    assert.strictEqual(r.text, "٣+٥");
+  });
+  await checkAsync("recognizeHandwriting falls back to local engine, mock only when empty", async () => {
+    const r = await H.recognizeHandwriting(drawExpr("7×6"), { recognizer: null });
+    assert.strictEqual(r.isMock, false); assert.strictEqual(r.text, "7×6");
+    assert.ok(/محلي|أرقام/.test(r.note), "note states local scope honestly");
+    const empty = await H.recognizeHandwriting([], { recognizer: null });
+    assert.strictEqual(empty.isMock, true); assert.strictEqual(empty.text, "");
+  });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });

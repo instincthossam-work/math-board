@@ -550,8 +550,10 @@ if (typeof document !== "undefined") {
     const r = await window.Handwriting.recognizeHandwriting(hwSession.strokes, { languages: ["ar", "en"] });
     if (r.text) $("hwText").value = r.text;
     $("hwStatus").textContent = r.isMock
-      ? "المحرك التجريبي شغال لأن المتصفح ده ما فيهوش معرّف خط يدوي عربي — اكتب النص الصحيح في المعاينة ثم اختر الاستبدال أو التجميل."
-      : `اتعرفنا على النص بثقة تقريبية ${Math.round((r.confidence || 0) * 100)}٪ — راجعه وصححه قبل الاستبدال.`;
+      ? "ما قدرناش نتعرف على الكتابة: المتصفح ما فيهوش معرّف عربي، والتعرّف المحلي للأرقام والرموز الرياضية بس — اكتب النص الصحيح في المعاينة ثم اختر الاستبدال أو التجميل."
+      : r.engine === "local-template"
+        ? `اتعرفنا محليًا على الأرقام والرموز بثقة تقريبية ${Math.round((r.confidence || 0) * 100)}٪ من غير إنترنت — راجع وصحح قبل الاستبدال، والكلمات العربية لسه محتاجة كتابة يدوية في المعاينة.`
+        : `اتعرفنا على النص بثقة تقريبية ${Math.round((r.confidence || 0) * 100)}٪ — راجعه وصححه قبل الاستبدال.`;
     hwShowPredictions(); hwShowQuick();
   }
   function hwDrawStrokes(strokes) {

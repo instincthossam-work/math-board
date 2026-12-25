@@ -361,6 +361,241 @@ function predictWords(text, limit = 5) {
   return out;
 }
 
+
+/* ---------- تعرّف محلي على الأرقام والرموز الرياضية ----------
+   مطابقة قوالب أصلية (إعادة عينات + تطبيع حجم/موضع + مسافة نقاط) تعمل
+   بلا واجهة متصفح وبلا إنترنت. النطاق الصريح: أرقام ورموز رياضية
+   ومتغيرات شائعة (س/ص/ع/y/π) — ليست قراءة كلمات عربية. */
+function arcPts(cx, cy, rx, ry, a0, a1, n = 18) {
+  const out = [];
+  for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n;
+    out.push([cx + Math.cos(a) * rx, cy + Math.sin(a) * ry]); }
+  return out;
+}
+const GLYPH_TEMPLATES = [
+  ["0", [arcPts(0.5, 0.5, 0.32, 0.46, -Math.PI / 2, Math.PI * 1.5)]],
+  ["1", [[[0.32, 0.26], [0.54, 0.06], [0.54, 0.94]]]],
+  ["1", [[[0.5, 0.06], [0.5, 0.94]]]],
+  ["2", [[[0.22, 0.32], [0.32, 0.14], [0.54, 0.06], [0.72, 0.16], [0.74, 0.36],
+          [0.58, 0.58], [0.24, 0.9], [0.8, 0.9]]]],
+  ["3", [[[0.24, 0.16], [0.52, 0.06], [0.72, 0.18], [0.62, 0.4], [0.44, 0.47],
+          [0.64, 0.55], [0.74, 0.76], [0.54, 0.94], [0.26, 0.92], [0.18, 0.8]]]],
+  ["4", [[[0.64, 0.94], [0.62, 0.06], [0.16, 0.64], [0.86, 0.64]]]],
+  ["4", [[[0.62, 0.06], [0.16, 0.64], [0.86, 0.64]], [[0.62, 0.06], [0.62, 0.94]]]],
+  ["5", [[[0.76, 0.06], [0.3, 0.08], [0.28, 0.42], [0.56, 0.38], [0.74, 0.54],
+          [0.7, 0.82], [0.46, 0.95], [0.22, 0.87]]]],
+  ["6", [[[0.68, 0.12], [0.44, 0.32], [0.28, 0.56], [0.26, 0.79], [0.43, 0.95],
+          [0.66, 0.91], [0.74, 0.7], [0.6, 0.51], [0.38, 0.53], [0.28, 0.7]]]],
+  ["7", [[[0.14, 0.08], [0.86, 0.08], [0.44, 0.95]]]],
+  ["7", [[[0.14, 0.08], [0.86, 0.08], [0.44, 0.95]], [[0.3, 0.5], [0.64, 0.44]]]],
+  ["8", [[[0.5, 0.49], [0.31, 0.35], [0.34, 0.13], [0.52, 0.06], [0.68, 0.15],
+          [0.66, 0.37], [0.5, 0.49], [0.29, 0.67], [0.32, 0.88], [0.52, 0.95],
+          [0.7, 0.87], [0.69, 0.65], [0.5, 0.49]]]],
+  ["9", [[[0.32, 0.88], [0.56, 0.68], [0.72, 0.44], [0.74, 0.21], [0.57, 0.05],
+          [0.34, 0.09], [0.26, 0.3], [0.4, 0.49], [0.62, 0.47], [0.72, 0.3]]]],
+  ["+", [[[0.5, 0.1], [0.5, 0.9]], [[0.1, 0.5], [0.9, 0.5]]]],
+  ["-", [[[0.08, 0.5], [0.92, 0.5]]]],
+  ["=", [[[0.12, 0.35], [0.88, 0.35]], [[0.12, 0.65], [0.88, 0.65]]]],
+  ["×", [[[0.16, 0.14], [0.84, 0.86]], [[0.84, 0.14], [0.16, 0.86]]]],
+  ["÷", [[[0.48, 0.16], [0.52, 0.2]], [[0.1, 0.5], [0.9, 0.5]], [[0.48, 0.8], [0.52, 0.84]]]],
+  ["/", [[[0.76, 0.05], [0.24, 0.95]]]],
+  ["(", [arcPts(0.68, 0.5, 0.36, 0.47, Math.PI * 0.58, Math.PI * 1.42)]],
+  [")", [arcPts(0.32, 0.5, 0.36, 0.47, -Math.PI * 0.42, Math.PI * 0.42)]],
+  ["<", [[[0.8, 0.14], [0.2, 0.5], [0.8, 0.86]]]],
+  [">", [[[0.2, 0.14], [0.8, 0.5], [0.2, 0.86]]]],
+  ["√", [[[0.05, 0.55], [0.26, 0.56], [0.41, 0.9], [0.62, 0.1], [0.96, 0.1]]]],
+  ["%", [arcPts(0.25, 0.25, 0.17, 0.17, 0, Math.PI * 2, 12),
+         [[0.8, 0.08], [0.2, 0.92]], arcPts(0.75, 0.75, 0.17, 0.17, 0, Math.PI * 2, 12)]],
+  ["π", [[[0.12, 0.24], [0.88, 0.24]], [[0.32, 0.24], [0.3, 0.9]], [[0.68, 0.24], [0.7, 0.9]]]],
+  ["y", [[[0.14, 0.08], [0.5, 0.52], [0.86, 0.08]], [[0.5, 0.52], [0.4, 0.95]]]],
+  ["س", [[[0.88, 0.44], [0.72, 0.44], [0.7, 0.28], [0.56, 0.44], [0.42, 0.44],
+          [0.4, 0.28], [0.27, 0.44], [0.14, 0.44], [0.17, 0.74], [0.42, 0.93],
+          [0.72, 0.9], [0.88, 0.68]]]],
+  ["ص", [[[0.72, 0.34], [0.44, 0.29], [0.3, 0.45], [0.46, 0.59], [0.73, 0.55],
+          [0.86, 0.71], [0.6, 0.93], [0.24, 0.9], [0.12, 0.74]]]],
+  ["ع", [[[0.72, 0.24], [0.44, 0.19], [0.34, 0.38], [0.56, 0.5], [0.76, 0.56],
+          [0.7, 0.81], [0.44, 0.94], [0.18, 0.84]]]],
+];
+const ARABIC_INDIC = { "0": "٠", "1": "١", "2": "٢", "3": "٣", "4": "٤",
+  "5": "٥", "6": "٦", "7": "٧", "8": "٨", "9": "٩" };
+
+function sampleStrokePoints(pts, count) {
+  if (count <= 1 || pts.length === 1) return Array.from({ length: count }, () => pts[0]);
+  const total = pathLength(pts);
+  if (!total) return Array.from({ length: count }, () => pts[0]);
+  const out = [pts[0]];
+  let seg = 1, walked = 0;
+  for (let i = 1; i < count - 1; i++) {
+    const target = total * i / (count - 1);
+    while (seg < pts.length - 1 &&
+        walked + Math.hypot(pts[seg].x - pts[seg - 1].x, pts[seg].y - pts[seg - 1].y) < target) {
+      walked += Math.hypot(pts[seg].x - pts[seg - 1].x, pts[seg].y - pts[seg - 1].y); seg++;
+    }
+    const a = pts[seg - 1], b = pts[seg];
+    const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const t = hwClamp((target - walked) / d, 0, 1);
+    out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+  }
+  out.push(pts[pts.length - 1]);
+  return out;
+}
+/* عينات ثابتة العدد + تطبيع: مقياس موحّد (يحفظ نسبة العرض/الارتفاع) ومركز عند (0.5,0.5) */
+function glyphPointSet(strokes, total = 32) {
+  /* تنظيف بلا عتبة بكسل: إحداثيات القوالب في نطاق 0..1 */
+  const clean = (strokes || []).map(s => {
+    const raw = (s && s.points) || (Array.isArray(s) ? s : []);
+    const pts = [];
+    for (const q of raw) {
+      const pt = Array.isArray(q) ? { x: q[0], y: q[1] } : q;
+      if (!pt || !Number.isFinite(pt.x) || !Number.isFinite(pt.y)) continue;
+      const last = pts[pts.length - 1];
+      if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) > 1e-9) pts.push({ x: pt.x, y: pt.y });
+    }
+    return pts;
+  }).filter(pts => pts.length);
+  if (!clean.length) return null;
+  const lengths = clean.map(pts => Math.max(pathLength(pts), 1e-6));
+  const sum = lengths.reduce((a, v) => a + v, 0);
+  const counts = lengths.map(len => Math.max(2, Math.round(total * len / sum)));
+  let diff = total - counts.reduce((a, v) => a + v, 0);
+  const biggest = counts.indexOf(Math.max(...counts));
+  counts[biggest] = Math.max(2, counts[biggest] + diff);
+  const sampled = clean.flatMap((pts, i) => sampleStrokePoints(pts, counts[i]));
+  const b = { minX: Math.min(...sampled.map(q => q.x)), maxX: Math.max(...sampled.map(q => q.x)),
+    minY: Math.min(...sampled.map(q => q.y)), maxY: Math.max(...sampled.map(q => q.y)) };
+  b.width = b.maxX - b.minX; b.height = b.maxY - b.minY;
+  const scale = 1 / Math.max(b.width, b.height, 1e-6);
+  const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
+  return sampled.map(q => ({ x: 0.5 + (q.x - cx) * scale, y: 0.5 + (q.y - cy) * scale }));
+}
+let templateCache = null;
+function normalizedTemplates() {
+  if (!templateCache) templateCache = GLYPH_TEMPLATES.map(([char, strokes]) =>
+    ({ char, strokeCount: strokes.length, points: glyphPointSet(strokes) }));
+  return templateCache;
+}
+function permutations(arr) {
+  if (arr.length <= 1) return [arr];
+  return arr.flatMap((v, i) => permutations(arr.filter((_, j) => j !== i))
+    .map(rest => [v, ...rest]));
+}
+/* ترتيب الضربات واتجاه كل ضربة لا يغيّران الرمز: جرّب كل الاحتمالات (≤3 ضربات) */
+function glyphVariants(strokes) {
+  const clean = (strokes || []).filter(s => normalizeStroke((s && s.points) || s).length);
+  if (!clean.length) return [];
+  if (clean.length > 3) return [glyphPointSet(clean)];
+  const out = [];
+  for (const order of permutations(clean))
+    for (let mask = 0; mask < (1 << order.length); mask++)
+      out.push(glyphPointSet(order.map((s, i) => mask & (1 << i)
+        ? { points: [...normalizeStroke(s.points || s)].reverse() } : s)));
+  return out;
+}
+function recognizeGlyph(strokes, options = {}) {
+  const b = strokeBounds(strokes || []);
+  const minSize = options.minSize != null ? options.minSize : 18;
+  if (!b || Math.hypot(b.width, b.height) < minSize)
+    return { char: "", confidence: 0, alternatives: [], tooSmall: true };
+  const variants = glyphVariants(strokes);
+  const strokeCount = (strokes || []).length;
+  const bestByChar = new Map();
+  for (const tpl of normalizedTemplates()) {
+    let best = Infinity;
+    for (const v of variants) {
+      let sum = 0;
+      for (let i = 0; i < v.length; i++)
+        sum += Math.hypot(v[i].x - tpl.points[i].x, v[i].y - tpl.points[i].y);
+      best = Math.min(best, sum / v.length);
+    }
+    best += 0.03 * Math.abs(strokeCount - tpl.strokeCount);
+    if (!bestByChar.has(tpl.char) || best < bestByChar.get(tpl.char))
+      bestByChar.set(tpl.char, best);
+  }
+  const ranked = [...bestByChar.entries()].map(([char, distance]) => ({ char, distance }))
+    .sort((a, c) => a.distance - c.distance);
+  const mapChar = c => options.arabicIndic && ARABIC_INDIC[c] ? ARABIC_INDIC[c] : c;
+  const d0 = ranked[0].distance, d1 = ranked.length > 1 ? ranked[1].distance : d0 + 0.1;
+  let confidence = 1 / (1 + (d0 / 0.075) ** 2);
+  confidence *= 0.75 + 0.25 * Math.min(1, Math.max(0, d1 - d0) / 0.05);
+  return { char: mapChar(ranked[0].char), confidence,
+    alternatives: ranked.slice(1, 4).map(r => ({ char: mapChar(r.char),
+      confidence: 1 / (1 + (r.distance / 0.075) ** 2) })),
+    distance: d0, bounds: b };
+}
+/* تجميع ضربات الرمز الواحد: تداخل أفقي أو نقطة فوق/تحت الرمز (÷)؛
+   النقطة العشرية بين رقمين لا تلتصق بهما لأن مركزها خارج نطاقهما */
+function groupStrokesIntoGlyphs(strokes) {
+  const items = (strokes || []).map(s => ({ stroke: s, bounds: strokeBounds([s]) }))
+    .filter(i => i.bounds)
+    .sort((a, c) => (a.bounds.minX + a.bounds.maxX) - (c.bounds.minX + c.bounds.maxX));
+  if (!items.length) return [];
+  const heights = items.map(i => i.bounds.height).sort((a, c) => a - c);
+  const refH = Math.max(heights[Math.floor(heights.length * 0.75)] || 1, 1);
+  const glyphs = [];
+  for (const item of items) {
+    const ib = item.bounds, icx = (ib.minX + ib.maxX) / 2;
+    const tiny = ib.width < 0.22 * refH && ib.height < 0.22 * refH;
+    const target = glyphs.find(g => {
+      const gb = g.bounds;
+      const combinedW = Math.max(gb.maxX, ib.maxX) - Math.min(gb.minX, ib.minX);
+      if (combinedW > 1.6 * refH) return false;
+      const vGap = Math.max(0, Math.max(gb.minY, ib.minY) - Math.min(gb.maxY, ib.maxY));
+      if (tiny) return icx >= gb.minX - 0.12 * refH && icx <= gb.maxX + 0.12 * refH &&
+        vGap < 0.85 * refH; // نقطتا ÷ قد تتباعدان عن الخط
+      const overlap = Math.min(gb.maxX, ib.maxX) - Math.max(gb.minX, ib.minX);
+      /* ضربات متقاطعة (+/4): مركز إحداهما داخل نطاق الأخرى ولو كانت رفيعة */
+      const gcx = (gb.minX + gb.maxX) / 2;
+      const centersCross = vGap < 0.2 * refH &&
+        ((icx >= gb.minX - 0.05 * refH && icx <= gb.maxX + 0.05 * refH) ||
+         (gcx >= ib.minX - 0.05 * refH && gcx <= ib.maxX + 0.05 * refH));
+      return centersCross ||
+        (overlap > 0.3 * Math.min(Math.max(ib.width, 1), Math.max(gb.width, 1)) &&
+        vGap < 0.5 * refH);
+    });
+    if (target) { target.strokes.push(item.stroke);
+      target.bounds = strokeBounds(target.strokes); }
+    else glyphs.push({ strokes: [item.stroke], bounds: ib });
+  }
+  return glyphs.sort((a, c) => a.bounds.minX - c.bounds.minX);
+}
+const LOCAL_NOTE = "تعرّف محلي على الأرقام والرموز الرياضية فقط، بلا إنترنت؛ " +
+  "الكلمات العربية تحتاج تصحيحًا يدويًا في المعاينة أو معرّف متصفح.";
+function recognizeMathExpression(strokes, options = {}) {
+  const lines = groupStrokesIntoLines(strokes || []);
+  const allGlyphs = [], lineTexts = [];
+  for (const line of lines) {
+    const glyphs = groupStrokesIntoGlyphs(line.strokes);
+    const maxH = Math.max(...glyphs.map(g => g.bounds.height), 1);
+    const tall = glyphs.map(g => g.bounds.height).filter(h => h > 0.4 * maxH)
+      .sort((a, c) => a - c);
+    const refH = tall.length ? tall[Math.floor(tall.length / 2)] : maxH;
+    const chars = [];
+    for (const g of glyphs) {
+      let r;
+      if (g.bounds.height < 0.2 * refH && g.bounds.width < 0.25 * refH && glyphs.length > 1)
+        r = { char: ".", confidence: 0.85, alternatives: [] };
+      else if (g.bounds.height < 0.22 * refH && g.bounds.width > 0.35 * refH && glyphs.length > 1)
+        r = { char: "-", confidence: 0.85, alternatives: [] };
+      else r = recognizeGlyph(g.strokes,
+        { ...options, minSize: Math.min(18, refH * 0.25) });
+      allGlyphs.push({ ...r, bounds: g.bounds, strokeCount: g.strokes.length });
+      chars.push(r.char);
+    }
+    lineTexts.push(chars);
+  }
+  const recognized = allGlyphs.filter(g => g.char).length;
+  const text = recognized
+    ? lineTexts.map(chars => chars.map(c => c || "؟").join("")).join(" ") : "";
+  return { text, glyphs: allGlyphs, engine: "local-template", isMock: false,
+    alternatives: [], note: LOCAL_NOTE,
+    confidence: allGlyphs.length
+      ? allGlyphs.reduce((a, g) => a + g.confidence, 0) / allGlyphs.length : 0 };
+}
+function createLocalRecognizer(options = {}) {
+  return { name: "local-template", isMock: false,
+    async recognize(strokes) { return recognizeMathExpression(strokes, options); } };
+}
+
 /* بديل تجريبي صريح: لا يدّعي قراءة الخط؛ يعيد نصًا فارغًا قابلًا للتصحيح اليدوي */
 function createMockRecognizer() {
   return { name: "mock", isMock: true,
@@ -401,14 +636,24 @@ function createNativeRecognizer(nav, languages = ["ar", "en"]) {
 async function recognizeHandwriting(strokes, options = {}) {
   const native = options.recognizer || createNativeRecognizer(
     typeof navigator !== "undefined" ? navigator : null, options.languages);
+  let nativeError = null;
   if (native) {
-    try { return await native.recognize(strokes); }
-    catch (e) { /* سقوط صريح للبديل التجريبي مع توثيق السبب */ 
-      const mock = await createMockRecognizer().recognize(strokes);
-      return { ...mock, nativeError: String(e && e.message || e) };
-    }
+    try {
+      const r = await native.recognize(strokes);
+      if (r && r.text) return r;
+    } catch (e) { nativeError = String(e && e.message || e); }
   }
-  return createMockRecognizer().recognize(strokes);
+  /* بلا معرّف متصفح: التعرّف المحلي على الأرقام/الرموز قبل البديل التجريبي */
+  if (options.local !== false) {
+    const local = recognizeMathExpression(strokes, options);
+    if (local.text && local.confidence >= 0.22)
+      return nativeError ? { ...local, nativeError } : local;
+    const mock = await createMockRecognizer().recognize(strokes);
+    return { ...mock, localAttempt: local,
+      ...(nativeError ? { nativeError } : {}) };
+  }
+  const mock = await createMockRecognizer().recognize(strokes);
+  return nativeError ? { ...mock, nativeError } : mock;
 }
 
 /* جلسة كتابة: تحتفظ بالأصل وتدعم التجميل/الاستبدال/التراجع منطقيًا */
@@ -440,6 +685,7 @@ const Handwriting = { normalizeStroke, resampleStroke, smoothStroke, strokeBound
   estimateSkewAngle, beautifyStrokes, detectDirection, layoutReplacementText,
   predictWords, normalizeArabicWord, NEXT_WORD_PHRASES,
   simplifyRdp, detectStrokeShape, snapStrokeToShape, createMockRecognizer, createNativeRecognizer, recognizeHandwriting,
+  recognizeGlyph, groupStrokesIntoGlyphs, recognizeMathExpression, createLocalRecognizer, GLYPH_TEMPLATES,
   HandwritingSession, PREDICTION_DICTIONARY };
 
 if (typeof module !== "undefined") module.exports = Handwriting;
