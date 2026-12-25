@@ -21,6 +21,7 @@ function normalizeStroke(points) {
 /* إعادة أخذ عينات متساوية المسافة: حساسية ثابتة مهما اختلفت سرعة القلم */
 function resampleStroke(points, spacing = 6) {
   const pts = normalizeStroke(points);
+  spacing = Number.isFinite(spacing) && spacing >= 0.5 ? spacing : 6;
   if (pts.length < 2) return pts;
   const out = [pts[0]];
   let prev = pts[0], carry = 0;
@@ -30,7 +31,7 @@ function resampleStroke(points, spacing = 6) {
     while (carry + d >= spacing && d > 0) {
       const t = (spacing - carry) / d;
       const q = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t,
-        t: b.t, pressure: b.pressure };
+        t: a.t + (b.t - a.t) * t, pressure: a.pressure + (b.pressure - a.pressure) * t };
       out.push(q); a = q; d = Math.hypot(b.x - a.x, b.y - a.y); carry = 0;
     }
     carry += d; prev = b;
@@ -41,34 +42,64 @@ function resampleStroke(points, spacing = 6) {
   return out;
 }
 
-/* تنعيم: إعادة عينات + قطع زوايا Chaikin ممزوج بالأصل بقوة قابلة للضبط،
-   مع تثبيت الطرفين حتى لا تنكمش الحروف */
-function smoothStroke(points, strength = 0.55) {
-  const pts = resampleStroke(points, 6);
-  if (pts.length < 3) return pts;
-  const k = hwClamp(strength, 0, 0.95);
-  let cur = pts;
-  for (let pass = 0; pass < 2; pass++) {
-    const next = [cur[0]];
-    for (let i = 0; i < cur.length - 1; i++) {
-      const a = cur[i], b = cur[i + 1];
-      next.push({ ...a, x: a.x * 0.75 + b.x * 0.25, y: a.y * 0.75 + b.y * 0.25 });
-      next.push({ ...b, x: a.x * 0.25 + b.x * 0.75, y: a.y * 0.25 + b.y * 0.75 });
+/* Retrospective, bounded spatial smoothing. Unlike causal live filters, a
+   completed stroke can use both past and future samples without phase lag.
+   Use arc-length neighbourhoods (inspired by ShortStraw's spatial support),
+   never blend arrays by unrelated point indices. Protect robust corners,
+   endpoints, short marks, and original pressure/time.
+   See docs/HANDWRITING-FIDELITY.md for references and measured limits. */
+function smoothStroke(points, strength = 0.55, width = 4) {
+  const pts = normalizeStroke(points);
+  const k = Number.isFinite(strength) ? hwClamp(strength, 0, 0.95) : 0.55;
+  width = Number.isFinite(width) ? hwClamp(width, 1, 20) : 4;
+  if (pts.length < 3 || k === 0) return pts;
+  const cumulative = [0];
+  for (let i = 1; i < pts.length; i++)
+    cumulative.push(cumulative[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+  const total = cumulative[cumulative.length - 1];
+  // Diacritics, taps, decimal points and compact ticks are semantic ink.
+  if (total <= Math.max(12, width * 3)) return pts;
+  const radius = Math.max(3, Math.min(10, width * 1.5));
+  const limit = Math.max(1, Math.min(3.5, width * 0.65)) * k;
+  function at(distance) {
+    if (distance <= 0) return pts[0];
+    if (distance >= total) return pts[pts.length - 1];
+    let lo = 0, hi = pts.length - 1;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (cumulative[mid] <= distance) lo = mid; else hi = mid;
     }
-    next.push(cur[cur.length - 1]);
-    cur = next;
+    const f = (distance - cumulative[lo]) / (cumulative[hi] - cumulative[lo]);
+    return { x: pts[lo].x + f * (pts[hi].x - pts[lo].x),
+      y: pts[lo].y + f * (pts[hi].y - pts[lo].y) };
   }
-  // مزج الناتج مع المسار الأصلي المعاد عيناته حتى لا تذوب ملامح الحروف
-  const base = resampleStroke(pts, Math.max(2, 6 / 4));
-  const n = Math.min(cur.length, base.length);
-  const out = [];
-  for (let i = 0; i < n; i++) {
-    out.push({ ...cur[i],
-      x: base[i].x + (cur[i].x - base[i].x) * k,
-      y: base[i].y + (cur[i].y - base[i].y) * k });
-  }
-  out[0] = { ...pts[0] }; out[out.length - 1] = { ...pts[pts.length - 1] };
-  return out;
+  return pts.map((p, i) => {
+    if (!i || i === pts.length - 1) return { ...p };
+    const d = cumulative[i];
+    const support = Math.min(radius, d, total - d);
+    if (support < 1) return { ...p };
+    const a = at(d - support), b = at(d + support);
+    const a2 = at(d - support / 2), b2 = at(d + support / 2);
+    // Wide-scale turn score and two short-scale arm directions. A persistent
+    // turn with coherent arms is an intentional corner, not stylus jitter.
+    const ax = p.x - a.x, ay = p.y - a.y, bx = b.x - p.x, by = b.y - p.y;
+    const al = Math.hypot(ax, ay), bl = Math.hypot(bx, by);
+    const dot = al * bl ? (ax * bx + ay * by) / (al * bl) : 1;
+    const coherent = (ux, uy, vx, vy) => {
+      const n = Math.hypot(ux, uy) * Math.hypot(vx, vy);
+      return n > 0 && (ux * vx + uy * vy) / n > 0.8;
+    };
+    if (dot < 0.35 &&
+        coherent(ax, ay, p.x - a2.x, p.y - a2.y) &&
+        coherent(bx, by, b2.x - p.x, b2.y - p.y)) return { ...p };
+    // Symmetric binomial neighbourhood: no index mismatch or endpoint jump.
+    let dx = (a.x + 4 * a2.x + 6 * p.x + 4 * b2.x + b.x) / 16 - p.x;
+    let dy = (a.y + 4 * a2.y + 6 * p.y + 4 * b2.y + b.y) / 16 - p.y;
+    dx *= k; dy *= k;
+    const shift = Math.hypot(dx, dy);
+    const scale = shift > limit ? limit / shift : 1;
+    return { ...p, x: p.x + dx * scale, y: p.y + dy * scale };
+  });
 }
 
 function strokeBounds(strokes) {
@@ -122,10 +153,19 @@ function rotatePoint(p, center, angle) {
 
 /* تجميل كامل: تنعيم + إزالة ميل + تثبيت خط أساس على شبكة + توحيد فجوات الكلمات */
 function beautifyStrokes(strokes, options = {}) {
-  const grid = options.grid || 40;
+  const grid = Number.isFinite(options.grid) && options.grid > 0 ? options.grid : 40;
+  // Preserve relative geometry unless the user explicitly asks for re-layout.
+  // In particular, Arabic dots, fractions and exponent placement are not noise.
+  if (!options.layoutMode) return (strokes || []).map(s => {
+    const snap = options.snapShapes === true ? snapStrokeToShape(s) : null;
+    const shape = snap || s;
+    return { ...shape,
+      points: snap ? snap.points : smoothStroke(s.points || s, options.strength, s.width),
+      width: options.uniformWidth ? (options.width || shape.width || 4) : shape.width };
+  });
   const snapped = [], rest = [];
   for (const s of strokes || []) {
-    const snap = options.snapShapes === false ? null : snapStrokeToShape(s);
+    const snap = options.snapShapes === true ? snapStrokeToShape(s) : null;
     if (snap) snapped.push({ ...snap,
       width: options.uniformWidth ? (options.width || snap.width || 4) : snap.width });
     else rest.push(s);
@@ -137,7 +177,7 @@ function beautifyStrokes(strokes, options = {}) {
     const center = { x: (line.bounds.minX + line.bounds.maxX) / 2,
       y: (line.bounds.minY + line.bounds.maxY) / 2 };
     let cleaned = line.strokes.map(s => ({ ...s,
-      points: smoothStroke(s.points || s, options.strength).map(p => rotatePoint(p, center, -angle)) }));
+      points: smoothStroke(s.points || s, options.strength, s.width).map(p => rotatePoint(p, center, -angle)) }));
     // توحيد فجوات الكلمات: عناقيد بفجوة أفقية كبيرة تُزاح لفجوة قياسية
     const sorted = [...cleaned].sort((a, b) =>
       strokeBounds([a]).minX - strokeBounds([b]).minX);
@@ -647,6 +687,9 @@ function renderLineTokens(tokens) {
     if (t.raised && (inSup || baseOk)) {
       if (!inSup) {
         if (prev.char === "×") out = out.slice(0, -1) + "x";
+        // A superscript attached to a fraction token applies to the entire
+        // fraction, not only its denominator (ordinary operator precedence).
+        if (prev.fraction) out = out.slice(0, -prev.char.length) + "(" + prev.char + ")";
         out += "^"; inSup = true;
       }
       out += t.char || "؟";
@@ -666,8 +709,8 @@ function recognizeMathExpression(strokes, options = {}) {
     const refH = tall.length ? tall[Math.floor(tall.length / 2)] : maxH;
     /* مرجع الأس من أطول رمز وأدنى قاع: الوسيط ينهار حين أغلب الرموز
        صغيرة لأنها الأس نفسه (x^12) */
-    const baseline = Math.max(...tallGlyphs.map(g => g.bounds.maxY), 0);
-    const topRef = Math.min(...tallGlyphs.map(g => g.bounds.minY), 0);
+    const baseline = Math.max(...tallGlyphs.map(g => g.bounds.maxY));
+    const topRef = Math.min(...tallGlyphs.map(g => g.bounds.minY));
     const tokens = [];
     for (const g of glyphs) {
       let r;
@@ -794,16 +837,21 @@ async function recognizeHandwriting(strokes, options = {}) {
 
 /* جلسة كتابة: تحتفظ بالأصل وتدعم التجميل/الاستبدال/التراجع منطقيًا */
 class HandwritingSession {
-  constructor() { this.strokes = []; this.history = []; }
+  constructor() { this.strokes = []; this.rawStrokes = []; this.history = []; }
   addStroke(points, style = {}) {
     const pts = normalizeStroke(points);
-    if (pts.length) this.strokes.push({ points: pts, ...style });
+    if (pts.length) {
+      const stroke = { ...style, points: pts };
+      this.rawStrokes = this.rawStrokes.concat(stroke);
+      this.strokes = this.strokes.concat(stroke);
+      this.history = [];
+    }
     return this.strokes.length;
   }
   get bounds() { return strokeBounds(this.strokes); }
   beautify(options) {
     this.history.push(this.strokes);
-    this.strokes = beautifyStrokes(this.strokes, options);
+    this.strokes = beautifyStrokes(this.rawStrokes, options);
     return this.strokes;
   }
   replacementLayout(text, options) {
@@ -814,7 +862,7 @@ class HandwritingSession {
     this.strokes = this.history.pop();
     return true;
   }
-  clear() { this.strokes = []; this.history = []; }
+  clear() { this.strokes = []; this.rawStrokes = []; this.history = []; }
 }
 
 const Handwriting = { normalizeStroke, resampleStroke, smoothStroke, strokeBounds, groupStrokesIntoLines,

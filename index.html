@@ -293,12 +293,13 @@
         <option value="">تلقائية</option><option value="right">يمين</option>
         <option value="center">وسط</option><option value="left">يسار</option></select></label>
     </div>
-    <label>قوة التجميل <input type="range" id="hwStrength" min="10" max="95" value="55"></label>
-    <label class="check"><input type="checkbox" id="hwUniform" checked> توحيد سماكة الخط بعد التجميل</label>
-    <label class="check"><input type="checkbox" id="hwAuto" checked> تعرّف تلقائي بعد رفع القلم</label>
-    <label class="check"><input type="checkbox" id="hwAutoBeautify" checked> تجميل تلقائي بعد التوقف عن الكتابة (تنعيم + محاذاة + تثبيت أشكال)</label>
-    <label class="check"><input type="checkbox" id="hwSnapShapes" checked> تثبيت الأشكال المرسومة يدويًا (خط/دائرة/مستطيل/مثلث)</label>
-    <label class="check"><input type="checkbox" id="hwNormalizeHeight" checked> توحيد ارتفاع الحروف على السطر</label>
+    <label>قوة التجميل <input type="range" id="hwStrength" min="0" max="95" value="55"></label>
+    <label class="check"><input type="checkbox" id="hwUniform"> توحيد سماكة الخط بعد التجميل</label>
+    <label class="check"><input type="checkbox" id="hwAuto"> تعرّف تلقائي بعد رفع القلم</label>
+    <label class="check"><input type="checkbox" id="hwAutoBeautify"> تنعيم تلقائي اختياري بعد التوقف عن الكتابة</label>
+    <label class="check"><input type="checkbox" id="hwSnapShapes"> تثبيت الأشكال المرسومة يدويًا (خط/دائرة/مستطيل/مثلث)</label>
+    <label class="check"><input type="checkbox" id="hwLayout"> إعادة محاذاة الأسطر والمسافات (اختياري؛ قد يغيّر الرموز والنقاط)</label>
+    <label class="check"><input type="checkbox" id="hwNormalizeHeight"> توحيد ارتفاع الحروف عند اختيار إعادة المحاذاة</label>
   </aside>
 
   <aside class="panel" id="shapesPanel" hidden>
