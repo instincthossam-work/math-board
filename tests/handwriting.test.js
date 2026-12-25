@@ -346,5 +346,77 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     assert.strictEqual(H.recognizeMathExpression(drawExpr("12.5")).text, "12.5");
     assert.strictEqual(H.recognizeMathExpression(drawExpr("6×7=42")).text, "6×7=42");
   });
+  /* --- جذر تربيعي مرسوم: علامة √ وخط فوق ما تحت الجذر --- */
+  function drawRadical(radicand, ox = 0, oy = 0, size = 90, separateBar = false) {
+    const step = size * 0.62, radW = [...radicand].length * step;
+    const riseX = ox + size * 0.55, barEndX = riseX + radW + 14;
+    const signPts = [[ox + 2, oy + size * 0.52], [ox + size * 0.2, oy + size * 0.54],
+      [ox + size * 0.36, oy + size * 0.94], [riseX, oy + size * 0.08]];
+    const out = [];
+    if (separateBar) {
+      out.push(stroke(signPts));
+      out.push(stroke([[riseX - 4, oy + size * 0.07], [barEndX, oy + size * 0.09]]));
+    } else out.push(stroke([...signPts, [barEndX, oy + size * 0.08]]));
+    [...radicand].forEach((ch, i) =>
+      out.push(...drawGlyph(ch, ox + size * 0.6 + i * step, oy + size * 0.2, size * 0.72)));
+    return { strokes: out, width: barEndX - ox };
+  }
+  check("local recognizer: drawn radical √(9) and √(16)", () => {
+    const r = H.recognizeMathExpression(drawRadical("9").strokes);
+    assert.strictEqual(r.text, "√(9)", `got ${r.text}`);
+    assert.ok(r.confidence > 0.3);
+    assert.strictEqual(H.recognizeMathExpression(drawRadical("16").strokes).text, "√(16)");
+    const arabic = H.recognizeMathExpression(drawRadical("9").strokes,
+      { arabicIndic: true });
+    assert.strictEqual(arabic.text, "√(٩)", `got ${arabic.text}`);
+  });
+  check("local recognizer: radical in expression, coefficient and following term", () => {
+    const r = drawRadical("16", 0, 0, 90);
+    const eq = H.recognizeMathExpression([...r.strokes,
+      ...drawGlyph("=", r.width + 18, 8, 74), ...drawGlyph("4", r.width + 110, 0, 90)]);
+    assert.strictEqual(eq.text, "√(16)=4", `got ${eq.text}`);
+    const coef = H.recognizeMathExpression(
+      [...drawGlyph("2", 0, 0, 90), ...drawRadical("9", 112, 0, 90).strokes]);
+    assert.strictEqual(coef.text, "2√(9)", `got ${coef.text}`);
+    const plus = drawRadical("9", 0, 0, 90);
+    const after = H.recognizeMathExpression([...plus.strokes,
+      ...drawGlyph("+", plus.width + 16, 0, 90), ...drawGlyph("2", plus.width + 122, 0, 90)]);
+    assert.strictEqual(after.text, "√(9)+2", `got ${after.text}`);
+    const squared = H.recognizeMathExpression(
+      [...plus.strokes, ...drawGlyph("2", plus.width + 15, 2, 46)]);
+    assert.strictEqual(squared.text, "√(9)^2", `got ${squared.text}`);
+    const innerRad = drawRadical("9", 95, 18, 78);
+    const outerSign = stroke([[2, 73], [28, 76], [50, 140], [77, 8],
+      [105 + innerRad.width, 8]]);
+    assert.strictEqual(
+      H.recognizeMathExpression([outerSign, ...innerRad.strokes]).text, "√(√(9))");
+  });
+  check("local recognizer: radical with separate vinculum stroke", () => {
+    const r = H.recognizeMathExpression(drawRadical("25", 0, 0, 90, true).strokes);
+    assert.strictEqual(r.text, "√(25)", `got ${r.text}`);
+  });
+  check("local recognizer: radical inside fraction and fraction inside radical", () => {
+    const rad = drawRadical("9", 10, 0, 80);
+    const outerBar = stroke([[0, 98], [75, 100], [150, 97]]);
+    const den = drawGlyph("2", 52, 112, 54);
+    const r = H.recognizeMathExpression([...rad.strokes, outerBar, ...den]);
+    assert.strictEqual(r.text, "(√(9))/(2)", `got ${r.text}`);
+    const inner = drawFraction("3", "4", 95, 78, 48);
+    const sign = stroke([[2, 73], [28, 76], [50, 132], [77, 11], [202, 11]]);
+    const r2 = H.recognizeMathExpression([sign, ...inner.strokes]);
+    assert.strictEqual(r2.text, "√((3)/(4))", `got ${r2.text}`);
+  });
+  check("local recognizer: radical logic does not break 7, bare √, nested fraction", () => {
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("7×6=42")).text, "7×6=42");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("9÷3=3")).text, "9÷3=3");
+    const bare = H.recognizeMathExpression(drawGlyph("√", 0, 0, 95));
+    assert.strictEqual(bare.text, "√", `got ${bare.text}`);
+    const innerFrac = drawFraction("1", "2", 30, 78, 44);
+    const outerBar = stroke([[0, 150], [65, 152], [130, 149]]);
+    const den = drawGlyph("3", 38, 164, 54);
+    assert.strictEqual(
+      H.recognizeMathExpression([...innerFrac.strokes, outerBar, ...den]).text,
+      "((1)/(2))/(3)");
+  });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });

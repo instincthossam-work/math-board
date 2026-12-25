@@ -561,14 +561,14 @@ function groupStrokesIntoGlyphs(strokes) {
   return glyphs.sort((a, c) => a.bounds.minX - c.bounds.minX);
 }
 const LOCAL_NOTE = "تعرّف محلي على الأرقام والرموز الرياضية والكسور والأسس " +
-  "المرسومة فقط، بلا إنترنت؛ الكلمات العربية تحتاج تصحيحًا يدويًا في المعاينة أو معرّف متصفح.";
+  "والجذور المرسومة فقط، بلا إنترنت؛ الكلمات العربية تحتاج تصحيحًا يدويًا في المعاينة أو معرّف متصفح.";
 
 /* ضربات جهة واحدة من خط كسر: بذرة قريبة من الخط ثم توسّع عنقودي بعيدًا عنه
    (يضم أجزاء الرمز الواحد كشرطة + الأفقية وسالب البسط) */
 function fractionSideStrokes(items, bar, claimed, above) {
   const bb = bar.bounds;
   const side = items.filter(i => {
-    if (i === bar || claimed.has(i.stroke)) return false;
+    if (i === bar || claimed.has(i)) return false;
     const cx = (i.bounds.minX + i.bounds.maxX) / 2;
     if (cx < bb.minX - 0.18 * bb.width || cx > bb.maxX + 0.18 * bb.width) return false;
     return above
@@ -594,33 +594,39 @@ function fractionSideStrokes(items, bar, claimed, above) {
   }
   return picked;
 }
+function isHorizontalBar(item) {
+  const b = item.bounds;
+  return b.height <= Math.max(7, 0.16 * b.width) &&
+    pathLength(normalizeStroke(item.stroke.points || item.stroke)) <= 1.4 * b.width + 8;
+}
 /* كسر مرسوم: خط أفقي عريض وحده، بسط فوقه ومقام تحته داخل نطاقه الأفقي.
-   نقطتا ÷ وحدهما لا تصنعان كسرًا، والسالب/المساواة بلا بسط ومقام فلا يُلمسان. */
-function detectFractions(strokes) {
-  const items = (strokes || []).map(s => ({ stroke: s, bounds: strokeBounds([s]) }))
+   نقطتا ÷ وحدهما لا تصنعان كسرًا، والسالب/المساواة بلا بسط ومقام فلا يُلمسان.
+   مركّبات جاهزة (جذر √(9)) قد تكون بسطًا/مقامًا بحدودها كاملة. */
+function detectFractions(strokes, compounds = []) {
+  const strokeItems = (strokes || []).map(s => ({ stroke: s, bounds: strokeBounds([s]) }))
     .filter(i => i.bounds);
-  if (items.length < 3) return { fractions: [], rest: strokes || [] };
-  const heights = items.map(i => i.bounds.height).filter(h => h > 8)
+  const items = strokeItems.concat(
+    (compounds || []).map(c => ({ compound: c, bounds: c.bounds })));
+  if (items.length < 3)
+    return { fractions: [], rest: strokes || [], restCompounds: compounds || [] };
+  const heights = strokeItems.map(i => i.bounds.height).filter(h => h > 8)
     .sort((a, c) => a - c);
   const refH = heights.length ? heights[Math.floor(heights.length / 2)] : 0;
-  const candidates = items.filter(i => {
-    const b = i.bounds;
-    if (b.width < Math.max(34, 0.85 * refH)) return false;
-    if (b.height > Math.max(7, 0.16 * b.width)) return false;
-    return pathLength(normalizeStroke(i.stroke.points || i.stroke)) <= 1.4 * b.width + 8;
-  }).sort((a, c) => c.bounds.width - a.bounds.width);
+  const candidates = strokeItems.filter(i =>
+    i.bounds.width >= Math.max(34, 0.85 * refH) && isHorizontalBar(i))
+    .sort((a, c) => c.bounds.width - a.bounds.width);
   const claimed = new Set(), fractions = [];
   for (const bar of candidates) {
-    if (claimed.has(bar.stroke)) continue;
+    if (claimed.has(bar)) continue;
     const num = fractionSideStrokes(items, bar, claimed, true);
     const den = fractionSideStrokes(items, bar, claimed, false);
     if (!num.length || !den.length) continue;
     const sideWidth = side => Math.max(...side.map(i => i.bounds.maxX)) -
       Math.min(...side.map(i => i.bounds.minX));
     /* جهة من ضربة صغيرة واحدة هي نقطة ÷ لا بسط/مقام؛ بسط متعدد الضربات
-       فوق خط طويل ضرباته صغيرة نسبة للخط لكنه كسر حقيقي */
+       فوق خط طويل ضرباته صغيرة نسبة للخط لكنه كسر حقيقي؛ المركّب جهة صالحة */
     const sideOk = side => sideWidth(side) <= 1.7 * bar.bounds.width &&
-      !(side.length === 1 &&
+      !(side.length === 1 && side[0].stroke &&
         ((side[0].bounds.width < 0.11 * bar.bounds.width &&
           side[0].bounds.height < 0.11 * bar.bounds.width) ||
          (side[0].bounds.width < 0.3 * refH &&
@@ -628,12 +634,127 @@ function detectFractions(strokes) {
     if (!sideOk(num) || !sideOk(den)) continue;
     if (bar.bounds.width < 0.62 * Math.max(sideWidth(num), sideWidth(den))) continue;
     const all = [bar, ...num, ...den];
-    all.forEach(i => claimed.add(i.stroke));
+    all.forEach(i => claimed.add(i));
+    const split = side => ({
+      strokes: side.filter(i => i.stroke).map(i => i.stroke),
+      compounds: side.filter(i => i.compound).map(i => i.compound) });
+    const n = split(num), d = split(den);
     fractions.push({ barBounds: bar.bounds,
-      numerator: num.map(i => i.stroke), denominator: den.map(i => i.stroke),
-      bounds: strokeBounds(all.map(i => i.stroke)) });
+      numerator: n.strokes, numeratorCompounds: n.compounds,
+      denominator: d.strokes, denominatorCompounds: d.compounds,
+      strokeCount: all.reduce((a, i) =>
+        a + (i.compound ? i.compound.strokeCount || 1 : 1), 0),
+      bounds: { minX: Math.min(...all.map(i => i.bounds.minX)),
+        minY: Math.min(...all.map(i => i.bounds.minY)),
+        maxX: Math.max(...all.map(i => i.bounds.maxX)),
+        maxY: Math.max(...all.map(i => i.bounds.maxY)) } });
+    const fb = fractions[fractions.length - 1].bounds;
+    fb.width = fb.maxX - fb.minX; fb.height = fb.maxY - fb.minY;
   }
-  return { fractions, rest: (strokes || []).filter(s => !claimed.has(s)) };
+  const claimedStrokes = new Set([...claimed].filter(i => i.stroke).map(i => i.stroke));
+  const claimedCompounds = new Set(
+    [...claimed].filter(i => i.compound).map(i => i.compound));
+  return { fractions,
+    rest: (strokes || []).filter(s => !claimedStrokes.has(s)),
+    restCompounds: (compounds || []).filter(c => !claimedCompounds.has(c)) };
+}
+/* هندسة علامة الجذر في ضربة واحدة: خطاف وسطي يسار القاع، قاع عميق،
+   صعود لقمة يمين القاع، وخط علوي ممتد يمينًا (vinculum) في نفس الضربة أو
+   ضربة أفقية منفصلة. 7 بلا خطاف، و3/9/6 خطهما العلوي قصير فلا يُدّعيان. */
+function radicalSignGeometry(stroke) {
+  const pts = normalizeStroke((stroke && stroke.points) || stroke);
+  if (pts.length < 4) return null;
+  const b = strokeBounds([stroke]);
+  if (!b) return null;
+  const h = b.height;
+  if (h < 24 || b.width < 0.3 * h) return null;
+  let dip = pts[0];
+  for (const p of pts) if (p.y > dip.y) dip = p;
+  const hook = pts.some(p => p.x < dip.x - 0.08 * h &&
+    p.y > b.minY + 0.3 * h && p.y < b.minY + 0.78 * h);
+  if (!hook) return null;
+  const topPts = pts.filter(p => p.x > dip.x + 0.08 * h && p.y <= b.minY + 0.22 * h);
+  if (!topPts.length) return null;
+  const riseX = Math.min(...topPts.map(p => p.x));
+  const barEndX = Math.max(...topPts.map(p => p.x));
+  return { bounds: b, dip, riseX, barY: b.minY, barEndX,
+    vinculum: barEndX - riseX >= 0.45 * h };
+}
+/* جذر مرسوم: علامة √ وخط فوق المُجذَّر؛ ما تحت الخط ويمين الصعود وداخل
+   ارتفاع العلامة يُدّعى مُجذَّرًا ويُقرأ بعودية (كسور وأسس وجذور داخله).
+   خط كسر خارجي أعرض من خط الجذر لا يُبتلع، والعلامة بلا مُجذَّر تبقى رمزًا. */
+function detectRadicals(strokes) {
+  const items = (strokes || []).map(s => ({ stroke: s, bounds: strokeBounds([s]) }))
+    .filter(i => i.bounds);
+  const candidates = items
+    .map(i => ({ item: i, geo: radicalSignGeometry(i.stroke) }))
+    .filter(c => c.geo)
+    .sort((a, c) => c.geo.bounds.height - a.geo.bounds.height ||
+      a.geo.bounds.minX - c.geo.bounds.minX);
+  const claimed = new Set(), radicals = [];
+  for (const { item, geo } of candidates) {
+    if (claimed.has(item.stroke)) continue;
+    const h = geo.bounds.height;
+    let barEndX = geo.barEndX, barStroke = null;
+    if (!geo.vinculum) {
+      if (geo.bounds.width > 1.25 * h) continue;
+      barStroke = items.find(i => i !== item && !claimed.has(i.stroke) &&
+        isHorizontalBar(i) && i.bounds.width >= 0.45 * h &&
+        i.bounds.minY >= geo.bounds.minY - 0.18 * h &&
+        i.bounds.minY <= geo.bounds.minY + 0.28 * h &&
+        i.bounds.minX <= geo.riseX + 0.35 * h &&
+        i.bounds.maxX >= geo.riseX + 0.45 * h);
+      if (!barStroke) continue;
+      barEndX = barStroke.bounds.maxX;
+    }
+    const span = barEndX - geo.riseX;
+    const radicand = items.filter(i => {
+      if (i === item || i === barStroke || claimed.has(i.stroke)) return false;
+      const b = i.bounds, cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
+      if (cx < geo.riseX - 0.12 * h || cx > barEndX + 0.1 * h) return false;
+      if (cy <= geo.barY + 0.04 * h || b.minY < geo.barY - 0.4 * h) return false;
+      if (b.maxY > geo.bounds.maxY + 0.3 * h) return false;
+      if (b.width > span + 0.35 * h && b.height <= Math.max(7, 0.16 * b.width))
+        return false; // خط كسر خارجي لا مُجذَّر
+      return true;
+    });
+    if (!radicand.length) continue;
+    const all = [item, ...(barStroke ? [barStroke] : []), ...radicand];
+    all.forEach(i => claimed.add(i.stroke));
+    radicals.push({ bounds: strokeBounds(all.map(i => i.stroke)),
+      signBounds: geo.bounds, barY: geo.barY, strokeCount: all.length,
+      radicand: radicand.map(i => i.stroke) });
+  }
+  return { radicals, rest: (strokes || []).filter(s => !claimed.has(s)) };
+}
+/* جهة كسر قد تخلط ضربات ومركّبات (√(9)+1): الضربات تُقسَّم حول مراكز
+   المركّبات وتُقرأ كل كتلة بعودية كاملة فلا تضيع أسسها وكسورها */
+function renderMixedSide(strokes, compounds, options) {
+  const comps = [...(compounds || [])].sort((a, c) => a.sortX - c.sortX);
+  if (!comps.length) {
+    const r = recognizeMathExpression(strokes || [], options);
+    return { text: r.text, confidence: r.confidence, glyphs: r.glyphs };
+  }
+  const chunks = comps.map(() => []), tail = [];
+  for (const s of strokes || []) {
+    const b = strokeBounds([s]);
+    const cx = b ? (b.minX + b.maxX) / 2 : 0;
+    const idx = comps.findIndex(c => cx < (c.bounds.minX + c.bounds.maxX) / 2);
+    if (idx < 0) tail.push(s); else chunks[idx].push(s);
+  }
+  let text = "", confSum = 0, confN = 0;
+  const glyphs = [];
+  const addChunk = chunk => {
+    const r = recognizeMathExpression(chunk, options);
+    text += r.text; glyphs.push(...r.glyphs);
+    if (r.glyphs.length) { confSum += r.confidence; confN++; }
+  };
+  comps.forEach((c, i) => {
+    addChunk(chunks[i]); text += c.char;
+    confSum += c.confidence; confN++;
+  });
+  addChunk(tail);
+  return { text, confidence: confN ? confSum / confN : 0, glyphs };
 }
 /* تركيب سطر: رمز صغير مرتفع بعد أساس يُقرأ أسًّا (x^2)، ومتتالية الأس
    (x^12، x^-2) بلا تكرار ^؛ و× قبل أس مباشرة هي x مرسومة بشكل الضرب */
@@ -642,7 +763,7 @@ function renderLineTokens(tokens) {
   let out = "", inSup = false;
   for (let i = 0; i < sorted.length; i++) {
     const t = sorted[i], prev = sorted[i - 1];
-    const baseOk = prev && (prev.fraction || prev.char === "×" ||
+    const baseOk = prev && (prev.fraction || prev.radical || prev.char === "×" ||
       /[0-9٠-٩A-Za-zسصعπ)]/.test(prev.char || ""));
     if (t.raised && (inSup || baseOk)) {
       if (!inSup) {
@@ -655,8 +776,20 @@ function renderLineTokens(tokens) {
   return out;
 }
 function recognizeMathExpression(strokes, options = {}) {
-  const { fractions, rest } = detectFractions(strokes || []);
+  /* الجذور أولًا: خطها العلوي جزء من العلامة، وما تحتها مُجذَّر بعودية؛
+     ثم الكسور وقد يكون بسطها/مقامها جذرًا مركّبًا جاهزًا */
+  const { radicals, rest: afterRadicals } = detectRadicals(strokes || []);
   const allGlyphs = [], lines = [];
+  const radicalTokens = radicals.map(r => {
+    const inner = recognizeMathExpression(r.radicand, options);
+    allGlyphs.push(...inner.glyphs);
+    return { char: `√(${inner.text || "؟"})`, confidence: inner.confidence,
+      alternatives: [], bounds: r.bounds, sortX: r.bounds.minX, radical: true,
+      raised: false, centerY: (r.bounds.minY + r.bounds.maxY) / 2,
+      strokeCount: r.strokeCount };
+  });
+  const { fractions, rest, restCompounds } =
+    detectFractions(afterRadicals, radicalTokens);
   for (const line of groupStrokesIntoLines(rest)) {
     const glyphs = groupStrokesIntoGlyphs(line.strokes);
     if (!glyphs.length) continue;
@@ -692,31 +825,34 @@ function recognizeMathExpression(strokes, options = {}) {
     lines.push({ tokens, height: line.bounds.height,
       centerY: (line.bounds.minY + line.bounds.maxY) / 2 });
   }
-  for (const f of fractions) {
-    const num = recognizeMathExpression(f.numerator, options);
-    const den = recognizeMathExpression(f.denominator, options);
+  const compoundTokens = fractions.map(f => {
+    const num = renderMixedSide(f.numerator, f.numeratorCompounds, options);
+    const den = renderMixedSide(f.denominator, f.denominatorCompounds, options);
     allGlyphs.push(...num.glyphs, ...den.glyphs);
-    const token = { char: `(${num.text || "؟"})/(${den.text || "؟"})`,
+    return { char: `(${num.text || "؟"})/(${den.text || "؟"})`,
       confidence: (num.confidence + den.confidence) / 2, alternatives: [],
       bounds: f.bounds, sortX: f.barBounds.minX, fraction: true, raised: false,
-      strokeCount: f.numerator.length + f.denominator.length + 1 };
-    const barCenterY = (f.barBounds.minY + f.barBounds.maxY) / 2;
+      centerY: (f.barBounds.minY + f.barBounds.maxY) / 2,
+      strokeCount: f.strokeCount };
+  }).concat(restCompounds);
+  for (const token of compoundTokens) {
     let target = null, best = Infinity;
     for (const l of lines) {
-      const d = Math.abs(l.centerY - barCenterY);
+      const d = Math.abs(l.centerY - token.centerY);
       if (d < best) { best = d; target = l; }
     }
-    if (target && best < Math.max(0.75 * target.height, 0.5 * f.bounds.height)) {
+    if (target && best < Math.max(0.75 * target.height, 0.5 * token.bounds.height)) {
       target.tokens.push(token);
-      /* أس وحده بعد كسر: لا أساس في سطر البقايا ليُقاس عليه، فيُقاس على الكسر */
+      /* أس وحده بعد كسر/جذر: لا أساس في سطر البقايا ليُقاس عليه، فيُقاس عليه */
       const after = target.tokens.filter(t => t !== token && t.sortX > token.sortX)
         .sort((a, c) => a.sortX - c.sortX)[0];
-      if (after && after.bounds.height <= 0.45 * f.bounds.height &&
-          after.bounds.maxY < barCenterY &&
-          after.bounds.minY <= f.bounds.minY + 0.3 * f.bounds.height)
+      if (after && after.bounds.height <= 0.62 * token.bounds.height &&
+          after.bounds.maxY < token.centerY &&
+          after.bounds.minY <= token.bounds.minY + 0.3 * token.bounds.height)
         after.raised = true;
     }
-    else lines.push({ tokens: [token], centerY: barCenterY, height: f.bounds.height });
+    else lines.push({ tokens: [token], centerY: token.centerY,
+      height: token.bounds.height });
   }
   lines.sort((a, c) => a.centerY - c.centerY);
   const recognized = allGlyphs.filter(g => g.char).length;
@@ -822,7 +958,7 @@ const Handwriting = { normalizeStroke, resampleStroke, smoothStroke, strokeBound
   predictWords, normalizeArabicWord, NEXT_WORD_PHRASES,
   simplifyRdp, detectStrokeShape, snapStrokeToShape, createMockRecognizer, createNativeRecognizer, recognizeHandwriting,
   recognizeGlyph, groupStrokesIntoGlyphs, recognizeMathExpression, createLocalRecognizer, GLYPH_TEMPLATES,
-  detectFractions,
+  detectFractions, detectRadicals,
   HandwritingSession, PREDICTION_DICTIONARY };
 
 if (typeof module !== "undefined") module.exports = Handwriting;
