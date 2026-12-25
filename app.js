@@ -212,7 +212,7 @@ if (typeof document !== "undefined") {
   let pages = [createPage()], current = 0;
   let protractorPoints = []; let lassoPoints = [], lassoSnapshot = null;
   const hwSession = window.Handwriting ? new window.Handwriting.HandwritingSession() : null;
-  let hwStroke = null, hwBaseSnapshot = null, hwTimer = null;
+  let hwStroke = null, hwBaseSnapshot = null, hwTimer = null, hwBeautifyTimer = null;
 
   function status(msg) { $("status").textContent = msg || ""; }
   function drawGrid() {
@@ -369,6 +369,7 @@ if (typeof document !== "undefined") {
       }
       return;
     }
+    if (tool === "handwriting") clearTimeout(hwBeautifyTimer);
     if (tool === "handwriting" && hwSession && !hwSession.strokes.length) hwBaseSnapshot = canvas.toDataURL();
     pushHistory(); drawing = true; start = p; snapshot = canvas.toDataURL();
     if (tool === "handwriting") hwStroke = [{ ...p, t: event.timeStamp, pressure: event.pressure || 0.5 }];
@@ -440,6 +441,11 @@ if (typeof document !== "undefined") {
       $("hwStatus").textContent = `اتسجلت ${hwSession.strokes.length} ضربة قلم.`;
       hwShowQuick();
       if ($("hwAuto").checked) { clearTimeout(hwTimer); hwTimer = setTimeout(hwRecognize, 900); }
+      if ($("hwAutoBeautify").checked) { clearTimeout(hwBeautifyTimer);
+        hwBeautifyTimer = setTimeout(() => {
+          if (!drawing && hwSession && hwSession.strokes.length && hwBaseSnapshot)
+            $("hwBeautifyBtn").click();
+        }, 1600); }
     }
     setTimeout(save, 60); // انتظر آخر معاينة مرسومة من اللقطة
   }
@@ -469,8 +475,11 @@ if (typeof document !== "undefined") {
     if (!window.Handwriting) return;
     for (const w of window.Handwriting.predictWords($("hwText").value)) {
       const b = document.createElement("button"); b.textContent = w;
-      b.onclick = () => { const parts = $("hwText").value.trim().split(/\s+/);
-        parts[parts.length - 1] = w; $("hwText").value = parts.join(" ") + " "; hwShowPredictions(); };
+      b.onclick = () => { const cur = $("hwText").value;
+        if (/\s$/.test(cur) || !cur.trim()) $("hwText").value = cur + w + " ";
+        else { const parts = cur.trim().split(/\s+/);
+          parts[parts.length - 1] = w; $("hwText").value = parts.join(" ") + " "; }
+        hwShowPredictions(); $("hwText").focus(); };
       box.appendChild(b);
     }
   }
@@ -519,9 +528,12 @@ if (typeof document !== "undefined") {
     document.querySelector('[data-panel="handwritingPanel"]').click();
   $("hwBeautifyBtn").onclick = () => hwApply(() => {
     hwSession.beautify({ grid: GRID, strength: Number($("hwStrength").value) / 100,
-      uniformWidth: $("hwUniform").checked, width });
+      uniformWidth: $("hwUniform").checked, width,
+      snapShapes: $("hwSnapShapes").checked,
+      normalizeHeight: $("hwNormalizeHeight").checked });
     hwDrawStrokes(hwSession.strokes); hwShowQuick();
-    status("اتجمّل خطك: تنعيم وتثبيت خط أساس وضبط ميل ومسافات. التراجع يرجع الأصل.");
+    const snappedCount = hwSession.strokes.filter(x => x.snappedShape).length;
+    status(`اتجمّل خطك: تنعيم ومحاذاة وضبط ميل ومسافات${snappedCount ? ` وتثبيت ${snappedCount} شكل مرسوم` : ""}. التراجع يرجع الأصل.`);
   });
   $("hwReplaceBtn").onclick = () => {
     const text = $("hwText").value.trim();

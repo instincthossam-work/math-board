@@ -131,5 +131,72 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
       stroke([[0,100],[60,150]]), stroke([[90,72],[96,80]]), stroke([[0,320],[60,370]])]);
     assert.strictEqual(lines.length, 2);
   });
+
+  check("snap wobbly near-horizontal line to exact angle", () => {
+    const pts = [];
+    for (let i = 0; i <= 20; i++) pts.push({ x: 100 + i * 20, y: 200 + (i % 2 ? 6 : -6) + i * 0.4 });
+    const shape = H.detectStrokeShape(pts);
+    assert.strictEqual(shape.type, "line");
+    assert.strictEqual(shape.points.length, 2);
+    assert.ok(Math.abs(shape.points[0].y - shape.points[1].y) < 1, "snapped horizontal");
+  });
+  check("snap wobbly circle to perfect circle", () => {
+    const pts = [];
+    for (let i = 0; i <= 40; i++) { const a = i / 40 * Math.PI * 2;
+      const r = 150 + Math.sin(i * 2.7) * 14;
+      pts.push({ x: 400 + Math.cos(a) * r, y: 400 + Math.sin(a) * r }); }
+    const shape = H.detectStrokeShape(pts);
+    assert.strictEqual(shape.type, "circle");
+    assert.ok(Math.abs(shape.radius - 150) < 8);
+    const radii = shape.points.map(q => Math.hypot(q.x - shape.center.x, q.y - shape.center.y));
+    assert.ok(Math.max(...radii) - Math.min(...radii) < 0.001);
+  });
+  check("snap wobbly rectangle and triangle", () => {
+    const rect = [];
+    const corners = [[100,100],[500,110],[510,360],[110,350],[100,100]];
+    for (let c = 0; c < 4; c++) for (let i = 0; i < 10; i++)
+      rect.push({ x: corners[c][0] + (corners[c+1][0]-corners[c][0]) * i / 10 + (i % 2 ? 5 : -5),
+                  y: corners[c][1] + (corners[c+1][1]-corners[c][1]) * i / 10 + (i % 2 ? -4 : 4) });
+    rect.push({ x: 100, y: 100 });
+    assert.strictEqual(H.detectStrokeShape(rect).type, "rect");
+    const tri = [];
+    const tc = [[400,100],[120,420],[680,420],[400,100]];
+    for (let c = 0; c < 3; c++) for (let i = 0; i < 12; i++)
+      tri.push({ x: tc[c][0] + (tc[c+1][0]-tc[c][0]) * i / 12 + (i % 2 ? 4 : -4),
+                 y: tc[c][1] + (tc[c+1][1]-tc[c][1]) * i / 12 + (i % 2 ? -4 : 4) });
+    tri.push({ x: 400, y: 100 });
+    const t = H.detectStrokeShape(tri);
+    assert.strictEqual(t.type, "triangle"); assert.strictEqual(t.points.length, 4);
+  });
+  check("small handwriting strokes are never snapped", () => {
+    assert.strictEqual(H.detectStrokeShape([{x:0,y:0},{x:30,y:4},{x:60,y:0}]), null);
+    assert.strictEqual(H.snapStrokeToShape(stroke([[0,0],[20,30],[40,0]])), null);
+  });
+  check("beautify snaps big shape, keeps text strokes, opt-out works", () => {
+    const circlePts = [];
+    for (let i = 0; i <= 36; i++) { const a = i / 36 * Math.PI * 2;
+      circlePts.push({ x: 300 + Math.cos(a) * 140, y: 300 + Math.sin(a) * 140 }); }
+    const out = H.beautifyStrokes([{ points: circlePts }, stroke([[700,100],[740,140]])], { grid: 40 });
+    assert.strictEqual(out.filter(x => x.snappedShape === "circle").length, 1);
+    assert.strictEqual(out.length, 2);
+    const off = H.beautifyStrokes([{ points: circlePts }], { grid: 40, snapShapes: false });
+    assert.ok(!off[0].snappedShape);
+  });
+  check("normalizeHeight pulls letter heights toward median", () => {
+    const mk = (x, h) => stroke([[x, 200 - h], [x + 30, 200]]);
+    const strokes = [mk(0, 40), mk(80, 42), mk(160, 78), mk(240, 41), mk(320, 39)];
+    const out = H.beautifyStrokes(strokes, { grid: 40, normalizeHeight: true, snapShapes: false });
+    const heights = out.map(x => H.strokeBounds([x]).height);
+    assert.ok(Math.max(...heights) < 70, `tall letter shrunk: ${heights}`);
+    assert.ok(heights.every(h => h > 25));
+  });
+  check("prediction: next word after space + arabic normalization + bigger dictionary", () => {
+    assert.ok(H.PREDICTION_DICTIONARY.length >= 100);
+    assert.ok(H.predictWords("مساحة ").includes("المثلث"));
+    assert.ok(H.predictWords("نصف ").includes("القطر"));
+    assert.ok(H.predictWords("المساحه").length >= 0); // normalized ة/ه does not crash
+    assert.ok(H.predictWords("المعادل").includes("المعادلة"));
+    assert.ok(H.predictWords("prob").includes("probability"));
+  });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });

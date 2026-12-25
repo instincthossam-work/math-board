@@ -123,7 +123,14 @@ function rotatePoint(p, center, angle) {
 /* تجميل كامل: تنعيم + إزالة ميل + تثبيت خط أساس على شبكة + توحيد فجوات الكلمات */
 function beautifyStrokes(strokes, options = {}) {
   const grid = options.grid || 40;
-  const lines = groupStrokesIntoLines(strokes);
+  const snapped = [], rest = [];
+  for (const s of strokes || []) {
+    const snap = options.snapShapes === false ? null : snapStrokeToShape(s);
+    if (snap) snapped.push({ ...snap,
+      width: options.uniformWidth ? (options.width || snap.width || 4) : snap.width });
+    else rest.push(s);
+  }
+  const lines = groupStrokesIntoLines(rest);
   const result = [];
   for (const line of lines) {
     const angle = estimateSkewAngle(line.strokes);
@@ -152,11 +159,125 @@ function beautifyStrokes(strokes, options = {}) {
     // تثبيت خط الأساس (أدنى نقطة) على أقرب خط شبكة
     const b2 = strokeBounds(cleaned);
     const dy = Math.round(b2.maxY / grid) * grid - b2.maxY;
-    result.push(...cleaned.map(s => ({ ...s,
+    let lineOut = cleaned.map(s => ({ ...s,
       width: options.uniformWidth ? (options.width || s.width || 4) : s.width,
-      points: s.points.map(p => ({ ...p, y: p.y + dy })) })));
+      points: s.points.map(p => ({ ...p, y: p.y + dy })) }));
+    if (options.normalizeHeight) {
+      // توحيد ارتفاع الحروف جزئيًا حول الوسيط، مع تثبيت خط الأساس لكل ضربة
+      const heights = lineOut.map(s => strokeBounds([s]).height)
+        .filter(h => h > 10).sort((a, b) => a - b);
+      if (heights.length >= 3) {
+        const median = heights[Math.floor(heights.length / 2)];
+        lineOut = lineOut.map(s => {
+          const sb = strokeBounds([s]);
+          if (sb.height <= 10 || sb.height < median * 0.45 || sb.height > median * 2.2) return s;
+          const k = 1 + (median / sb.height - 1) * 0.55;
+          return { ...s, points: s.points.map(p =>
+            ({ ...p, y: sb.maxY - (sb.maxY - p.y) * k })) };
+        });
+      }
+    }
+    result.push(...lineOut);
   }
-  return result;
+  return snapped.concat(result);
+}
+
+
+/* ---------- تثبيت الأشكال المرسومة يدويًا (Snap to shape) ----------
+   ضربة كبيرة شبه مستقيمة/مغلقة تُحوَّل لشكل هندسي نظيف؛ الكتابة الصغيرة لا تُلمس. */
+function simplifyRdp(points, epsilon) {
+  if (points.length < 3) return points.slice();
+  const a = points[0], b = points[points.length - 1];
+  const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
+  let maxD = 0, idx = -1;
+  for (let i = 1; i < points.length - 1; i++) {
+    const d = Math.abs((points[i].x - a.x) * dy - (points[i].y - a.y) * dx) / len;
+    if (d > maxD) { maxD = d; idx = i; }
+  }
+  if (maxD <= epsilon || idx < 0) return [a, b];
+  const left = simplifyRdp(points.slice(0, idx + 1), epsilon);
+  const right = simplifyRdp(points.slice(idx), epsilon);
+  return left.slice(0, -1).concat(right);
+}
+function pathLength(points) {
+  let total = 0;
+  for (let i = 1; i < points.length; i++)
+    total += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+  return total;
+}
+function detectStrokeShape(points) {
+  const pts = resampleStroke(points, 8);
+  if (pts.length < 4) return null;
+  const b = strokeBounds([pts]);
+  const diag = Math.hypot(b.width, b.height);
+  if (diag < 140) return null; // كتابة/حروف: لا تثبيت
+  const first = pts[0], last = pts[pts.length - 1];
+  const chord = Math.hypot(last.x - first.x, last.y - first.y);
+  const total = pathLength(pts);
+  const closed = chord < 0.22 * diag && total > 1.6 * diag;
+  if (!closed) {
+    // خط مستقيم: انحراف صغير عن الوتر وطول قريب منه
+    if (chord >= 140 && total < chord * 1.28) {
+      const dx = last.x - first.x, dy = last.y - first.y;
+      let maxDev = 0;
+      for (const q of pts)
+        maxDev = Math.max(maxDev, Math.abs((q.x - first.x) * dy - (q.y - first.y) * dx) / chord);
+      if (maxDev < Math.max(10, chord * 0.055)) {
+        let angle = Math.atan2(dy, dx);
+        const step = Math.PI / 12; // تثبيت الزاوية على مضاعفات 15°
+        const snapped = Math.round(angle / step) * step;
+        if (Math.abs(snapped - angle) < 0.07) angle = snapped;
+        const cx = (first.x + last.x) / 2, cy = (first.y + last.y) / 2;
+        const hx = Math.cos(angle) * chord / 2, hy = Math.sin(angle) * chord / 2;
+        return { type: "line", confidence: 0.92,
+          points: [{ x: cx - hx, y: cy - hy }, { x: cx + hx, y: cy + hy }] };
+      }
+    }
+    return null;
+  }
+  // دائرة: نصف قطر شبه ثابت حول المركز
+  const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
+  const radii = pts.map(q => Math.hypot(q.x - cx, q.y - cy));
+  const meanR = radii.reduce((a, v) => a + v, 0) / radii.length;
+  const sdR = Math.sqrt(radii.reduce((a, v) => a + (v - meanR) ** 2, 0) / radii.length);
+  const aspect = b.width / Math.max(1, b.height);
+  if (meanR > 50 && sdR / meanR < 0.16 && aspect > 0.68 && aspect < 1.47) {
+    const circle = [];
+    for (let i = 0; i <= 72; i++) {
+      const a = i / 72 * Math.PI * 2;
+      circle.push({ x: cx + Math.cos(a) * meanR, y: cy + Math.sin(a) * meanR });
+    }
+    return { type: "circle", confidence: 0.9, points: circle, radius: meanR, center: { x: cx, y: cy } };
+  }
+  // مضلع مغلق: تبسيط RDP لاستخراج الرؤوس
+  // RDP على حلقة مغلقة: قسّم عند أبعد نقطة عن البداية حتى لا ينهار الوتر
+  let farIdx = 0, farD = -1;
+  pts.forEach((q, i) => { const d = Math.hypot(q.x - first.x, q.y - first.y);
+    if (d > farD) { farD = d; farIdx = i; } });
+  const eps = Math.max(10, diag * 0.045);
+  const chainA = simplifyRdp(pts.slice(0, farIdx + 1), eps);
+  const chainB = simplifyRdp(pts.slice(farIdx).concat([first]), eps);
+  const corners = chainA.slice(0, -1).concat(chainB.slice(0, -1));
+  if (corners.length === 3)
+    return { type: "triangle", confidence: 0.85, points: corners.concat([corners[0]]) };
+  if (corners.length === 4) {
+    const nearBox = corners.every(q =>
+      (Math.abs(q.x - b.minX) < diag * 0.14 || Math.abs(q.x - b.maxX) < diag * 0.14) &&
+      (Math.abs(q.y - b.minY) < diag * 0.14 || Math.abs(q.y - b.maxY) < diag * 0.14));
+    const rect = nearBox
+      ? [{ x: b.minX, y: b.minY }, { x: b.maxX, y: b.minY },
+         { x: b.maxX, y: b.maxY }, { x: b.minX, y: b.maxY }]
+      : corners;
+    return { type: "rect", confidence: 0.85, points: rect.concat([rect[0]]) };
+  }
+  return null;
+}
+function snapStrokeToShape(stroke) {
+  const pts = (stroke && stroke.points) || stroke;
+  const shape = detectStrokeShape(pts);
+  if (!shape) return null;
+  return { ...(Array.isArray(stroke) ? {} : stroke), points: shape.points,
+    snappedShape: shape.type, snapConfidence: shape.confidence };
 }
 
 function detectDirection(text) {
@@ -182,18 +303,62 @@ const PREDICTION_DICTIONARY = [
   "محمد", "يلعب", "في", "الحديقة", "المدرسة", "المعادلة", "المثلث", "الزاوية",
   "المساحة", "المحيط", "الكسر", "الجذر", "الدالة", "المنحنى", "الإجابة", "الحل",
   "يساوي", "زائد", "ناقص", "ضرب", "قسمة", "المستقيم", "الدائرة", "نصف القطر",
+  "القطر", "المستطيل", "المربع", "المضلع", "المتوازي", "المتعامد", "المنصف",
+  "الوتر", "القاعدة", "الارتفاع", "الحجم", "الكثافة", "السرعة", "التسارع",
+  "الاحتمال", "المتوسط", "الوسيط", "المنوال", "الانحراف", "التباين", "المجموع",
+  "الفرق", "حاصل", "البسط", "المقام", "النسبة", "التناسب", "المئوية", "الأس",
+  "اللوغاريتم", "الجيب", "جيب التمام", "الظل", "الراديان", "الدرجة", "الميل",
+  "المقطع", "المحور", "الإحداثيات", "النقطة", "القطعة", "الشعاع", "القوس",
+  "المماس", "القاطع", "المركز", "المحيطية", "المركزية", "القائمة", "الحادة",
+  "المنفرجة", "المستقيمة", "المتكاملة", "المتتامة", "المتقابلة", "المتناظرة",
+  "المتطابقة", "المتشابهة", "البرهان", "النظرية", "المسلمة", "التعريف", "المثال",
+  "التدريب", "الواجب", "الاختبار", "الدرس", "الشرح", "الخطوة", "النتيجة",
+  "بالتالي", "إذن", "لأن", "حيث", "عندما", "إذا", "كان", "تكون", "يكون",
+  "أوجد", "احسب", "أثبت", "ارسم", "حدد", "قارن", "بسّط", "حلّل", "عوّض",
   "equation", "triangle", "angle", "area", "function", "graph", "solution",
   "equals", "radius", "circle", "square", "root", "fraction", "theorem",
+  "perimeter", "diameter", "rectangle", "polygon", "parallel", "perpendicular",
+  "probability", "average", "median", "slope", "intercept", "coordinate",
+  "derivative", "integral", "limit", "sine", "cosine", "tangent", "logarithm",
+  "example", "exercise", "homework", "therefore", "because", "calculate",
 ];
-
+/* عبارات صفية شائعة للتنبؤ بالكلمة التالية بعد مسافة */
+const NEXT_WORD_PHRASES = [
+  "مساحة المثلث", "مساحة الدائرة", "مساحة المستطيل", "محيط الدائرة",
+  "نصف القطر", "حاصل الضرب", "حاصل القسمة", "الجذر التربيعي",
+  "قيمة س", "قيمة ص", "إذن الحل", "بالتالي النتيجة", "في المثلث",
+  "في الدائرة", "زاوية قائمة", "مثلث قائم", "خط مستقيم", "المستوى الإحداثي",
+  "area of", "the triangle", "the circle", "square root", "therefore the",
+];
+function normalizeArabicWord(w) {
+  return String(w || "").toLowerCase()
+    .replace(/[إأآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي")
+    .replace(/[\u064B-\u0652]/g, "");
+}
 function predictWords(text, limit = 5) {
-  const words = String(text || "").trim().split(/\s+/).filter(Boolean);
-  const prefix = words.length ? words[words.length - 1] : "";
+  const raw = String(text || "");
+  const words = raw.trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const out = [];
+  const push = w => { if (w && !out.includes(w) && out.length < limit) out.push(w); };
+  if (/\s$/.test(raw)) {
+    // تنبؤ بالكلمة التالية من عبارات شائعة تنتهي بآخر كلمة مكتوبة
+    const last = normalizeArabicWord(words[words.length - 1]);
+    for (const phrase of NEXT_WORD_PHRASES) {
+      const parts = phrase.split(/\s+/);
+      for (let i = 0; i < parts.length - 1; i++)
+        if (normalizeArabicWord(parts[i]) === last) push(parts.slice(i + 1).join(" "));
+    }
+    return out;
+  }
+  const prefix = normalizeArabicWord(words[words.length - 1]);
   if (!prefix) return [];
-  const lower = prefix.toLowerCase();
-  return PREDICTION_DICTIONARY
-    .filter(w => w.toLowerCase().startsWith(lower) && w.toLowerCase() !== lower)
-    .slice(0, limit);
+  PREDICTION_DICTIONARY
+    .filter(w => { const n = normalizeArabicWord(w);
+      return n.startsWith(prefix) && n !== prefix; })
+    .sort((a, b) => a.length - b.length)
+    .forEach(push);
+  return out;
 }
 
 /* بديل تجريبي صريح: لا يدّعي قراءة الخط؛ يعيد نصًا فارغًا قابلًا للتصحيح اليدوي */
@@ -273,7 +438,8 @@ class HandwritingSession {
 
 const Handwriting = { normalizeStroke, resampleStroke, smoothStroke, strokeBounds, groupStrokesIntoLines,
   estimateSkewAngle, beautifyStrokes, detectDirection, layoutReplacementText,
-  predictWords, createMockRecognizer, createNativeRecognizer, recognizeHandwriting,
+  predictWords, normalizeArabicWord, NEXT_WORD_PHRASES,
+  simplifyRdp, detectStrokeShape, snapStrokeToShape, createMockRecognizer, createNativeRecognizer, recognizeHandwriting,
   HandwritingSession, PREDICTION_DICTIONARY };
 
 if (typeof module !== "undefined") module.exports = Handwriting;
