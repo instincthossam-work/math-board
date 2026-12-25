@@ -152,3 +152,10 @@ canvas#board{width:min(100%,calc((100dvh - 150px)*1.6));height:auto;max-height:1
 .calc-keys-float button:focus-visible,button:focus-visible{outline:3px solid #f59e0b;outline-offset:2px}
 #calcResize{position:absolute;bottom:3px;inset-inline-end:3px;width:24px;height:24px;cursor:nwse-resize;
   touch-action:none;border-bottom:4px solid #94a3b8;border-inline-end:4px solid #94a3b8;border-radius:0 0 14px 0}
+
+/* مهارات UI/UX من حزمة المستخدم: أهداف لمس 44px، تركيز ظاهر، حركة آمنة */
+button{min-height:40px}
+@media(pointer:coarse){button{min-height:44px}.swatch{width:44px;height:44px}}
+:focus-visible{outline:3px solid #f59e0b;outline-offset:2px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.toolbar,.panel{scrollbar-width:thin}

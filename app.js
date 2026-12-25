@@ -982,7 +982,17 @@ if (typeof document !== "undefined") {
   });
   $("customizeReset").onclick = () => { pinned = [...BF.DEFAULT_PINNED]; savePinned();
     status("رجعنا الأدوات المثبتة للافتراضي."); };
-  $("featuresBtn").onclick = () => { $("featuresDrawer").hidden = !$("featuresDrawer").hidden; };
+  $("featuresBtn").setAttribute("aria-expanded", "false");
+  $("featuresBtn").onclick = () => {
+    $("featuresDrawer").hidden = !$("featuresDrawer").hidden;
+    $("featuresBtn").setAttribute("aria-expanded", String(!$("featuresDrawer").hidden));
+  };
+  document.addEventListener("keydown", e => {
+    if (e.key !== "Escape") return;
+    $("featuresDrawer").hidden = true;
+    $("featuresBtn").setAttribute("aria-expanded", "false");
+    document.querySelectorAll(".panel").forEach(p => { p.hidden = true; });
+  });
   $("drawerClose").onclick = () => { $("featuresDrawer").hidden = true; };
   $("customizeBtn").onclick = () => {
     $("featuresDrawer").hidden = true;
