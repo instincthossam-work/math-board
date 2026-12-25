@@ -244,6 +244,7 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     "θ": [Array.from({length: 25}, (_, i) => { const a = -Math.PI/2 + i/24*Math.PI*2;
         return [50 + Math.cos(a)*30, 50 + Math.sin(a)*42]; }),
       [[30,50],[70,50]]],
+    "k": [[[30,8],[30,92]], [[72,30],[34,58],[74,92]]],
   };
   let seed = 7;
   const jitter = () => { seed = (seed * 1103515245 + 12345) % 2147483648;
@@ -1027,6 +1028,57 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     assert.strictEqual(H.recognizeMathExpression(drawExpr("6")).text, "6");
     assert.strictEqual(H.recognizeMathExpression(drawExpr("4")).text, "4");
     assert.strictEqual(H.recognizeMathExpression(drawExpr("f(e)")).text, "f(e)");
+  });
+
+  /* --- حرف k (ثابت/تناسب): ساق عمودية كاملة وذراعان مائلتان تلتقيان بها --- */
+  check("local recognizer: drawn k glyph, three-stroke, one-stroke and curved-arm variants", () => {
+    const r = H.recognizeGlyph(drawGlyph("k", 50, 50, 100));
+    assert.strictEqual(r.char, "k", `k read as ${r.char}`);
+    assert.ok(r.confidence > 0.35, `k confidence ${r.confidence}`);
+    const three = H.recognizeGlyph([stroke([[30,8],[30,92]]),
+      stroke([[70,28],[36,54]]), stroke([[42,62],[74,92]])]);
+    assert.strictEqual(three.char, "k", `three-stroke k read as ${three.char}`);
+    const one = H.recognizeGlyph([stroke(
+      [[30,92],[30,8],[30,54],[70,28],[38,58],[74,92]])]);
+    assert.strictEqual(one.char, "k", `one-stroke k read as ${one.char}`);
+    const curved = H.recognizeGlyph([stroke([[30,8],[30,92]]),
+      stroke([[72,26],[50,40],[36,55],[54,74],[74,92]])]);
+    assert.strictEqual(curved.char, "k", `curved-arm k read as ${curved.char}`);
+  });
+  check("local recognizer: k in expressions k+1, 2k, k=3, f(k)", () => {
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("k+1")).text, "k+1");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("2k")).text, "2k");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("k=3")).text, "k=3");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("f(k)")).text, "f(k)");
+    const arabic = H.recognizeMathExpression(drawExpr("k=2"),
+      { arabicIndic: true });
+    assert.strictEqual(arabic.text, "k=٢", `got ${arabic.text}`);
+    const reversed = H.recognizeMathExpression(drawExpr("k+1").reverse());
+    assert.strictEqual(reversed.text, "k+1");
+  });
+  check("local recognizer: k exponent k^2, subscript, fraction, absolute", () => {
+    const sq = H.recognizeMathExpression(
+      [...drawGlyph("k", 0, 0, 90), ...drawGlyph("2", 98, 0, 48)]);
+    assert.strictEqual(sq.text, "k^2", `got ${sq.text}`);
+    const sub = H.recognizeMathExpression(
+      [...drawGlyph("k", 0, 0, 90), ...drawGlyph("1", 95, 48, 48)]);
+    assert.strictEqual(sub.text, "k_1", `got ${sub.text}`);
+    const frac = H.recognizeMathExpression(drawFraction("k", "2").strokes);
+    assert.strictEqual(frac.text, "(k)/(2)", `got ${frac.text}`);
+    const abs = H.recognizeMathExpression(drawAbsolute("k").strokes);
+    assert.strictEqual(abs.text, "|k|", `got ${abs.text}`);
+  });
+  check("local recognizer: k logic does not claim t, f, x, <, 4, 5, θ, e", () => {
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("t")).text, "t");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("t+1")).text, "t+1");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("f(t)")).text, "f(t)");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("x")).text, "x");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("<")).text, "<");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("1<5")).text, "1<5");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("4")).text, "4");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("5")).text, "5");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("θ")).text, "θ");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("e")).text, "e");
   });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
