@@ -3,29 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>سبورة الرياضيات</title>
+<title>TeachBoard | استوديو السبورة</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="studio.css">
 </head>
 <body>
 <header class="topbar">
-  <div class="brand"><span class="logo">∑</span><div><strong>سبورة الرياضيات</strong><small>ارسم، اشرح، واحفظ صفحاتك</small></div></div>
+  <div class="brand"><span class="logo" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5h22v17H5zM10 28l3-6m9 6-3-6M9 17l5-7 4 5 5-3"/></svg></span><div><strong lang="en" dir="ltr">TeachBoard<span class="brand-edition"> STUDIO</span></strong><small>مساحة التدريس الرقمية</small></div></div>
   <nav id="pinnedBar" aria-label="الأدوات المثبتة"></nav>
-  <div class="quick-pen" aria-label="لون وسماكة القلم بسرعة">
-    <span id="quickColors"></span>
-    <input type="range" id="quickWidth" min="1" max="30" value="4" aria-label="سماكة القلم">
-  </div>
   <div class="actions">
-    <button id="featuresBtn" class="primary" aria-haspopup="true">☰ المزايا</button>
-    <button id="customizeBtn" title="تخصيص الأدوات المثبتة">⚙ Customize</button>
-    <button id="undoBtn" title="تراجع">↩</button>
-    <button id="redoBtn" title="إعادة">↪</button>
+    <button id="featuresBtn" class="primary studio-header-btn" aria-haspopup="true" aria-controls="featuresDrawer"><span data-studio-icon="grid"></span><span>كل الأدوات</span></button>
+    <button id="customizeBtn" class="studio-icon-btn" title="تخصيص الأدوات المثبتة" aria-label="تخصيص الأدوات المثبتة"><span data-studio-icon="settings"></span></button>
+    <button id="studioTheme" class="studio-icon-btn" aria-label="تبديل المظهر الداكن" title="تبديل المظهر الداكن" aria-pressed="false"><span data-studio-icon="moon"></span></button>
+    <button id="undoBtn" class="studio-icon-btn" title="تراجع (Ctrl+Z)" aria-label="تراجع"><span data-studio-icon="undo"></span></button>
+    <button id="redoBtn" class="studio-icon-btn" title="إعادة (Ctrl+Y)" aria-label="إعادة"><span data-studio-icon="redo"></span></button>
   </div>
 </header>
 <main>
   <aside class="toolbar" id="featuresDrawer" aria-label="درج المزايا والأدوات" hidden>
-    <div class="drawer-head"><strong>المزايا والأدوات</strong><input id="drawerSearch" type="search" placeholder="ابحث عن أداة…" aria-label="بحث في المزايا"><button class="close" id="drawerClose" aria-label="إغلاق المزايا">✕ إغلاق</button></div><p id="drawerEmpty" class="mini" hidden>لا توجد أداة مطابقة. جرّب كلمة أقصر.</p><div class="drawer-grid">
-    <section><h2>الأدوات</h2><div class="tools" id="tools">
+    <div class="drawer-head"><div class="studio-drawer-title"><span class="studio-kicker">TEACHBOARD / LIBRARY</span><strong>مكتبة الأدوات</strong></div><input id="drawerSearch" type="search" placeholder="ابحث عن أداة…" aria-label="بحث في المزايا"><button class="close" id="drawerClose" aria-label="إغلاق الأدوات"><span data-studio-icon="close"></span></button></div><p id="drawerEmpty" class="mini" hidden>لا توجد أداة مطابقة. جرّب كلمة أقصر.</p><div class="drawer-grid">
+    <section><h2>الكتابة والرسم</h2><div class="tools" id="tools">
       <button data-tool="pen" class="active">✎ قلم</button>
       <button data-tool="eraser">⌫ ممحاة</button>
       <button data-tool="line">╱ خط</button>
@@ -168,16 +166,42 @@
         <button id="hwQuickReplace">استبدال بخط أنيق</button>
         <button id="hwQuickPanel">المعاينة</button></div>
     </div>
+    <div class="studio-dock-area" id="studioDockArea">
+      <div class="studio-properties" aria-label="إعدادات الأداة">
+        <span class="studio-tool-indicator"><i></i><span id="studioCurrentTool">قلم</span></span>
+        <div class="quick-pen" aria-label="لون وسماكة القلم بسرعة">
+          <span id="quickColors"></span>
+          <span class="studio-width-label">السُمك</span><input type="range" id="quickWidth" min="1" max="30" value="4" aria-label="سماكة القلم">
+          <output id="studioWidthValue" for="quickWidth">4</output>
+        </div>
+      </div>
+      <nav class="studio-dock" aria-label="الأدوات السريعة" id="studioDock">
+        <button data-studio-tool="pen" title="قلم (P)"><span data-studio-icon="pen"></span><span>قلم</span></button>
+        <button data-studio-tool="eraser" title="ممحاة (E)"><span data-studio-icon="eraser"></span><span>ممحاة</span></button>
+        <button data-studio-tool="highlighter" title="قلم تمييز (H)"><span data-studio-icon="highlight"></span><span>تمييز</span></button>
+        <button data-studio-tool="handwriting" title="تحسين الخط"><span data-studio-icon="sparkles"></span><span>حسّن الخط</span></button>
+        <span class="studio-divider" aria-hidden="true"></span>
+        <button data-studio-tool="text" title="نص (T)"><span data-studio-icon="text"></span><span>نص</span></button>
+        <button data-studio-tool="rect" title="مستطيل (R)"><span data-studio-icon="shape"></span><span>شكل</span></button>
+        <button data-studio-tool="lasso" title="تحديد (L)"><span data-studio-icon="lasso"></span><span>تحديد</span></button>
+        <button data-studio-tool="pan" title="تحريك العرض (V)"><span data-studio-icon="hand"></span><span>تحريك</span></button>
+        <span class="studio-divider" aria-hidden="true"></span>
+        <button data-studio-action="undoBtn" title="تراجع"><span data-studio-icon="undo"></span><span>تراجع</span></button>
+        <button data-studio-action="redoBtn" title="إعادة"><span data-studio-icon="redo"></span><span>إعادة</span></button>
+        <button data-studio-action="presentBtn" title="وضع العرض (Esc للرجوع)"><span data-studio-icon="present"></span><span>عرض</span></button>
+      </nav>
+    </div>
     <nav class="pages" aria-label="الصفحات">
-      <button id="prevPage">السابق</button>
+      <span class="studio-pages-label"><span data-studio-icon="pages"></span><span>الصفحات</span><b id="studioPageCount">1 / 1</b></span>
+      <button id="prevPage" title="الصفحة السابقة" aria-label="الصفحة السابقة"><span data-studio-icon="prev"></span></button>
       <div id="pageTabs"></div>
-      <button id="addPage">＋ صفحة</button>
-      <button id="dupPage" title="تكرار الصفحة الحالية">⧉ تكرار</button>
-      <button id="deletePage">حذف الصفحة</button>
+      <button id="addPage" class="studio-add" title="صفحة جديدة"><span data-studio-icon="plus"></span>صفحة</button>
+      <button id="dupPage" title="تكرار الصفحة الحالية" aria-label="تكرار الصفحة الحالية"><span data-studio-icon="copy"></span></button>
+      <button id="deletePage" title="حذف الصفحة" aria-label="حذف الصفحة"><span data-studio-icon="trash"></span></button>
       <span class="zoom-ctl"><button id="zoomOut" title="تصغير العرض">−</button>
       <button id="zoomReset" title="إعادة العرض 100%">100%</button>
       <button id="zoomIn" title="تكبير العرض">＋</button></span>
-      <button id="nextPage">التالي</button>
+      <button id="nextPage" title="الصفحة التالية" aria-label="الصفحة التالية"><span data-studio-icon="next"></span></button>
       <span id="saveState">محفوظ محليًا</span>
     </nav>
     <p id="status" role="status" aria-live="polite"></p>
@@ -420,5 +444,6 @@
 <script src="handwriting.js"></script>
 <script src="features.js"></script>
 <script src="app.js"></script>
+<script src="studio.js"></script>
 </body>
 </html>
