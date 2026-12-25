@@ -561,7 +561,7 @@ function groupStrokesIntoGlyphs(strokes) {
   return glyphs.sort((a, c) => a.bounds.minX - c.bounds.minX);
 }
 const LOCAL_NOTE = "تعرّف محلي على الأرقام والرموز الرياضية والكسور والأسس " +
-  "والجذور المرسومة فقط، بلا إنترنت؛ الكلمات العربية تحتاج تصحيحًا يدويًا في المعاينة أو معرّف متصفح.";
+  "والأدلة السفلية والجذور المرسومة فقط، بلا إنترنت؛ الكلمات العربية تحتاج تصحيحًا يدويًا في المعاينة أو معرّف متصفح.";
 
 /* ضربات جهة واحدة من خط كسر: بذرة قريبة من الخط ثم توسّع عنقودي بعيدًا عنه
    (يضم أجزاء الرمز الواحد كشرطة + الأفقية وسالب البسط) */
@@ -757,7 +757,9 @@ function renderMixedSide(strokes, compounds, options) {
   return { text, confidence: confN ? confSum / confN : 0, glyphs };
 }
 /* تركيب سطر: رمز صغير مرتفع بعد أساس يُقرأ أسًّا (x^2)، ومتتالية الأس
-   (x^12، x^-2) بلا تكرار ^؛ و× قبل أس مباشرة هي x مرسومة بشكل الضرب */
+   (x^12، x^-2) بلا تكرار ^؛ ورمز صغير منخفض بعد متغير يُقرأ دليلًا
+   سفليًا (x_1، x_12، وبأقواس عند وجود + أو -: x_(1+2))؛
+   و× قبل أس أو دليل مباشرة هي x مرسومة بشكل الضرب */
 function renderLineTokens(tokens) {
   const sorted = [...tokens].sort((a, c) => a.sortX - c.sortX);
   let out = "", inSup = false;
@@ -765,7 +767,20 @@ function renderLineTokens(tokens) {
     const t = sorted[i], prev = sorted[i - 1];
     const baseOk = prev && (prev.fraction || prev.radical || prev.char === "×" ||
       /[0-9٠-٩A-Za-zسصعπ)]/.test(prev.char || ""));
-    if (t.raised && (inSup || baseOk)) {
+    /* الدليل بعد متغير/قوس/مركّب/أس فقط: رقم عادي صغير منخفض بعد رقم
+       (21) ونقطة عشرية وعلامة ضرب لا تصير دليلًا */
+    const subBaseOk = prev && (prev.fraction || prev.radical || prev.raised ||
+      prev.char === "×" || /[A-Za-zسصعπ)]/.test(prev.char || ""));
+    if (t.lowered && subBaseOk) {
+      let seq = "";
+      while (i < sorted.length && sorted[i].lowered) {
+        seq += sorted[i].char || "؟"; i++;
+      }
+      i--;
+      if (prev.char === "×") out = out.slice(0, -1) + "x";
+      out += /[+\-]/.test(seq) ? `_(${seq})` : `_${seq}`;
+      inSup = false;
+    } else if (t.raised && (inSup || baseOk)) {
       if (!inSup) {
         if (prev.char === "×") out = out.slice(0, -1) + "x";
         out += "^"; inSup = true;
@@ -794,7 +809,9 @@ function recognizeMathExpression(strokes, options = {}) {
     const glyphs = groupStrokesIntoGlyphs(line.strokes);
     if (!glyphs.length) continue;
     const maxH = Math.max(...glyphs.map(g => g.bounds.height), 1);
-    const tallGlyphs = glyphs.filter(g => g.bounds.height > 0.4 * maxH);
+    /* مرجع السطر من الرموز الكبيرة فقط: الأس/الدليل الصغير لا يرفع
+       خط الأساس ولا يخفضه فيُقاس على نفسه */
+    const tallGlyphs = glyphs.filter(g => g.bounds.height > 0.75 * maxH);
     const tall = tallGlyphs.map(g => g.bounds.height).sort((a, c) => a - c);
     const refH = tall.length ? tall[Math.floor(tall.length / 2)] : maxH;
     /* مرجع الأس من أطول رمز وأدنى قاع: الوسيط ينهار حين أغلب الرموز
@@ -810,11 +827,20 @@ function recognizeMathExpression(strokes, options = {}) {
         r = { char: "-", confidence: 0.85, alternatives: [] };
       else r = recognizeGlyph(g.strokes,
         { ...options, minSize: Math.min(18, refH * 0.25) });
+      /* دليل سفلي: أصغر من الأساس بوضوح، قمته تحت منتصف الأساس تقريبًا
+         وقاعه عند خط الأساس أو تحته بقليل؛ النقطة العشرية (.) وعلامات
+         =<>×÷/ لا تصير دليلًا، وسالب الدليل أضيق وأخفض من سالب العملية */
+      const lowered = glyphs.length > 1 && g.bounds.height <= 0.72 * maxH &&
+        g.bounds.minY >= topRef + (r.char === "-" ? 0.5 : 0.38) * maxH &&
+        g.bounds.maxY >= baseline - (r.char === "-" ? 0.35 : 0.08) * maxH &&
+        g.bounds.maxY <= baseline + 0.5 * maxH &&
+        (r.char !== "-" || g.bounds.width <= 0.6 * maxH) &&
+        /[0-9٠-٩A-Za-zسصعπ+\-]/.test(r.char || "");
       const token = { ...r, bounds: g.bounds, strokeCount: g.strokes.length,
-        sortX: g.bounds.minX,
+        sortX: g.bounds.minX, lowered,
         /* أس مرتفع: أصغر من الأساس بوضوح وقاعه فوق خط الأساس بثلث الارتفاع؛
            رموز العمليات لا تصير أسًّا (المساواة قصيرة ووسطية) عدا سالب الأس */
-        raised: glyphs.length > 1 && g.bounds.height <= 0.72 * maxH &&
+        raised: !lowered && glyphs.length > 1 && g.bounds.height <= 0.72 * maxH &&
           g.bounds.maxY < baseline - 0.3 * maxH &&
           g.bounds.minY <= topRef + (r.char === "-" ? 0.5 : 0.38) * maxH &&
           /* سالب الأس أضيق بوضوح من سالب العملية العادي */
@@ -850,6 +876,13 @@ function recognizeMathExpression(strokes, options = {}) {
           after.bounds.maxY < token.centerY &&
           after.bounds.minY <= token.bounds.minY + 0.3 * token.bounds.height)
         after.raised = true;
+      /* ودليل سفلي وحده بعد كسر/جذر يُقاس عليه بالمثل: صغير وقمته عند
+         مركز المركّب أو تحته وقاعه لا يتجاوز قاعه بكثير */
+      else if (after && after.bounds.height <= 0.62 * token.bounds.height &&
+          after.bounds.minY >= token.centerY - 0.05 * token.bounds.height &&
+          after.bounds.maxY <= token.bounds.maxY + 0.3 * token.bounds.height &&
+          /[0-9٠-٩A-Za-zسصعπ+\-]/.test(after.char || ""))
+        after.lowered = true;
     }
     else lines.push({ tokens: [token], centerY: token.centerY,
       height: token.bounds.height });

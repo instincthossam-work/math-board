@@ -340,6 +340,62 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
        ...drawGlyph("2", 146, 2, 44)]);
     assert.strictEqual(neg.text, "x^-2", `got ${neg.text}`);
   });
+  /* --- دليل سفلي مرسوم: رمز صغير منخفض يمين متغير --- */
+  check("local recognizer: lowered small subscript x₁ reads x_1, x_12", () => {
+    const r = H.recognizeMathExpression(
+      [...drawGlyph("x", 0, 0, 90), ...drawGlyph("1", 95, 48, 48)]);
+    assert.strictEqual(r.text, "x_1", `got ${r.text}`);
+    const multi = H.recognizeMathExpression(
+      [...drawGlyph("x", 0, 0, 90), ...drawGlyph("1", 95, 48, 48),
+       ...drawGlyph("2", 145, 48, 48)]);
+    assert.strictEqual(multi.text, "x_12", `got ${multi.text}`);
+    const arabic = H.recognizeMathExpression(
+      [...drawGlyph("x", 0, 0, 90), ...drawGlyph("1", 95, 48, 48)],
+      { arabicIndic: true });
+    assert.strictEqual(arabic.text, "x_١", `got ${arabic.text}`);
+  });
+  check("local recognizer: subscript expression and negative subscript parenthesized", () => {
+    const expr = H.recognizeMathExpression(
+      [...drawGlyph("x", 0, 0, 90), ...drawGlyph("1", 95, 48, 44),
+       ...drawGlyph("+", 143, 48, 44), ...drawGlyph("2", 190, 48, 44)]);
+    assert.strictEqual(expr.text, "x_(1+2)", `got ${expr.text}`);
+    const neg = H.recognizeMathExpression(
+      [...drawGlyph("x", 0, 0, 90), ...drawGlyph("-", 95, 48, 44),
+       ...drawGlyph("1", 142, 48, 48)]);
+    assert.strictEqual(neg.text, "x_(-1)", `got ${neg.text}`);
+  });
+  check("local recognizer: subscript inside expression, with superscript both ways", () => {
+    const sum = H.recognizeMathExpression(
+      [...drawGlyph("x", 0, 0, 90), ...drawGlyph("1", 95, 48, 48),
+       ...drawGlyph("+", 155, 0, 90), ...drawGlyph("x", 260, 0, 90),
+       ...drawGlyph("2", 355, 48, 48)]);
+    assert.strictEqual(sum.text, "x_1+x_2", `got ${sum.text}`);
+    const subSup = H.recognizeMathExpression(
+      [...drawGlyph("x", 0, 0, 90), ...drawGlyph("1", 95, 48, 48),
+       ...drawGlyph("2", 150, 0, 44)]);
+    assert.strictEqual(subSup.text, "x_1^2", `got ${subSup.text}`);
+    const supSub = H.recognizeMathExpression(
+      [...drawGlyph("x", 0, 0, 90), ...drawGlyph("2", 98, 0, 44),
+       ...drawGlyph("1", 150, 48, 48)]);
+    assert.strictEqual(supSub.text, "x^2_1", `got ${supSub.text}`);
+  });
+  check("local recognizer: subscript logic does not break normal digit, decimal, ×, exponent", () => {
+    const normal = H.recognizeMathExpression(
+      [...drawGlyph("x", 0, 0, 90), ...drawGlyph("1", 98, 0, 90)]);
+    assert.strictEqual(normal.text, "x1", `got ${normal.text}`);
+    const digitBase = H.recognizeMathExpression(
+      [...drawGlyph("2", 0, 0, 90), ...drawGlyph("1", 95, 48, 48)]);
+    assert.strictEqual(digitBase.text, "21", `got ${digitBase.text}`);
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("12.5")).text, "12.5");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("6×7=42")).text, "6×7=42");
+    const sup = H.recognizeMathExpression(
+      [...drawGlyph("x", 0, 0, 90), ...drawGlyph("2", 98, 0, 48)]);
+    assert.strictEqual(sup.text, "x^2", `got ${sup.text}`);
+    const smallPlus = H.recognizeMathExpression(
+      [...drawGlyph("1", 0, 0, 90), ...drawGlyph("+", 105, 15, 60),
+       ...drawGlyph("2", 210, 0, 90)]);
+    assert.strictEqual(smallPlus.text, "1+2", `got ${smallPlus.text}`);
+  });
   check("local recognizer: fraction/exponent logic does not break ÷, minus, decimal", () => {
     assert.strictEqual(H.recognizeMathExpression(drawExpr("9÷3=3")).text, "9÷3=3");
     assert.strictEqual(H.recognizeMathExpression(drawExpr("45-17=28")).text, "45-17=28");
