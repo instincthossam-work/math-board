@@ -175,6 +175,91 @@
   new ResizeObserver(fitBoard).observe(wrap);
   new MutationObserver(fitBoard).observe(canvas,{attributes:true,attributeFilter:["width","height"]});
   fitBoard();
+  // Track the visible viewport (including software keyboards) without changing the saved lesson dimensions.
+  const vv=window.visualViewport, root=document.documentElement, floatingCalc=$("calcFloat");
+  const compactCalc=()=>matchMedia("(max-width:720px), (max-height:540px)").matches;
+  function syncVisibleViewport(){
+    const useVisual=vv && Math.abs(vv.scale-1)<.01;
+    root.style.setProperty("--tb-visible-height",Math.round(useVisual?vv.height:innerHeight)+"px");
+    root.style.setProperty("--tb-visible-width",Math.round(useVisual?vv.width:innerWidth)+"px");
+    root.style.setProperty("--tb-visible-top",Math.round(useVisual?vv.offsetTop:0)+"px");
+    clampDesktopCalculator();
+  }
+  function clampDesktopCalculator(){
+    if(floatingCalc.hidden || compactCalc())return;
+    const area=wrap.getBoundingClientRect(), box=floatingCalc.getBoundingClientRect();
+    const maxTop=Math.max(8,area.height-box.height-8), maxLeft=Math.max(8,area.width-box.width-8);
+    if(floatingCalc.style.top)floatingCalc.style.top=Math.min(maxTop,Math.max(8,parseFloat(floatingCalc.style.top)||8))+"px";
+    if(floatingCalc.style.left)floatingCalc.style.left=Math.min(maxLeft,Math.max(8,parseFloat(floatingCalc.style.left)||8))+"px";
+  }
+  // In compact layouts the sheet is intentionally viewport-bound; desktop still supports drag/resize.
+  $("calcDrag").addEventListener("pointerdown",e=>{if(compactCalc()&&!e.target.closest("button"))e.stopImmediatePropagation()},true);
+  window.addEventListener("pointerup",()=>requestAnimationFrame(clampDesktopCalculator));
+  window.addEventListener("resize",syncVisibleViewport);
+  vv?.addEventListener("resize",syncVisibleViewport); vv?.addEventListener("scroll",syncVisibleViewport);
+  new ResizeObserver(clampDesktopCalculator).observe(wrap);
+  new MutationObserver(()=>{if(!floatingCalc.hidden){
+    // Opening on a touch device must not automatically summon the keyboard; explicit input tap still works.
+    if(compactCalc()){
+      // The floating calculator is the active sheet. Avoid leaving the duplicate side panel behind it.
+      if(!$("calcPanel").hidden)$("calcPanel").querySelector("[data-close]")?.click();
+      if(matchMedia("(pointer:coarse)").matches&&document.activeElement===$("calcFloatInput"))$("calcFloatInput").blur();
+    }
+    floatingCalc.scrollTop=0;syncVisibleViewport();
+  }}).observe(floatingCalc,{attributes:true,attributeFilter:["hidden"]});
+  syncVisibleViewport();
+  // Explicit shortcut to the existing page-orientation action; never resize a lesson automatically.
+  const rotatePage=document.createElement("button");
+  rotatePage.id="studioOrientationShortcut";rotatePage.type="button";rotatePage.textContent="▯";
+  rotatePage.title="تغيير اتجاه الصفحة";rotatePage.setAttribute("aria-label","تغيير اتجاه الصفحة");
+  rotatePage.addEventListener("click",()=>$("portraitBtn").click());
+  document.querySelector(".studio-properties").appendChild(rotatePage);
+  function syncPageOrientation(){rotatePage.textContent=canvas.height>canvas.width?"▭":"▯"}
+  new MutationObserver(syncPageOrientation).observe(canvas,{attributes:true,attributeFilter:["width","height"]});
+  syncPageOrientation();
+  // One primary drawing dock. Preserve existing handlers and saved pin preferences;
+  // hide only pins duplicated by fixed visible dock actions, not unique shortcuts.
+  const dock=$("studioDock"), dockArea=$("studioDockArea");
+  const clearDock=document.createElement("button");
+  clearDock.type="button";clearDock.dataset.studioAction="clearBtn";clearDock.title="مسح الصفحة الحالية";clearDock.setAttribute("aria-label","مسح الكل");
+  clearDock.innerHTML='<span data-studio-icon="trash"></span><span>مسح</span>';
+  paintIcon(clearDock.firstElementChild,"trash");clearDock.addEventListener("click",()=>$("clearBtn").click());
+  dock.appendChild(clearDock);
+  const dockRow=document.createElement("div");dockRow.className="studio-dock-row";
+  dock.parentNode.insertBefore(dockRow,dock);dockRow.appendChild(dock);
+  const recordIdle=document.createElement("button");recordIdle.type="button";recordIdle.id="studioRecordIdle";
+  recordIdle.title="إعدادات تسجيل الدرس";recordIdle.setAttribute("aria-label","تسجيل الدرس");
+  recordIdle.innerHTML='<span data-studio-icon="record"></span><span>تسجيل</span>';
+  paintIcon(recordIdle.firstElementChild,"record");
+  recordIdle.addEventListener("click",()=>document.querySelector('[data-panel="recordPanel"]').click());
+  dockRow.appendChild(recordIdle);
+  const note=document.createElement("p");note.className="mini";note.textContent="أدوات الرسم والتراجع والمسح والتسجيل موجودة في الشريط السفلي؛ يبقى تثبيت الأدوات الإضافية هنا.";
+  $("customizePanel").insertBefore(note,$("customizePanel").children[1]||null);
+  // Recording chrome stays outside the actual canvas and is compact, with a dedicated stop.
+  const bar=document.createElement("div");bar.id="studioRecordingBar";bar.hidden=true;bar.setAttribute("role","group");bar.setAttribute("aria-label","أدوات التسجيل النشط");
+  const timer=document.createElement("span");timer.id="studioRecordingTime";timer.textContent="00:00";timer.dir="ltr";
+  const marker=document.createElement("i");marker.setAttribute("aria-hidden","true");
+  const recModeLabel=document.createElement("span");recModeLabel.className="studio-record-mode";
+  const stop=document.createElement("button");stop.type="button";stop.id="studioStopRecording";stop.textContent="■ إيقاف وتنزيل";stop.setAttribute("aria-label","إيقاف التسجيل وتنزيل الفيديو");
+  stop.addEventListener("click",()=>$("recStopBtn").click());
+  bar.append(marker,timer,recModeLabel,stop);
+  dockArea.parentNode.insertBefore(bar,dockArea.nextSibling);
+  const badge=$("recBadge");
+  let wasRecording=false;
+  function syncRecording(){
+    const active=!badge.hidden;
+    document.body.classList.toggle("studio-recording",active);
+    document.body.classList.toggle("studio-screen-recording",active&&$("recMode").value==="screen");
+    bar.hidden=!active;recordIdle.hidden=active;
+    if(active){
+      timer.textContent=badge.textContent.replace(/^⏺\s*/,"");
+      recModeLabel.textContent=$("recMode").value==="screen"?"تسجيل شاشة":"تسجيل الدرس";
+      if(!wasRecording&&!$("recordPanel").hidden)$("recordPanel").querySelector("[data-close]")?.click();
+    } else if(wasRecording) $("status").textContent=$("recStatus").textContent;
+    wasRecording=active;
+  }
+  new MutationObserver(syncRecording).observe(badge,{attributes:true,attributeFilter:["hidden"],childList:true,characterData:true,subtree:true});
+  syncRecording();
   document.addEventListener("keydown",e=>{
     if(e.ctrlKey||e.metaKey||e.altKey||e.repeat||/INPUT|TEXTAREA|SELECT|BUTTON/.test(document.activeElement?.tagName||"")||document.activeElement?.isContentEditable||document.body.classList.contains("present")) return;
     const keys={p:"pen",e:"eraser",h:"highlighter",t:"text",r:"rect",l:"lasso",v:"pan"};

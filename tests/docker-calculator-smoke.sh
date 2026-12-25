@@ -20,3 +20,4 @@ NODE
 echo "Testing built image $image at $url"
 MATHBOARD_BASE_URL="$url" npm run test:browser
 MATHBOARD_BASE_URL="$url" npm run test:studio:browser
+MATHBOARD_BASE_URL="$url" npm run test:responsive:browser
