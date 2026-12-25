@@ -904,30 +904,48 @@ if (typeof document !== "undefined") {
     b.onclick = () => { $("calcInput").value += k; $("calcInput").focus(); };
     $("calcKeys").appendChild(b);
   });
-  let lastResult = null;
+  let lastResult = null, lastResultText = "", calcAngleMode = "deg", calcMode = "comp";
+  const calcVars = {};
+  try { Object.assign(calcVars, JSON.parse(localStorage.getItem("math-board-calc-vars") || "{}")); } catch {}
+  function saveCalcVars() { try { localStorage.setItem("math-board-calc-vars", JSON.stringify(calcVars)); } catch {} }
   const calcHistory = [];
+  function calcEnv() {
+    return { angleMode: calcAngleMode, complex: calcMode === "cmplx",
+      ans: lastResult === null ? undefined : lastResult, vars: calcVars };
+  }
+  function showCalcResult(text, numeric) {
+    lastResultText = text;
+    if (typeof numeric === "number" && Number.isFinite(numeric)) lastResult = numeric;
+    $("calcResult").textContent = `= ${text}`;
+    $("calcFloatResult").textContent = `= ${text}`;
+  }
   function calculate() {
     const expr = $("calcInput").value;
     try {
-      const value = evaluateExpression(expr,
-        { degrees: $("calcDegrees").checked, ans: lastResult === null ? undefined : lastResult });
-      if (!Number.isFinite(value)) throw new Error("الناتج غير معرّف أو لا نهائي");
-      lastResult = value;
-      $("calcResult").textContent = `= ${formatNumber(value)}`;
-      $("calcFloatResult").textContent = `= ${formatNumber(value)}`;
-      calcHistory.unshift({ expr, value });
-      if (calcHistory.length > 12) calcHistory.pop();
+      const SC = window.SciCalc;
+      const value = SC ? SC.sciEvaluate(expr, calcEnv())
+        : evaluateExpression(expr, { degrees: calcAngleMode === "deg",
+            ans: lastResult === null ? undefined : lastResult });
+      let text, numeric = null;
+      if (typeof value === "object" && value) {
+        text = SC.sciFormatComplex(value) + "   (" + SC.sciPolar(value, calcAngleMode) + ")";
+        if (Math.abs(value.im) < 1e-12) numeric = value.re;
+      } else { text = formatNumber(value); numeric = value; }
+      showCalcResult(text, numeric);
+      calcHistory.unshift({ expr, value: text });
+      if (calcHistory.length > 20) calcHistory.pop();
       renderCalcHistory();
     } catch (err) {
       $("calcResult").textContent = `خطأ: ${err.message}`;
       $("calcFloatResult").textContent = `خطأ: ${err.message}`;
     }
+    updateCalcNatural();
   }
   function renderCalcHistory() {
     const box = $("calcHistory"); box.innerHTML = "";
     calcHistory.forEach(h => {
       const d = document.createElement("div");
-      d.textContent = `${h.expr} = ${formatNumber(h.value)}`;
+      d.textContent = `${h.expr} = ${typeof h.value === "number" ? formatNumber(h.value) : h.value}`;
       d.title = "انقر لاستعادة التعبير";
       d.onclick = () => { setCalcExpr(h.expr); };
       box.appendChild(d);
@@ -935,7 +953,13 @@ if (typeof document !== "undefined") {
   }
   function setCalcExpr(v) { $("calcInput").value = v; $("calcFloatInput").value = v; }
   function syncCalcMode() {
-    $("calcModeLabel").textContent = $("calcDegrees").checked ? "DEG" : "RAD";
+    $("calcModeLabel").textContent = calcAngleMode.toUpperCase() +
+      (calcMode === "comp" ? "" : " · " + calcMode.toUpperCase());
+    $("calcDegrees").checked = calcAngleMode === "deg";
+  }
+  function updateCalcNatural() {
+    const box = $("calcNatural");
+    if (box && window.SciCalc) box.innerHTML = window.SciCalc.naturalHtml($("calcFloatInput").value);
   }
   $("calcBtn").onclick = calculate;
   $("calcInput").addEventListener("keydown", e => { if (e.key === "Enter") calculate(); });
@@ -944,14 +968,14 @@ if (typeof document !== "undefined") {
     if (lastResult === null) return;
     pushHistory(); style();
     ctx.font = "bold 44px system-ui"; ctx.textAlign = "center";
-    ctx.fillText(`${$("calcInput").value} = ${formatNumber(lastResult)}`, canvas.width / 2, 110);
+    ctx.fillText(`${$("calcInput").value} = ${lastResultText || formatNumber(lastResult)}`, canvas.width / 2, 110);
     ctx.textAlign = "start"; save();
     status("أُدرج ناتج الحساب أعلى الصفحة.");
   };
   function drawGraph(g, w, h) {
     const expr = $("graphInput").value;
     const xmin = Number($("graphMin").value), xmax = Number($("graphMax").value);
-    const points = sampleFunction(expr, xmin, xmax, 500, $("calcDegrees").checked);
+    const points = sampleFunction(expr, xmin, xmax, 500, calcAngleMode === "deg");
     const ys = points.map(p => p.y).filter(y => y !== null);
     if (!ys.length) throw new Error("الدالة غير معرّفة في هذا المجال");
     let ymin = Math.min(...ys, 0), ymax = Math.max(...ys, 0);
@@ -1271,7 +1295,7 @@ if (typeof document !== "undefined") {
       g.fillStyle = "#f8fafc"; g.font = "bold 30px system-ui"; g.textAlign = "right";
       g.fillText("🧮 آلة علمية", r.x + r.w - 22, r.y + 42);
       g.fillStyle = "#a3e635"; g.font = "bold 24px system-ui"; g.textAlign = "left";
-      g.fillText($("calcDegrees").checked ? "DEG" : "RAD", r.x + 22, r.y + 42);
+      g.fillText(calcAngleMode.toUpperCase() + (calcMode === "comp" ? "" : " " + calcMode.toUpperCase()), r.x + 22, r.y + 42);
       g.fillStyle = "#ecfccb"; g.beginPath();
       g.roundRect(r.x + 18, r.y + 62, r.w - 36, 74, 14); g.fill();
       g.fillStyle = "#172554"; g.font = "34px ui-monospace, Consolas, monospace";
@@ -1283,7 +1307,7 @@ if (typeof document !== "undefined") {
       g.fillText(res.length > 22 ? res.slice(0, 22) + "…" : res, r.x + 34, r.y + 192);
       g.fillStyle = "#cbd5e1"; g.font = "24px ui-monospace, Consolas, monospace";
       calcHistory.slice(0, 3).forEach((h, i) => {
-        const line = `${h.expr} = ${formatNumber(h.value)}`;
+        const line = `${h.expr} = ${typeof h.value === "number" ? formatNumber(h.value) : h.value}`;
         g.fillText(line.length > 30 ? line.slice(0, 30) + "…" : line, r.x + 34, r.y + 242 + i * 36);
       });
       // شبكة مفاتيح مصغرة حتى يبدو شكل الآلة كاملًا في الفيديو
@@ -1759,16 +1783,24 @@ if (typeof document !== "undefined") {
   };
 
 
-  /* ---------- آلة علمية عائمة ---------- */
+  /* ---------- آلة علمية عائمة أصلية: SHIFT/ALPHA وأوضاع وذاكرة ---------- */
+  let calcShift = false, calcAlpha = false;
   const FLOAT_KEYS = [
-    ["sin(", "fn"], ["cos(", "fn"], ["tan(", "fn"], ["π", "fn"], ["e", "fn"],
-    ["asin(", "fn"], ["acos(", "fn"], ["atan(", "fn"], ["ln(", "fn"], ["log(", "fn"],
-    ["√", "fn"], ["x²", "fn"], ["x^y", "fn"], ["1/x", "fn"], ["n!", "fn"],
-    ["(", ""], [")", ""], ["Ans", "fn"], ["⌫", "clear"], ["AC", "clear"],
-    ["7", ""], ["8", ""], ["9", ""], ["÷", "fn"], ["%", "fn"],
-    ["4", ""], ["5", ""], ["6", ""], ["×", "fn"], ["−", "fn"],
-    ["1", ""], ["2", ""], ["3", ""], ["+", "fn"], ["=", "eq"],
-    ["0", ""], [".", ""], ["a/b", "fn"], ["EXP", "fn"], ["±", "fn"],
+    // [عادي, SHIFT, ALPHA, صنف]
+    ["sin(", "asin(", "A", "fn"], ["cos(", "acos(", "B", "fn"], ["tan(", "atan(", "C", "fn"],
+    ["ln(", "exp(", "D", "fn"], ["log(", "10^(", "E", "fn"],
+    ["√", "cbrt(", "F", "fn"], ["x²", "x³", "X", "fn"], ["x^y", "root(", "Y", "fn"],
+    ["1/x", "abs(", "M", "fn"], ["n!", "gamma(", "Ans", "fn"],
+    ["(", "ncr(", "a/b", ""], [")", "npr(", "EXP", ""], ["π", "e", "i", "fn"],
+    ["⌫", "AC", "⌫", "clear"], ["AC", "AC", "AC", "clear"],
+    ["7", "sinh(", "7", ""], ["8", "cosh(", "8", ""], ["9", "tanh(", "9", ""],
+    ["÷", "mod(", "÷", "fn"], ["%", "gcd(", "%", "fn"],
+    ["4", "log2(", "4", ""], ["5", "logb(", "5", ""], ["6", "lcm(", "6", ""],
+    ["×", "polr(", "×", "fn"], ["−", "polt(", "−", "fn"],
+    ["1", "recx(", "1", ""], ["2", "recy(", "2", ""], ["3", "ran", "3", ""],
+    ["+", "∫", "+", "fn"], ["=", "SOLVE", "=", "eq"],
+    ["0", "d/dx", "0", ""], [".", "Σ", ".", ""], ["a/b", "S⇔D", "a/b", "fn"],
+    ["EXP", "ENG", "EXP", "fn"], ["±", "±", "±", "fn"],
   ];
   function calcInsert(text) {
     const input = $("calcFloatInput");
@@ -1778,45 +1810,284 @@ if (typeof document !== "undefined") {
     $("calcInput").value = input.value;
     input.focus();
     input.setSelectionRange(start + text.length, start + text.length);
+    updateCalcNatural();
   }
-  FLOAT_KEYS.forEach(([labelText, cls]) => {
-    const b = document.createElement("button");
-    b.textContent = labelText; b.className = cls; b.type = "button";
-    b.onclick = () => {
-      const v = $("calcFloatInput").value;
-      if (labelText === "=") calculate();
-      else if (labelText === "AC") { setCalcExpr(""); $("calcFloatResult").textContent = ""; }
-      else if (labelText === "⌫") { setCalcExpr(v.slice(0, -1)); $("calcFloatInput").focus(); }
-      else if (labelText === "π") calcInsert("pi");
-      else if (labelText === "√") calcInsert("sqrt(");
-      else if (labelText === "x²") calcInsert("^2");
-      else if (labelText === "x^y") calcInsert("^");
-      else if (labelText === "1/x") calcInsert("1/(");
-      else if (labelText === "n!") calcInsert("!");
-      else if (labelText === "÷") calcInsert("/");
-      else if (labelText === "×") calcInsert("*");
-      else if (labelText === "−") calcInsert("-");
-      else if (labelText === "a/b") calcInsert("/(");
-      else if (labelText === "EXP") calcInsert("*10^(");
-      else if (labelText === "±") setCalcExpr(v.startsWith("-") ? v.slice(1) : "-" + v);
-      else if (labelText === "Ans") calcInsert("ans");
-      else calcInsert(labelText);
+  function calcKeyAction(labelText) {
+    const v = $("calcFloatInput").value;
+    const map = { "√": "sqrt(", "x²": "x^2", "x³": "x^3", "x^y": "^", "1/x": "1/(",
+      "n!": "!", "÷": "/", "×": "*", "−": "-", "a/b": ")/(", "EXP": "*10^(",
+      "π": "pi", "Ans": "ans" };
+    if (labelText === "=") calculate();
+    else if (labelText === "SOLVE") calcSolveNumeric();
+    else if (labelText === "AC") { setCalcExpr(""); $("calcFloatResult").textContent = ""; updateCalcNatural(); }
+    else if (labelText === "⌫") { setCalcExpr(v.slice(0, -1)); $("calcFloatInput").focus(); updateCalcNatural(); }
+    else if (labelText === "S⇔D") toggleCalcFraction();
+    else if (labelText === "ENG") toggleCalcEng();
+    else if (labelText === "∫") calcIntegralPrompt();
+    else if (labelText === "d/dx") calcDerivativePrompt();
+    else if (labelText === "Σ") calcSumPrompt();
+    else if (labelText === "±") { setCalcExpr(v.startsWith("-") ? v.slice(1) : "-" + v); updateCalcNatural(); }
+    else if (labelText === "x^2" || labelText === "x^3") {
+      // تربيع التعبير الحالي كاملًا أو إدراج الأس
+      if (v.trim()) { setCalcExpr(`(${v})${labelText.slice(1)}`); updateCalcNatural(); }
+      else calcInsert(labelText.slice(1));
+    }
+    else calcInsert(map[labelText] || labelText);
+    if (calcShift || calcAlpha) { calcShift = calcAlpha = false; renderCalcKeys(); }
+  }
+  function renderCalcKeys() {
+    const box = $("calcFloatKeys"); box.innerHTML = "";
+    $("calcShiftBtn").setAttribute("aria-pressed", String(calcShift));
+    $("calcAlphaBtn").setAttribute("aria-pressed", String(calcAlpha));
+    $("calcShiftBtn").classList.toggle("active", calcShift);
+    $("calcAlphaBtn").classList.toggle("active", calcAlpha);
+    FLOAT_KEYS.forEach(([normal, shift, alpha, cls]) => {
+      const labelText = calcAlpha ? alpha : calcShift ? shift : normal;
+      const b = document.createElement("button");
+      b.textContent = labelText; b.className = cls; b.type = "button";
+      b.onclick = () => calcKeyAction(labelText);
+      box.appendChild(b);
+    });
+  }
+  $("calcShiftBtn").onclick = () => { calcShift = !calcShift; calcAlpha = false; renderCalcKeys(); };
+  $("calcAlphaBtn").onclick = () => { calcAlpha = !calcAlpha; calcShift = false; renderCalcKeys(); };
+  let calcFracShown = false;
+  function toggleCalcFraction() {
+    if (lastResult === null || !window.SciCalc) { status("احسب أولًا ثم بدّل كسر/عشري"); return; }
+    calcFracShown = !calcFracShown;
+    const f = window.SciCalc.toFraction(lastResult);
+    showCalcResult(calcFracShown ? `${f.text}  (${f.mixed})` : formatNumber(lastResult), lastResult);
+  }
+  $("calcFracBtn").onclick = toggleCalcFraction;
+  function toggleCalcEng() {
+    if (lastResult === null) { status("احسب أولًا ثم حوّل لصيغة هندسية"); return; }
+    const exp = Math.floor(Math.log10(Math.abs(lastResult) || 1) / 3) * 3;
+    showCalcResult(`${formatNumber(lastResult / 10 ** exp)}×10^${exp}`, lastResult);
+  }
+  function calcPromptNumber(msg, def) {
+    const raw = prompt(msg, def);
+    if (raw === null) return null;
+    const n = Number(raw);
+    if (!Number.isFinite(n)) { status("قيمة غير صالحة"); return null; }
+    return n;
+  }
+  function calcSolveNumeric() {
+    const guess = calcPromptNumber("حل f(x)=0 عدديًا — قيمة ابتدائية لـ x:", "0");
+    if (guess === null) return;
+    try {
+      const root = window.SciCalc.solveNumeric($("calcFloatInput").value, guess, calcEnv());
+      showCalcResult(`x = ${formatNumber(root)}`, root);
+    } catch (err) { $("calcFloatResult").textContent = `خطأ: ${err.message}`; }
+  }
+  function calcDerivativePrompt() {
+    const x = calcPromptNumber("المشتقة العددية عند x =", "0");
+    if (x === null) return;
+    try {
+      const v = window.SciCalc.numericDerivative($("calcFloatInput").value, x, calcEnv());
+      showCalcResult(`f'(${x}) = ${formatNumber(v)}`, v);
+    } catch (err) { $("calcFloatResult").textContent = `خطأ: ${err.message}`; }
+  }
+  function calcIntegralPrompt() {
+    const a = calcPromptNumber("تكامل محدد من a =", "0"); if (a === null) return;
+    const b = calcPromptNumber("إلى b =", "1"); if (b === null) return;
+    try {
+      const v = window.SciCalc.numericIntegral($("calcFloatInput").value, a, b, calcEnv());
+      showCalcResult(`∫ = ${formatNumber(v)}`, v);
+    } catch (err) { $("calcFloatResult").textContent = `خطأ: ${err.message}`; }
+  }
+  function calcSumPrompt() {
+    const a = calcPromptNumber("مجموع Σ من x =", "1"); if (a === null) return;
+    const b = calcPromptNumber("إلى x =", "10"); if (b === null) return;
+    try {
+      const v = window.SciCalc.numericSum($("calcFloatInput").value, a, b, calcEnv());
+      showCalcResult(`Σ = ${formatNumber(v)}`, v);
+    } catch (err) { $("calcFloatResult").textContent = `خطأ: ${err.message}`; }
+  }
+  /* لوحات الأوضاع */
+  function calcModeOut(text, numeric) {
+    const out = $("calcModeOut");
+    if (out) out.textContent = text;
+    if (typeof numeric === "number") showCalcResult(formatNumber(numeric), numeric);
+    else if (text) { lastResultText = text; $("calcFloatResult").textContent = text.split("\n")[0]; }
+  }
+  function renderCalcModePanel() {
+    const panel = $("calcModePanel"); if (!panel) return;
+    const SC = window.SciCalc;
+    const ta = (id, val, rows = 3) =>
+      `<textarea id="${id}" dir="ltr" rows="${rows}" spellcheck="false">${val}</textarea>`;
+    if (calcMode === "comp") {
+      panel.innerHTML = `<p class="mini">وضع الحساب: SHIFT للدوال العكسية، ALPHA للمتغيرات A–Y، وS⇔D للكسر/العشري.</p>`;
+    } else if (calcMode === "cmplx") {
+      panel.innerHTML = `<p class="mini">استخدم i في التعبير، مثل (1+2i)(3−4i). الناتج يظهر جبريًا وقطبيًا ∠.</p>
+        <div class="row"><button data-cfn="conj(">conj</button><button data-cfn="arg(">arg</button>
+        <button data-cfn="abs(">abs</button><button data-cfn="re(">Re</button><button data-cfn="im(">Im</button></div>`;
+      panel.querySelectorAll("[data-cfn]").forEach(b => b.onclick = () => calcInsert(b.dataset.cfn));
+    } else if (calcMode === "stat") {
+      panel.innerHTML = `<label>بيانات: رقم في كل سطر، أو أزواج x,y للانحدار${ta("statData", "2\n4\n4\n4\n5\n5\n7\n9", 4)}</label>
+        <div class="row"><button id="statCalcBtn" class="primary">احسب الإحصاء</button>
+        <button id="statRegBtn">انحدار خطي</button></div>
+        <label>احتمال طبيعي P(Z≤z) عند z <input id="statZ" type="number" step="0.01" value="1.96"></label>
+        <button id="statNormBtn">احسب الاحتمال</button><pre id="calcModeOut" dir="ltr"></pre>`;
+      $("statCalcBtn").onclick = () => { try {
+        const st = SC.statsCalc(SC.parseDataList($("statData").value).values);
+        calcModeOut(`n=${st.n}  Σx=${SC.sciFormat(st.sum)}  Σx²=${SC.sciFormat(st.sumsq)}\n` +
+          `mean=${SC.sciFormat(st.mean)}  median=${SC.sciFormat(st.median)}  mode=${st.mode.join(",") || "—"}\n` +
+          `σ=${SC.sciFormat(st.sdPop)}  s=${SC.sciFormat(st.sdSample)}  min=${st.min}  max=${st.max}\n` +
+          `Q1=${SC.sciFormat(st.q1)}  Q3=${SC.sciFormat(st.q3)}`, st.mean);
+      } catch (err) { calcModeOut(`خطأ: ${err.message}`); } };
+      $("statRegBtn").onclick = () => { try {
+        const reg = SC.regressionCalc(SC.parseDataList($("statData").value).pairs);
+        calcModeOut(`y = ${SC.sciFormat(reg.a)} + ${SC.sciFormat(reg.b)}x\nr = ${SC.sciFormat(reg.r)}`, reg.b);
+      } catch (err) { calcModeOut(`خطأ: ${err.message}`); } };
+      $("statNormBtn").onclick = () => {
+        const z = Number($("statZ").value);
+        calcModeOut(`P(Z≤${z}) = ${SC.sciFormat(SC.normalCdf(z))}`, SC.normalCdf(z));
+      };
+    } else if (calcMode === "eqn") {
+      panel.innerHTML = `<label>النوع <select id="eqnType">
+          <option value="quad">تربيعية ax²+bx+c=0</option>
+          <option value="cubic">تكعيبية ax³+bx²+cx+d=0</option>
+          <option value="lin2">خطية مجهولان</option>
+          <option value="lin3">خطية 3 مجاهيل</option></select></label>
+        <label>المعاملات (سطر لكل معادلة، أرقام مفصولة بمسافة)${ta("eqnData", "1 -5 6", 3)}</label>
+        <button id="eqnSolveBtn" class="primary wide">حل</button><pre id="calcModeOut" dir="ltr"></pre>`;
+      const defaults = { quad: "1 -5 6", cubic: "1 -6 11 -6", lin2: "2 1 5\n1 -1 1",
+        lin3: "1 1 1 6\n2 -1 1 3\n1 2 -1 2" };
+      $("eqnType").onchange = e => { $("eqnData").value = defaults[e.target.value]; };
+      $("eqnSolveBtn").onclick = () => { try {
+        const rows = $("eqnData").value.split(/\n/).filter(r => r.trim())
+          .map(r => r.trim().split(/[ ,\t]+/).map(Number));
+        const type = $("eqnType").value; let out;
+        if (type === "quad") out = SC.solveQuadratic(...rows[0])
+          .map((r, i) => `x${i + 1} = ${SC.sciFormatComplex(r)}`).join("\n");
+        else if (type === "cubic") out = SC.solveCubic(...rows[0])
+          .map((r, i) => `x${i + 1} = ${SC.sciFormatComplex(r)}`).join("\n");
+        else {
+          const sol = SC.solveLinearSystem(rows.map(r => r.slice(0, -1)), rows.map(r => r[r.length - 1]));
+          out = sol.map((v, i) => `${"xyz"[i]} = ${SC.sciFormat(v)}`).join("\n");
+        }
+        calcModeOut(out);
+      } catch (err) { calcModeOut(`خطأ: ${err.message}`); } };
+    } else if (calcMode === "matrix") {
+      panel.innerHTML = `<label>المصفوفة A (صف في كل سطر)${ta("matA", "1 2\n3 4", 3)}</label>
+        <label>المصفوفة B${ta("matB", "5 6\n7 8", 3)}</label>
+        <div class="row wrap"><button data-mop="add">A+B</button><button data-mop="sub">A−B</button>
+        <button data-mop="mul">A×B</button><button data-mop="det">det A</button>
+        <button data-mop="inv">A⁻¹</button><button data-mop="tr">Aᵀ</button></div>
+        <pre id="calcModeOut" dir="ltr"></pre>`;
+      panel.querySelectorAll("[data-mop]").forEach(b => b.onclick = () => { try {
+        const A = SC.parseMatrix($("matA").value), B = SC.parseMatrix($("matB").value);
+        const op = b.dataset.mop;
+        if (op === "det") calcModeOut(`det A = ${SC.sciFormat(SC.matDet(A))}`, SC.matDet(A));
+        else calcModeOut(SC.formatMatrix(op === "add" ? SC.matAdd(A, B) :
+          op === "sub" ? SC.matAdd(A, B, -1) : op === "mul" ? SC.matMul(A, B) :
+          op === "inv" ? SC.matInverse(A) : SC.matTranspose(A)));
+      } catch (err) { calcModeOut(`خطأ: ${err.message}`); } });
+    } else if (calcMode === "vector") {
+      panel.innerHTML = `<label>المتجه A <input id="vecA" dir="ltr" value="1,2,3"></label>
+        <label>المتجه B <input id="vecB" dir="ltr" value="4,5,6"></label>
+        <button id="vecCalcBtn" class="primary wide">احسب</button><pre id="calcModeOut" dir="ltr"></pre>`;
+      $("vecCalcBtn").onclick = () => { try {
+        const parse = id => $(id).value.split(/[ ,]+/).filter(Boolean).map(Number);
+        const v = SC.vecOps(parse("vecA"), parse("vecB"));
+        calcModeOut(`A·B = ${SC.sciFormat(v.dot)}\nA×B = (${v.cross.map(SC.sciFormat).join(", ")})\n` +
+          `|A| = ${SC.sciFormat(v.normA)}  |B| = ${SC.sciFormat(v.normB)}\n` +
+          `angle = ${SC.sciFormat(v.angleDeg)}°\nA+B = (${v.add.join(", ")})`, v.dot);
+      } catch (err) { calcModeOut(`خطأ: ${err.message}`); } };
+    } else if (calcMode === "table") {
+      panel.innerHTML = `<label>f(x) = <input id="tblExpr" dir="ltr" value="x^2-2x"></label>
+        <div class="row"><label>من <input id="tblStart" type="number" value="-2"></label>
+        <label>إلى <input id="tblEnd" type="number" value="3"></label>
+        <label>خطوة <input id="tblStep" type="number" value="1" step="0.5"></label></div>
+        <button id="tblBtn" class="primary wide">ولّد الجدول</button><pre id="calcModeOut" dir="ltr"></pre>`;
+      $("tblBtn").onclick = () => { try {
+        const rows = SC.functionTable($("tblExpr").value, $("tblStart").value,
+          $("tblEnd").value, $("tblStep").value, calcEnv());
+        calcModeOut(rows.map(r => `x=${SC.sciFormat(r.x)}\tf=${Number.isFinite(r.y) ? SC.sciFormat(r.y) : "—"}`).join("\n"));
+      } catch (err) { calcModeOut(`خطأ: ${err.message}`); } };
+    } else if (calcMode === "base") {
+      panel.innerHTML = `<label>القيمة <input id="baseVal" dir="ltr" value="FF"></label>
+        <div class="row"><label>من أساس <select id="baseFrom">
+          <option value="2">ثنائي</option><option value="8">ثماني</option>
+          <option value="10">عشري</option><option value="16" selected>ست عشري</option></select></label>
+        <label>إلى <select id="baseTo"><option value="2">ثنائي</option><option value="8">ثماني</option>
+          <option value="10" selected>عشري</option><option value="16">ست عشري</option></select></label></div>
+        <button id="baseBtn" class="primary wide">حوّل</button>
+        <div class="row"><button data-bop="and">AND</button><button data-bop="or">OR</button>
+        <button data-bop="xor">XOR</button><button data-bop="not">NOT</button></div>
+        <p class="mini">العمليات المنطقية بين القيمة وAns.</p><pre id="calcModeOut" dir="ltr"></pre>`;
+      $("baseBtn").onclick = () => { try {
+        const r = SC.baseConvert($("baseVal").value, Number($("baseFrom").value), Number($("baseTo").value));
+        calcModeOut(`${$("baseVal").value} = ${r.text}  (عشري ${r.value})`, r.value);
+      } catch (err) { calcModeOut(`خطأ: ${err.message}`); } };
+      panel.querySelectorAll("[data-bop]").forEach(b => b.onclick = () => { try {
+        const cur = SC.baseConvert($("baseVal").value, Number($("baseFrom").value), 10).value;
+        const out = SC.bitwiseOp(cur, lastResult || 0, b.dataset.bop);
+        calcModeOut(`${b.dataset.bop.toUpperCase()} = ${out}  (ثنائي ${out.toString(2)})`, out);
+      } catch (err) { calcModeOut(`خطأ: ${err.message}`); } });
+    }
+  }
+  $("calcMode").onchange = e => {
+    calcMode = e.target.value; syncCalcMode(); renderCalcModePanel();
+    status(`وضع الآلة: ${e.target.selectedOptions[0].textContent}`);
+  };
+  /* ذاكرة وثوابت وتحويلات */
+  function calcMemVar() { return $("calcMemVar").value.toLowerCase(); }
+  $("calcStoBtn").onclick = () => {
+    if (lastResult === null) { status("احسب أولًا ثم خزّن STO"); return; }
+    calcVars[calcMemVar()] = lastResult; saveCalcVars();
+    status(`خُزّن ${formatNumber(lastResult)} في ${$("calcMemVar").value}`);
+  };
+  $("calcRclBtn").onclick = () => {
+    const v = calcVars[calcMemVar()];
+    if (typeof v !== "number") { status(`المتغير ${$("calcMemVar").value} فارغ`); return; }
+    calcInsert(String(v));
+  };
+  $("calcMPlusBtn").onclick = () => {
+    if (lastResult === null) return;
+    calcVars.m = (calcVars.m || 0) + lastResult; saveCalcVars();
+    status(`M = ${formatNumber(calcVars.m)}`);
+  };
+  $("calcMMinusBtn").onclick = () => {
+    if (lastResult === null) return;
+    calcVars.m = (calcVars.m || 0) - lastResult; saveCalcVars();
+    status(`M = ${formatNumber(calcVars.m)}`);
+  };
+  (function fillCalcConstants() {
+    const sel = $("calcConstSel"); if (!sel || !window.SciCalc) return;
+    const g1 = document.createElement("optgroup"); g1.label = "ثوابت علمية";
+    window.SciCalc.SCI_CONSTANTS.forEach(([label, sym]) => {
+      const o = document.createElement("option"); o.value = `sym:${sym}`; o.textContent = label; g1.appendChild(o);
+    });
+    const g2 = document.createElement("optgroup"); g2.label = "تحويلات (تضرب Ans)";
+    window.SciCalc.SCI_CONVERSIONS.forEach(([label], i) => {
+      const o = document.createElement("option"); o.value = `conv:${i}`; o.textContent = label; g2.appendChild(o);
+    });
+    sel.append(g1, g2);
+    sel.onchange = () => {
+      const [kind, val] = sel.value.split(":");
+      if (kind === "sym") calcInsert(val);
+      else if (kind === "conv") {
+        if (lastResult === null) { status("احسب قيمة أولًا ثم حوّلها"); }
+        else {
+          const factor = window.SciCalc.SCI_CONVERSIONS[Number(val)][1];
+          showCalcResult(formatNumber(lastResult * factor), lastResult * factor);
+        }
+      }
+      sel.value = "";
     };
-    $("calcFloatKeys").appendChild(b);
-  });
-  $("calcFloatInput").addEventListener("input", e => { $("calcInput").value = e.target.value; });
-  $("calcInput").addEventListener("input", e => { $("calcFloatInput").value = e.target.value; });
-  $("calcFloatInput").addEventListener("keydown", e => {
-    if (e.key === "Enter") { e.preventDefault(); calculate(); }
-    if (e.key === "Escape") $("calcFloat").hidden = true;
-  });
+  })();
+  renderCalcKeys(); renderCalcModePanel(); updateCalcNatural();
   $("calcOpenBtn").onclick = () => { $("calcFloat").hidden = false; $("calcFloatInput").focus(); };
   $("calcHideBtn").onclick = () => { $("calcFloat").hidden = true; };
   $("calcDegBtn").onclick = () => {
-    $("calcDegrees").checked = !$("calcDegrees").checked; syncCalcMode();
-    status($("calcDegrees").checked ? "الآلة على الدرجات DEG" : "الآلة على الراديان RAD");
+    calcAngleMode = calcAngleMode === "deg" ? "rad" : calcAngleMode === "rad" ? "grad" : "deg";
+    syncCalcMode();
+    status(`الآلة على ${calcAngleMode.toUpperCase()}`);
   };
-  $("calcDegrees").addEventListener("change", syncCalcMode);
+  $("calcDegrees").addEventListener("change", e => {
+    calcAngleMode = e.target.checked ? "deg" : "rad"; syncCalcMode();
+  });
   $("calcInsertBtn2").onclick = () => $("calcInsertBtn").click();
   syncCalcMode();
   // سحب الآلة وتغيير حجمها
@@ -1840,7 +2111,7 @@ if (typeof document !== "undefined") {
     e.preventDefault(); e.stopPropagation();
     const box = $("calcFloat"), startX = e.clientX, startW = box.offsetWidth;
     const move = ev => {
-      box.style.width = `${Math.max(280, Math.min(560, startW + (ev.clientX - startX)))}px`;
+      box.style.width = `${Math.max(300, Math.min(640, startW + (ev.clientX - startX)))}px`;
     };
     const up = () => { window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up); };

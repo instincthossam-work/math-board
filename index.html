@@ -108,17 +108,46 @@
         <div class="camera-bar"><span>📷 الكاميرا — اسحب</span>
         <button id="cameraSnapBtn" title="لقطة على السبورة">لقطة</button>
         <button id="cameraHideBtn" title="إخفاء">✕</button></div></div>
-      <section id="calcFloat" hidden aria-label="آلة علمية">
+      <section id="calcFloat" hidden aria-label="آلة علمية أصلية">
         <div class="calc-head" id="calcDrag"><strong>🧮 آلة علمية</strong>
           <span id="calcModeLabel">DEG</span>
-          <button id="calcDegBtn" title="تبديل درجات/راديان">DEG/RAD</button>
+          <button id="calcDegBtn" title="تبديل درجات/راديان/غراد">DEG/RAD/GRAD</button>
           <button id="calcInsertBtn2" title="إدراج الناتج على السبورة">إدراج</button>
           <button id="calcHideBtn" title="إخفاء">✕</button></div>
+        <div class="calc-mode-row">
+          <label>الوضع <select id="calcMode" aria-label="وضع الآلة">
+            <option value="comp">حساب</option>
+            <option value="cmplx">أعداد مركبة</option>
+            <option value="stat">إحصاء وانحدار</option>
+            <option value="eqn">معادلات</option>
+            <option value="matrix">مصفوفات</option>
+            <option value="vector">متجهات</option>
+            <option value="table">جدول دالة</option>
+            <option value="base">أنظمة عددية</option>
+          </select></label>
+          <button id="calcShiftBtn" type="button" aria-pressed="false">SHIFT</button>
+          <button id="calcAlphaBtn" type="button" aria-pressed="false">ALPHA</button>
+          <button id="calcFracBtn" type="button" title="تبديل كسر/عشري">S⇔D</button>
+        </div>
+        <div id="calcNatural" dir="ltr" aria-label="عرض طبيعي للتعبير"></div>
         <input id="calcFloatInput" dir="ltr" value="2*(3+4)^2 + sqrt(81)"
           aria-label="التعبير" autocomplete="off" spellcheck="false">
         <output id="calcFloatResult" dir="ltr" aria-live="polite"></output>
         <div id="calcHistory" dir="ltr" aria-label="سجل العمليات"></div>
         <div class="calc-keys-float" id="calcFloatKeys"></div>
+        <div id="calcModePanel"></div>
+        <div class="calc-memory-row">
+          <select id="calcMemVar" aria-label="متغير الذاكرة">
+            <option>A</option><option>B</option><option>C</option><option>D</option>
+            <option>E</option><option>F</option><option>X</option><option>Y</option><option>M</option>
+          </select>
+          <button id="calcStoBtn" type="button">STO</button>
+          <button id="calcRclBtn" type="button">RCL</button>
+          <button id="calcMPlusBtn" type="button">M+</button>
+          <button id="calcMMinusBtn" type="button">M−</button>
+          <select id="calcConstSel" aria-label="ثابت أو تحويل"><option value="">ثوابت/تحويلات…</option></select>
+        </div>
+        <p class="calc-credit">محرك أصلي للمشروع، وmathjs (Apache-2.0) مساعد اختياري للمصفوفات عند توفره.</p>
         <div id="calcResize" title="اسحب لتغيير الحجم"></div>
       </section>
       <canvas id="magnifier" width="220" height="220" hidden></canvas>
@@ -386,6 +415,8 @@
 </main>
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.12.0/math.min.js"></script>
+<script src="calculator.js"></script>
 <script src="handwriting.js"></script>
 <script src="features.js"></script>
 <script src="app.js"></script>
