@@ -233,6 +233,8 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
         return [74 + Math.cos(a)*16, 74 + Math.sin(a)*16]; })],
     "x": [[[30,10],[48,34],[60,62],[74,90]], [[74,12],[56,36],[42,64],[28,88]]],
     "!": [[[50,8],[50,68]], [[47,88],[53,94]]],
+    "n": [[[26,92],[26,14],[28,38],[42,20],[62,18],[74,34],[74,92]]],
+    "π": [[[12,24],[88,24]], [[32,24],[30,90]], [[68,24],[70,90]]],
   };
   let seed = 7;
   const jitter = () => { seed = (seed * 1103515245 + 12345) % 2147483648;
@@ -721,6 +723,59 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     assert.ok(!dottedI.text.includes("!"), `i read as ${dottedI.text}`);
     assert.strictEqual(H.recognizeMathExpression(drawExpr("12÷3=4")).text, "12÷3=4");
     assert.strictEqual(H.recognizeMathExpression(drawExpr("1+1")).text, "1+1");
+  });
+
+  /* --- متغير n مرسوم: ساقان وقوس علوي (n! وx^n والمتتاليات) --- */
+  check("local recognizer: drawn variable n glyph, two-stroke and pointed variants", () => {
+    const r = H.recognizeGlyph(drawGlyph("n", 50, 50, 100));
+    assert.strictEqual(r.char, "n", `n read as ${r.char}`);
+    assert.ok(r.confidence > 0.35, `n confidence ${r.confidence}`);
+    const twoStroke = H.recognizeGlyph(
+      [stroke([[26,12],[26,92]]),
+       stroke([[26,42],[44,18],[64,20],[74,40],[74,92]])]);
+    assert.strictEqual(twoStroke.char, "n", `two-stroke n read as ${twoStroke.char}`);
+    const pointed = H.recognizeGlyph(
+      [stroke([[24,92],[24,30],[50,12],[76,30],[76,92]])]);
+    assert.strictEqual(pointed.char, "n", `pointed n read as ${pointed.char}`);
+  });
+  check("local recognizer: n in expressions n!, n+1, 2n, (n+1)!, n=5", () => {
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("n!")).text, "n!");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("n+1")).text, "n+1");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("2n")).text, "2n");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("(n+1)!")).text, "(n+1)!");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("n=5")).text, "n=5");
+    const arabic = H.recognizeMathExpression(drawExpr("n+1"),
+      { arabicIndic: true });
+    assert.strictEqual(arabic.text, "n+١", `got ${arabic.text}`);
+    const reversed = H.recognizeMathExpression(drawExpr("n!").reverse());
+    assert.strictEqual(reversed.text, "n!");
+  });
+  check("local recognizer: n as exponent/subscript base, in fraction and absolute", () => {
+    const sup = H.recognizeMathExpression(
+      [...drawGlyph("x", 0, 0, 90), ...drawGlyph("n", 98, 0, 48)]);
+    assert.strictEqual(sup.text, "x^n", `got ${sup.text}`);
+    const sq = H.recognizeMathExpression(
+      [...drawGlyph("n", 0, 0, 90), ...drawGlyph("2", 98, 0, 48)]);
+    assert.strictEqual(sq.text, "n^2", `got ${sq.text}`);
+    const sub = H.recognizeMathExpression(
+      [...drawGlyph("n", 0, 0, 90), ...drawGlyph("1", 95, 48, 48)]);
+    assert.strictEqual(sub.text, "n_1", `got ${sub.text}`);
+    const frac = H.recognizeMathExpression(drawFraction("n!", "2").strokes);
+    assert.strictEqual(frac.text, "(n!)/(2)", `got ${frac.text}`);
+    const abs = H.recognizeMathExpression(drawAbsolute("n").strokes);
+    assert.strictEqual(abs.text, "|n|", `got ${abs.text}`);
+  });
+  check("local recognizer: n logic does not claim 4, 9, 2, π, m, x", () => {
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("4")).text, "4");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("9")).text, "9");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("49")).text, "49");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("4+9=13")).text, "4+9=13");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("2")).text, "2");
+    assert.strictEqual(H.recognizeGlyph(drawGlyph("π", 50, 50, 100)).char, "π");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("x")).text, "x");
+    const m = H.recognizeGlyph([stroke(
+      [[16,92],[16,16],[18,38],[32,20],[44,36],[44,92],[46,38],[60,20],[74,36],[74,92]])]);
+    assert.notStrictEqual(m.char, "n", `m read as n`);
   });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
