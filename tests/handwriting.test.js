@@ -240,6 +240,7 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     "π": [[[12,24],[88,24]], [[32,24],[30,90]], [[68,24],[70,90]]],
     "f": [[[70,16],[50,10],[42,28],[42,90]], [[24,46],[66,44]]],
     "t": [[[50,8],[50,78],[58,90],[70,92]], [[22,38],[78,36]]],
+    "e": [[[30,46],[68,44],[70,30],[56,16],[38,18],[28,34],[28,58],[36,78],[54,88],[72,80]]],
   };
   let seed = 7;
   const jitter = () => { seed = (seed * 1103515245 + 12345) % 2147483648;
@@ -919,6 +920,58 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     assert.strictEqual(H.recognizeMathExpression(drawExpr("7")).text, "7");
     assert.strictEqual(H.recognizeMathExpression(drawExpr("6÷2=3")).text, "6÷2=3");
     assert.strictEqual(H.recognizeMathExpression(drawExpr("x≠3")).text, "x≠3");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("x")).text, "x");
+  });
+  /* --- حرف e (عدد أويلر): حلقة علوية صغيرة وشرطة أفقية وبطن مفتوح يمينًا --- */
+  check("local recognizer: drawn e glyph, bar+c and tight-loop variants", () => {
+    const r = H.recognizeGlyph(drawGlyph("e", 50, 50, 100));
+    assert.strictEqual(r.char, "e", `e read as ${r.char}`);
+    assert.ok(r.confidence > 0.35, `e confidence ${r.confidence}`);
+    const twoStroke = H.recognizeGlyph(
+      [stroke([[28,44],[72,44]]),
+       stroke([[74,30],[56,16],[34,22],[26,46],[32,72],[52,88],[74,78]])]);
+    assert.strictEqual(twoStroke.char, "e", `bar+c e read as ${twoStroke.char}`);
+    const tight = H.recognizeGlyph(
+      [stroke([[34,48],[64,46],[66,32],[54,20],[40,24],[32,40],[34,64],[46,82],[66,84],[76,72]])]);
+    assert.strictEqual(tight.char, "e", `tight-loop e read as ${tight.char}`);
+  });
+  check("local recognizer: e in expressions e+1, 2e, e=2, f(e)", () => {
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("e+1")).text, "e+1");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("2e")).text, "2e");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("e=2")).text, "e=2");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("f(e)")).text, "f(e)");
+    const arabic = H.recognizeMathExpression(drawExpr("e=2"),
+      { arabicIndic: true });
+    assert.strictEqual(arabic.text, "e=٢", `got ${arabic.text}`);
+    const reversed = H.recognizeMathExpression(drawExpr("e+1").reverse());
+    assert.strictEqual(reversed.text, "e+1");
+  });
+  check("local recognizer: e exponent base e^x/e^2, subscript, fraction, absolute", () => {
+    const ex = H.recognizeMathExpression(
+      [...drawGlyph("e", 0, 0, 90), ...drawGlyph("x", 98, 0, 48)]);
+    assert.strictEqual(ex.text, "e^x", `got ${ex.text}`);
+    const sq = H.recognizeMathExpression(
+      [...drawGlyph("e", 0, 0, 90), ...drawGlyph("2", 98, 0, 48)]);
+    assert.strictEqual(sq.text, "e^2", `got ${sq.text}`);
+    const sub = H.recognizeMathExpression(
+      [...drawGlyph("e", 0, 0, 90), ...drawGlyph("1", 95, 48, 48)]);
+    assert.strictEqual(sub.text, "e_1", `got ${sub.text}`);
+    const frac = H.recognizeMathExpression(drawFraction("e", "2").strokes);
+    assert.strictEqual(frac.text, "(e)/(2)", `got ${frac.text}`);
+    const abs = H.recognizeMathExpression(drawAbsolute("e").strokes);
+    assert.strictEqual(abs.text, "|e|", `got ${abs.text}`);
+  });
+  check("local recognizer: e logic does not claim 9, 4, a, 6, 0, 5, 8, f(t), x", () => {
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("9")).text, "9");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("9+9=18")).text, "9+9=18");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("4")).text, "4");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("a")).text, "a");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("6")).text, "6");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("0")).text, "0");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("5")).text, "5");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("8")).text, "8");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("f(t)")).text, "f(t)");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("t+1")).text, "t+1");
     assert.strictEqual(H.recognizeMathExpression(drawExpr("x")).text, "x");
   });
   console.log(`handwriting tests: ${passed} passed`);
