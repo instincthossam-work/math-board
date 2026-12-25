@@ -371,7 +371,7 @@ function predictWords(text, limit = 5) {
 /* ---------- تعرّف محلي على الأرقام والرموز الرياضية ----------
    مطابقة قوالب أصلية (إعادة عينات + تطبيع حجم/موضع + مسافة نقاط) تعمل
    بلا واجهة متصفح وبلا إنترنت. النطاق الصريح: أرقام ورموز رياضية
-   ومتغيرات شائعة (س/ص/ع/x/y/n/a/f/t/e/π) — ليست قراءة كلمات عربية. */
+   ومتغيرات شائعة (س/ص/ع/x/y/n/a/f/t/e/θ/π) — ليست قراءة كلمات عربية. */
 function arcPts(cx, cy, rx, ry, a0, a1, n = 18) {
   const out = [];
   for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n;
@@ -473,6 +473,19 @@ const GLYPH_TEMPLATES = [
   ["e", [[[0.35, 0.47], [0.63, 0.45], [0.65, 0.31], [0.53, 0.19],
           [0.39, 0.23], [0.31, 0.41], [0.35, 0.65], [0.47, 0.83],
           [0.67, 0.85], [0.77, 0.71]]]],
+  /* حرف θ (ثيتا، زاوية): بيضاوي مغلق تعبره شرطة أفقية في المنتصف تمامًا،
+     بشرطة كاملة أو قصيرة لا تلمس الجانبين أو ضربة واحدة أو بيضاوي مستدير؛
+     بطن e المفتوح يمينًا وشرطتها فوق المنتصف و0 بلا شرطة وخصر 8 المضغوط
+     وساق a اليمنى لا تحققانه */
+  ["θ", [arcPts(0.5, 0.5, 0.3, 0.42, -Math.PI / 2, Math.PI * 1.5),
+         [[0.3, 0.5], [0.7, 0.5]]]],
+  ["θ", [arcPts(0.5, 0.5, 0.3, 0.42, -Math.PI / 2, Math.PI * 1.5),
+         [[0.36, 0.5], [0.64, 0.5]]]],
+  ["θ", [[[0.32, 0.5], [0.68, 0.5], [0.72, 0.36], [0.62, 0.16],
+          [0.42, 0.1], [0.26, 0.26], [0.24, 0.52], [0.34, 0.78],
+          [0.54, 0.9], [0.72, 0.76], [0.78, 0.52], [0.7, 0.5]]]],
+  ["θ", [arcPts(0.5, 0.52, 0.34, 0.36, -Math.PI / 2, Math.PI * 1.5),
+         [[0.28, 0.52], [0.72, 0.52]]]],
   ["y", [[[0.14, 0.08], [0.5, 0.52], [0.86, 0.08]], [[0.5, 0.52], [0.4, 0.95]]]],
   ["x", [[[0.24, 0.08], [0.42, 0.34], [0.58, 0.64], [0.76, 0.92]],
          [[0.76, 0.08], [0.58, 0.36], [0.4, 0.66], [0.24, 0.92]]]],
@@ -637,7 +650,7 @@ function groupStrokesIntoGlyphs(strokes) {
   return glyphs.sort((a, c) => a.bounds.minX - c.bounds.minX);
 }
 const LOCAL_NOTE = "تعرّف محلي على الأرقام والرموز الرياضية والكسور والأسس " +
-  "والأدلة السفلية والجذور المرسومة وأدلتها (³√) والقيمة المطلقة |x| وعلاقات المتباينات ≤/≥/≠ والمضروب 5! والمتغيرين n وa وحرف الدالة f ومتغير الزمن t وعدد أويلر e (n! وa^2 وf(t) وe^x) فقط، بلا إنترنت؛ الكلمات العربية تحتاج تصحيحًا يدويًا في المعاينة أو معرّف متصفح.";
+  "والأدلة السفلية والجذور المرسومة وأدلتها (³√) والقيمة المطلقة |x| وعلاقات المتباينات ≤/≥/≠ والمضروب 5! والمتغيرين n وa وحرف الدالة f ومتغير الزمن t وعدد أويلر e وزاوية θ (n! وa^2 وf(t) وe^x وθ=30) فقط، بلا إنترنت؛ الكلمات العربية تحتاج تصحيحًا يدويًا في المعاينة أو معرّف متصفح.";
 
 /* ضربات جهة واحدة من خط كسر: بذرة قريبة من الخط ثم توسّع عنقودي بعيدًا عنه
    (يضم أجزاء الرمز الواحد كشرطة + الأفقية وسالب البسط) */
@@ -989,11 +1002,11 @@ function renderLineTokens(tokens) {
   for (let i = 0; i < sorted.length; i++) {
     const t = sorted[i], prev = sorted[i - 1];
     const baseOk = prev && (prev.fraction || prev.radical || prev.absolute || prev.char === "×" ||
-      /[0-9٠-٩A-Za-zسصعπ)!]/.test(prev.char || ""));
+      /[0-9٠-٩A-Za-zسصعπθ)!]/.test(prev.char || ""));
     /* الدليل بعد متغير/قوس/مركّب/أس فقط: رقم عادي صغير منخفض بعد رقم
        (21) ونقطة عشرية وعلامة ضرب لا تصير دليلًا */
     const subBaseOk = prev && (prev.fraction || prev.radical || prev.absolute || prev.raised ||
-      prev.char === "×" || /[A-Za-zسصعπ)]/.test(prev.char || ""));
+      prev.char === "×" || /[A-Za-zسصعπθ)]/.test(prev.char || ""));
     if (t.lowered && subBaseOk) {
       let seq = "";
       while (i < sorted.length && sorted[i].lowered) {
@@ -1075,7 +1088,7 @@ function recognizeMathExpression(strokes, options = {}) {
         g.bounds.maxY >= baseline - (r.char === "-" ? 0.35 : 0.08) * maxH &&
         g.bounds.maxY <= baseline + 0.5 * maxH &&
         (r.char !== "-" || g.bounds.width <= 0.6 * maxH) &&
-        /[0-9٠-٩A-Za-zسصعπ+\-]/.test(r.char || "");
+        /[0-9٠-٩A-Za-zسصعπθ+\-]/.test(r.char || "");
       const token = { ...r, bounds: g.bounds, strokeCount: g.strokes.length,
         sortX: g.bounds.minX, lowered,
         /* أس مرتفع: أصغر من الأساس بوضوح وقاعه فوق خط الأساس بثلث الارتفاع؛
@@ -1121,7 +1134,7 @@ function recognizeMathExpression(strokes, options = {}) {
       else if (after && after.bounds.height <= 0.62 * token.bounds.height &&
           after.bounds.minY >= token.centerY - 0.05 * token.bounds.height &&
           after.bounds.maxY <= token.bounds.maxY + 0.3 * token.bounds.height &&
-          /[0-9٠-٩A-Za-zسصعπ+\-]/.test(after.char || ""))
+          /[0-9٠-٩A-Za-zسصعπθ+\-]/.test(after.char || ""))
         after.lowered = true;
     }
     else lines.push({ tokens: [token], centerY: token.centerY,
