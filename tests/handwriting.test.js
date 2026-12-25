@@ -222,6 +222,9 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     ")": [[[32,8],[58,28],[66,50],[58,74],[32,92]]],
     "<": [[[78,16],[24,50],[78,84]]],
     ">": [[[22,16],[76,50],[22,84]]],
+    "≤": [[[76,12],[26,42],[76,70]], [[24,88],[78,86]]],
+    "≥": [[[24,12],[74,42],[24,70]], [[22,88],[76,86]]],
+    "≠": [[[16,36],[84,34]], [[16,64],[84,66]], [[66,10],[34,90]]],
     "√": [[[8,54],[26,56],[40,88],[62,12],[94,12]]],
     "%": [Array.from({length: 13}, (_, i) => { const a = i/12*Math.PI*2;
         return [26 + Math.cos(a)*16, 26 + Math.sin(a)*16]; }),
@@ -614,6 +617,48 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
        stroke([[90, 0], [92, 55], [90, 112]])]);
     assert.strictEqual(empty.text, "11", `got ${empty.text}`);
     assert.strictEqual(H.recognizeMathExpression(drawExpr("7×6=42")).text, "7×6=42");
+  });
+  /* --- علاقات مرسومة ≤/≥/≠: شيفرون أو مساواة مع خط إضافي --- */
+  check("local recognizer: drawn ≤ ≥ ≠ glyphs, not 5/2/4", () => {
+    for (const s of ["≤", "≥", "≠"]) {
+      const r = H.recognizeGlyph(drawGlyph(s, 50, 50, 100));
+      assert.strictEqual(r.char, s, `symbol ${s} read as ${r.char}`);
+      assert.ok(r.confidence > 0.35, `${s} confidence ${r.confidence}`);
+    }
+  });
+  check("local recognizer: inequalities x≤5, x≥3, x≠3, chained, negative side", () => {
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("x≤5")).text, "x≤5");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("x≥3")).text, "x≥3");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("x≠3")).text, "x≠3");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("1≤x≤5")).text, "1≤x≤5");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("x≤-2")).text, "x≤-2");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("3≥x")).text, "3≥x");
+    const arabic = H.recognizeMathExpression(drawExpr("x≤5"),
+      { arabicIndic: true });
+    assert.strictEqual(arabic.text, "x≤٥", `got ${arabic.text}`);
+  });
+  check("local recognizer: relation after absolute value and fraction", () => {
+    const abs = drawAbsolute("x");
+    const r = H.recognizeMathExpression([...abs.strokes,
+      ...drawGlyph("≤", abs.width + 27, 11, 90),
+      ...drawGlyph("3", abs.width + 132, 11, 90)]);
+    assert.strictEqual(r.text, "|x|≤3", `got ${r.text}`);
+    const frac = drawFraction("3", "4", 0, 80);
+    const r2 = H.recognizeMathExpression([...frac.strokes,
+      ...drawGlyph("≤", frac.barW + 24, 18, 90),
+      ...drawGlyph("1", frac.barW + 129, 18, 90)]);
+    assert.strictEqual(r2.text, "(3)/(4)≤1", `got ${r2.text}`);
+  });
+  check("local recognizer: relation logic does not claim <, >, =, digits, ÷, /", () => {
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("x<5")).text, "x<5");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("x>3")).text, "x>3");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("x=5")).text, "x=5");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("x<-3")).text, "x<-3");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("x>-2")).text, "x>-2");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("5+2=7")).text, "5+2=7");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("4×2=8")).text, "4×2=8");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("12÷3=4")).text, "12÷3=4");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("3/4")).text, "3/4");
   });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
