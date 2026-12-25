@@ -239,3 +239,14 @@ body.writing .topbar{opacity:.12;pointer-events:none;transition:opacity .25s}
 .calc-memory-row #calcConstSel{flex:1;min-width:130px}
 .calc-credit{font-size:11px;color:#94a3b8;margin:8px 0 2px}
 .row.wrap{flex-wrap:wrap}
+
+/* Compact, responsive inputs for additional calculator modes. */
+#calcModePanel .calc-param-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,86px),1fr));gap:7px}
+#calcModePanel .calc-param-grid[hidden],#calcModePanel label[hidden]{display:none}
+#calcModePanel .calc-param-grid label{min-width:0}
+#calcModePanel .calc-ratio-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+#calcModePanel input:focus,#calcModePanel select:focus,#calcModePanel button:focus-visible{outline:3px solid #a3e635;outline-offset:2px}
+
+#exactPreview{background:#f7fee7;color:#172554;margin-top:8px;padding:9px;border-radius:9px;overflow:auto;text-align:center}
+#exactPreview[hidden]{display:none}
+#exactCalc:disabled{opacity:.55;cursor:wait}

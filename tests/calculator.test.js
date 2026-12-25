@@ -80,6 +80,16 @@ const inv = S.matInverse(A);
 ok(near(inv[0][0], -2) && near(inv[0][1], 1) && near(inv[1][1], -0.5));
 ok(S.matTranspose(A)[0].join() === "1,3");
 ok(S.matAdd(A, B)[1][1] === 12);
+const M8 = Array.from({length:8}, (_, i) => Array.from({length:8}, (_,j) => i === j ? i+1 : 0));
+const bigMatrix = S.parseMatrix(M8.map(r => r.join(" ")).join("\n"));
+ok(S.matDet(bigMatrix) === 40320);
+ok(S.matRank(bigMatrix) === 8);
+ok(near(S.matInverse(bigMatrix)[7][7], .125));
+ok(S.matRank([[1,2,3],[2,4,6],[0,1,0]]) === 2);
+ok(S.matRank([[1e-20,0],[0,1e-20]]) === 2);
+ok(S.matRank([[0,0],[0,0]]) === 0);
+assert.throws(() => S.parseMatrix("1 2 3 4 5 6 7 8 9"), /8×8/); passed++;
+
 const v = S.vecOps([1, 2, 3], [4, 5, 6]);
 ok(v.dot === 32 && v.cross.join() === "-3,6,-3" && near(v.normA, Math.sqrt(14)));
 // أنظمة عددية وجدول
