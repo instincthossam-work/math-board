@@ -104,3 +104,7 @@ SHIFT/ALPHA، DEG/RAD/GRAD، ذاكرة A–Y وM وAns وسجل، ثوابت و
 - الحساب الرقمي والاحتمالات والنسب والمتباينات محلية ومستقلة؛ المصفوفات تدعم حتى 8×8 ومعها حساب الرتبة. للتبسيط الرمزي نستخدم حزمة Nerdamer 2.1.0 الموثقة بترخيص Apache-2.0 داخل Web Worker محلي محدود الوقت، بما فيها إشعار decimal.js (MIT). لا يستبدل ذلك المحرك الأصلي ولا يستخدم خدمات أو أصول آلات تجارية. [التراخيص والمصدر](vendor/nerdamer/README.md).
 - فحص نشر آلي يتحقق من نسخ كل ملفات CSS/JS المحلية والـ Worker وتبعيته إلى Docker. اختبار المتصفح الاختياري: `npm install --no-save --package-lock=false playwright` ثم `npx playwright install chromium` ثم `npm run test:browser`. يُمكن ضبط `PLAYWRIGHT_CHROMIUM_EXECUTABLE` لاستخدام Chromium موجود. يختبر دون CDN.
 - [خطة تنسيق الفروع وحفظ المزايا ومراجعة البدائل](docs/PROFESSIONAL-ROADMAP.md).
+
+### اختبار صورة Docker قبل النشر
+
+من نسخة Git نظيفة عند SHA الإصدار المقصود، وبعد تثبيت Playwright وChromium كما سبق، نفّذ `npm run test:docker`. يبني صورة Nginx جديدة دون cache، يشغّلها على منفذ محلي عشوائي، يتحقق من HTTP 200 ونوع المحتوى لملفات الحاسبة ثم يشغّل اختبارات Chromium بدون CDN. يُزال الحاوي تلقائيًا بعد الاختبار. يمكن اختبار خادم محلي موجود باستخدام `MATHBOARD_BASE_URL=http://127.0.0.1:4173 npm run test:browser`. لا ينشر هذا الاختبار شيئًا.

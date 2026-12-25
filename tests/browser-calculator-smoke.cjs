@@ -19,8 +19,20 @@ const server = http.createServer((req,res)=>{
 });
 function eq(got,want,msg){assert.equal(got,want,msg);}
 (async()=>{
-  await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
-  const url=`http://127.0.0.1:${server.address().port}`;
+  const external=process.env.MATHBOARD_BASE_URL;
+  if (!external) await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(0,"127.0.0.1",resolve);});
+  const target=new URL(external||`http://127.0.0.1:${server.address().port}`);
+  assert.ok(["http:","https:"].includes(target.protocol)&&["127.0.0.1","localhost","[::1]"].includes(target.hostname)&&target.pathname==="/"&&!target.username&&!target.password&&!target.search&&!target.hash,"Smoke target must be a local web-server origin");
+  const url=target.origin;
+  const sameOrigin=request=>new URL(request.url()).origin===url;
+  const assets=["/","/styles.css","/app.js","/handwriting.js","/features.js","/calculator.js","/calculator-extended.js","/calculator-exact.js","/vendor/nerdamer/nerdamer-2.1.0.js"];
+  for (const asset of assets) {
+    const response=await fetch(url+asset,{redirect:"error"});
+    assert.equal(response.status,200,`HTTP asset check failed: ${asset}`);
+    if(asset.endsWith(".js")) assert.match(response.headers.get("content-type")||"",/(javascript|ecmascript)/i,`Incorrect JavaScript content type: ${asset}`);
+    await response.arrayBuffer();
+  }
+  console.log(`HTTP assets: ${assets.length} passed (${external?"external local server":"checkout server"})`);
   const executablePath=process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE||undefined;
   const browser=await chromium.launch({headless:true,executablePath,args:["--no-sandbox","--disable-dev-shm-usage","--disable-gpu"]});
   try {
@@ -28,9 +40,25 @@ function eq(got,want,msg){assert.equal(got,want,msg);}
     const errors=[];
     page.on("pageerror",e=>errors.push(e.message));
     // All third-party CDNs blocked; calculator and exact worker must still run.
-    await page.route("**/*",route=>route.request().url().startsWith(url) ? route.continue():route.abort());
+    await page.route("**/*",route=>sameOrigin(route.request()) ? route.continue():route.abort());
     await page.goto(url);
     await page.locator("#featuresBtn").click();
+    // Muse drawer: searchable controls, empty-state, close keyboard, and responsive layout.
+    const search=page.locator("#drawerSearch");
+    assert.equal(await search.evaluate(el=>document.activeElement===el),true);
+    await search.fill("حاسبة");
+    assert.equal(await page.getByRole("button",{name:"🧮 حاسبة ورسم",exact:true}).isVisible(),true);
+    await search.fill("no-match-123");
+    assert.equal(await page.locator("#drawerEmpty").isVisible(),true);
+    await search.fill("");
+    assert.equal(await page.locator("#drawerEmpty").isVisible(),false);
+    await page.keyboard.press("Escape");
+    assert.equal(await page.locator("#featuresDrawer").isVisible(),false);
+    assert.equal(await page.locator("#featuresBtn").getAttribute("aria-expanded"),"false");
+    await page.locator("#featuresBtn").click();
+    await page.setViewportSize({width:500,height:800});
+    assert.equal(await page.locator(".drawer-grid").evaluate(el=>getComputedStyle(el).gridTemplateColumns.trim().split(/\\s+/).length),1);
+    await page.setViewportSize({width:1280,height:820});
     await page.getByRole("button",{name:"🧮 حاسبة ورسم",exact:true}).press("Enter");
     await page.locator("#calcOpenBtn").press("Enter");
     const val=()=>page.locator("#calcFloatResult").innerText();
@@ -98,7 +126,7 @@ function eq(got,want,msg){assert.equal(got,want,msg);}
     console.log("Chromium calculator smoke passed: offline local scripts, synchronized inputs, 11 mode actions, stale-error guard, exact Worker, insertion");
     // Separate fresh context verifies degraded core state remains truthful instead of undefined errors.
     const offline=await browser.newPage();
-    await offline.route("**/*",route=>route.request().url().startsWith(url)&&!route.request().url().endsWith("/calculator.js")?route.continue():route.abort());
+    await offline.route("**/*",route=>sameOrigin(route.request())&&!route.request().url().endsWith("/calculator.js")?route.continue():route.abort());
     await offline.goto(url);
     await offline.locator("#featuresBtn").click();
     await offline.getByRole("button",{name:"🧮 حاسبة ورسم",exact:true}).press("Enter");
@@ -109,5 +137,5 @@ function eq(got,want,msg){assert.equal(got,want,msg);}
     await offline.locator("#calcFloatInput").fill("2+2"); await offline.locator("#calcFloatInput").press("Enter");
     eq(await offline.locator("#calcFloatResult").innerText(),"= 4");
     console.log("Chromium missing-core recovery smoke passed");
-  } finally { await browser.close(); server.close(); }
-})().catch(e=>{console.error(e); server.close(); process.exitCode=1;});
+  } finally { await browser.close(); if(server.listening) server.close(); }
+})().catch(e=>{console.error(e); if(server.listening) server.close(); process.exitCode=1;});

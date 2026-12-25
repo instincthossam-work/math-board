@@ -24,7 +24,7 @@
 </header>
 <main>
   <aside class="toolbar" id="featuresDrawer" aria-label="درج المزايا والأدوات" hidden>
-    <div class="drawer-head"><strong>المزايا والأدوات</strong><button class="close" id="drawerClose">✕</button></div>
+    <div class="drawer-head"><strong>المزايا والأدوات</strong><input id="drawerSearch" type="search" placeholder="ابحث عن أداة…" aria-label="بحث في المزايا"><button class="close" id="drawerClose" aria-label="إغلاق المزايا">✕ إغلاق</button></div><p id="drawerEmpty" class="mini" hidden>لا توجد أداة مطابقة. جرّب كلمة أقصر.</p><div class="drawer-grid">
     <section><h2>الأدوات</h2><div class="tools" id="tools">
       <button data-tool="pen" class="active">✎ قلم</button>
       <button data-tool="eraser">⌫ ممحاة</button>
@@ -94,7 +94,7 @@
       <button id="exportPdfBtn">تصدير PDF</button>
       <button id="exportProjectBtn" class="primary">حفظ مشروع</button>
     </div></section>
-    <section class="hint">اختصارات: Ctrl+Z للتراجع، Ctrl+Y للإعادة، واختر «نص» ثم انقر على السبورة للكتابة. كل مربع شبكة = وحدة واحدة في القياس.</section>
+    <section class="hint">اختصارات: Ctrl+Z للتراجع، Ctrl+Y للإعادة، واختر «نص» ثم انقر على السبورة للكتابة. كل مربع شبكة = وحدة واحدة في القياس.</section></div>
   </aside>
 
   <section class="stage">
