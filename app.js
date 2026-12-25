@@ -1431,65 +1431,101 @@ if (typeof document !== "undefined") {
 
   /* ---------- تسجيل السبورة ---------- */
   let recorder = null, recChunks = [], recStream = null, recStartedAt = 0, recTick = null, recBytes = 0;
+  let recStarting = false, capturedTracks = [];
+  function setRecordingControls(busy, active = false) {
+    $("recStartBtn").disabled = busy; $("recStopBtn").disabled = !active;
+    $("recMode").disabled = busy; $("recMic").disabled = busy;
+  }
+  function releaseRecording() {
+    stopComposite();
+    capturedTracks.forEach(t => t.stop()); capturedTracks = [];
+    recStream = null; clearInterval(recTick); recTick = null;
+    recorder = null; recStarting = false;
+    $("recBadge").hidden = true; setRecordingControls(false);
+  }
+  function stopRecording() {
+    if (recorder && recorder.state !== "inactive") recorder.stop();
+  }
   $("recStartBtn").onclick = async () => {
-    if (recorder) return;
-    if (!canvas.captureStream || typeof MediaRecorder === "undefined") {
-      $("recStatus").textContent = "المتصفح ده لا يدعم تسجيل الكانفس (MediaRecorder). جرّب Chrome أو Edge.";
+    if (recorder || recStarting) return;
+    const mode = $("recMode").value, withMic = $("recMic").checked;
+    if (typeof MediaRecorder === "undefined" || (mode === "composite" && !canvas.captureStream)) {
+      $("recStatus").textContent = "المتصفح ده لا يدعم التسجيل (MediaRecorder). جرّب Chrome أو Edge.";
       return;
     }
+    recStarting = true; setRecordingControls(true);
+    $("recStatus").textContent = "جاري تجهيز التسجيل…";
+    let sharingEnded = false;
+    const screenEnded = () => {
+      sharingEnded = true;
+      if (recorder) stopRecording();
+      // An OS Stop Sharing while a mic prompt is outstanding must not retain capture.
+      else {
+        capturedTracks.forEach(t => t.stop());
+        $("recStatus").textContent = "تم إنهاء مشاركة الشاشة قبل بدء التسجيل.";
+      }
+    };
     try {
-      const mode = $("recMode").value;
-      let videoTracks;
       if (mode === "screen") {
-        if (!navigator.mediaDevices.getDisplayMedia)
+        if (!navigator.mediaDevices?.getDisplayMedia)
           throw new Error("مشاركة الشاشة غير مدعومة في هذا المتصفح");
         const screen = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
-        videoTracks = screen.getVideoTracks();
+        capturedTracks.push(...screen.getTracks());
+        const display = screen.getVideoTracks()[0];
+        if (!display || display.readyState === "ended") throw new Error("تم إنهاء مشاركة الشاشة");
+        display.addEventListener("ended", screenEnded, { once: true });
       } else {
-        videoTracks = startCompositeStream().getVideoTracks();
+        capturedTracks.push(...startCompositeStream().getTracks());
       }
-      const tracks = [...videoTracks];
-      if ($("recMic").checked) {
+      if (withMic) {
         const mic = await navigator.mediaDevices.getUserMedia({ audio: true });
-        tracks.push(...mic.getAudioTracks());
+        capturedTracks.push(...mic.getTracks());
       }
-      recStream = new MediaStream(tracks);
+      if (sharingEnded) throw new Error("تم إنهاء مشاركة الشاشة");
+      recStream = new MediaStream(capturedTracks);
       const mime = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"]
         .find(m => MediaRecorder.isTypeSupported(m));
       recorder = new MediaRecorder(recStream, mime ? { mimeType: mime } : undefined);
       recChunks = []; recBytes = 0;
+      let recordingError = "";
       recorder.ondataavailable = e => { if (e.data.size) { recChunks.push(e.data); recBytes += e.data.size; } };
+      recorder.onerror = e => {
+        recordingError = e.error?.message || "تعذر إكمال التسجيل";
+        $("recStatus").textContent = recordingError;
+        stopRecording();
+      };
       recorder.onstop = () => {
-        const blob = new Blob(recChunks, { type: "video/webm" });
-        const url = URL.createObjectURL(blob);
-        download(url, `math-board-lesson-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.webm`);
-        setTimeout(() => URL.revokeObjectURL(url), 10000);
-        $("recStatus").textContent = `خلص التسجيل ونزل ملف WebM بحجم ${(blob.size / 1048576).toFixed(1)} ميجا ✓`;
-        recorder = null;
-        stopComposite();
-        if (recStream) recStream.getTracks().forEach(t => t.stop());
-        recStream = null; clearInterval(recTick);
-        $("recBadge").hidden = true;
-        $("recStartBtn").disabled = false; $("recStopBtn").disabled = true;
+        try {
+          const blob = new Blob(recChunks, { type: "video/webm" });
+          if (!blob.size) {
+            $("recStatus").textContent = recordingError || "انتهى التسجيل من غير فيديو.";
+            return;
+          }
+          const url = URL.createObjectURL(blob);
+          download(url, `math-board-lesson-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.webm`);
+          setTimeout(() => URL.revokeObjectURL(url), 10000);
+          $("recStatus").textContent = `خلص التسجيل ونزل ملف WebM بحجم ${(blob.size / 1048576).toFixed(1)} ميجا ✓` + (recordingError ? " (تسجيل جزئي)" : "");
+        } finally { releaseRecording(); }
       };
       recorder.start(1000);
+      recStarting = false;
       recStartedAt = Date.now();
       $("recBadge").hidden = false;
       const tick = () => { const el = formatTimer((Date.now() - recStartedAt) / 1000);
         $("recBadge").textContent = `⏺ ${el}`;
         $("recStatus").textContent = `⏺ بيسجل دلوقتي… ${el} · الحجم حتى الآن ${BF ? BF.formatBytes(recBytes) : recBytes + " بايت"} — الإيقاف ينزّل ملف WebM.`; };
       tick(); recTick = setInterval(tick, 500);
-      $("recStartBtn").disabled = true; $("recStopBtn").disabled = false;
-      $("recStatus").textContent = ($("recMode").value === "screen"
+      setRecordingControls(true, true);
+      $("recStatus").textContent = (mode === "screen"
         ? "بيسجل الشاشة المختارة بالكامل دلوقتي…"
         : "بيسجل المشهد المركّب: السبورة والآلة العلمية والكاميرا والمؤقت…") +
-        ($("recMic").checked ? " مع صوت المايك." : " من غير صوت.");
+        (withMic ? " مع صوت المايك." : " من غير صوت.");
     } catch (err) {
       $("recStatus").textContent = `تعذر بدء التسجيل: ${err.message}. لو رفضت إذن المايك، شيل علامة الصوت وجرّب تاني.`;
-      recorder = null;
+      releaseRecording();
     }
   };
-  $("recStopBtn").onclick = () => { if (recorder && recorder.state !== "inactive") recorder.stop(); };
+  $("recStopBtn").onclick = stopRecording;
 
   /* ---------- الكاميرا ---------- */
   let cameraStream = null;

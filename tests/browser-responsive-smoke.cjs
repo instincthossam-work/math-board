@@ -92,5 +92,58 @@ const sizes=[[360,800,true],[390,844,true],[768,1024,true],[1024,768,true],[844,
   assert.deepEqual(errors,[]);
   console.log("Actual composite recording: "+bytes+" byte WebM downloaded; compact stop never covered board");
   await page.close();
+  // Browser permission boundaries are controlled; MediaRecorder itself is real.
+  const lifecycle=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,acceptDownloads:true});
+  const lifecycleErrors=[];lifecycle.on("pageerror",e=>lifecycleErrors.push(e.message));
+  await lifecycle.route("**/*",r=>new URL(r.request().url()).origin===url?r.continue():r.abort());
+  await lifecycle.addInitScript(()=>{
+    window.captureTracks=[];window.captureLoops=[];
+    const capture=HTMLCanvasElement.prototype.captureStream;
+    HTMLCanvasElement.prototype.captureStream=function(...args){
+      const stream=capture.apply(this,args);window.captureTracks.push(...stream.getTracks());return stream;
+    };
+    const request=window.requestAnimationFrame, cancel=window.cancelAnimationFrame;
+    window.requestAnimationFrame=cb=>{const id=request.call(window,cb);if(cb.name==="drawCompositeFrame")captureLoops.push(id);return id;};
+    window.cancelAnimationFrame=id=>{window.lastCancelledLoop=id;cancel.call(window,id);};
+    Object.defineProperty(navigator.mediaDevices,"getDisplayMedia",{value:async()=>{
+      const source=document.createElement("canvas");source.width=320;source.height=200;source.getContext("2d").fillRect(0,0,100,100);
+      const stream=source.captureStream(30);window.displayTrack=stream.getVideoTracks()[0];window.displayCanvas=source;return stream;
+    }});
+    Object.defineProperty(navigator.mediaDevices,"getUserMedia",{value:async()=>{throw new DOMException("Controlled mic denial","NotAllowedError")}});
+  });
+  await lifecycle.goto(url);await lifecycle.locator("#studioDock").waitFor();
+  await lifecycle.locator("#studioRecordIdle").click();await lifecycle.locator("#recMic").check();
+  for(const mode of ["composite","screen"]){
+    await lifecycle.locator("#recMode").selectOption(mode);
+    await lifecycle.locator("#recStartBtn").click();
+    await lifecycle.waitForFunction(()=>document.querySelector("#recStatus").textContent.includes("Controlled mic denial"));
+    assert.ok(await lifecycle.evaluate(()=>captureTracks.every(t=>t.readyState==="ended")));
+    assert.ok(await lifecycle.locator("#recStartBtn").isEnabled()&&await lifecycle.locator("#studioRecordingBar").isHidden());
+  }
+  assert.ok(await lifecycle.evaluate(()=>captureLoops.includes(lastCancelledLoop)),"composite animation cancelled");
+  await lifecycle.locator("#recMic").uncheck();await lifecycle.locator("#recStartBtn").click();
+  await lifecycle.locator("#studioRecordingBar").waitFor();
+  for(const [w,h] of [[390,844],[844,390],[1024,768]]){
+    await lifecycle.setViewportSize({width:w,height:h});
+    await lifecycle.waitForFunction(height=>parseInt(getComputedStyle(document.documentElement).getPropertyValue("--tb-visible-height"))===height,h);
+    await lifecycle.waitForTimeout(120);
+    const strip=await lifecycle.locator("#studioRecordingBar").boundingBox(),board=await lifecycle.locator("#board").boundingBox();
+    assert.ok(inBox(strip,{x:0,y:0,width:w,height:h})&&strip.y>=board.y+board.height-2,"stop strip covers board at "+w+"x"+h+" "+JSON.stringify({strip,board}));
+  }
+  await lifecycle.waitForTimeout(1200);
+  const endedDownload=lifecycle.waitForEvent("download");
+  await lifecycle.evaluate(()=>{
+    displayCanvas.getContext("2d").fillRect(20,20,150,150);
+    // Browser Stop Sharing sets ended and emits the event. stop() alone does not emit it.
+    displayTrack.stop();displayTrack.dispatchEvent(new Event("ended"));
+  });
+  const endedFile=await endedDownload;
+  assert.match(endedFile.suggestedFilename(),/\.webm$/);
+  await lifecycle.locator("#studioRecordingBar").waitFor({state:"hidden"});
+  assert.ok(await lifecycle.evaluate(()=>captureTracks.every(t=>t.readyState==="ended")));
+  assert.ok(await lifecycle.locator("#studioRecordIdle").isVisible());
+  assert.deepEqual(lifecycleErrors,[]);
+  console.log("Controlled permission tests: denied mic releases composite/screen tracks and animation; display ended auto-finalizes, resets controls; stop strip fits three compact sizes");
+  await lifecycle.close();
  }finally{await browser.close();if(server.listening)server.close()}
 })().catch(e=>{console.error(e);if(server.listening)server.close();process.exitCode=1});
