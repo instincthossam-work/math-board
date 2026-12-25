@@ -221,7 +221,10 @@ export function PagesPanel() {
                       if (id && id !== page.id) movePage(id, section.id, pi + (after ? 1 : 0))
                     }}
                     onDragEnd={() => setDrop(null)}
-                    onClick={() => useDoc.getState().goToPage(page.id)}
+                    onClick={() => {
+                      useDoc.getState().goToPage(page.id)
+                      if (window.matchMedia('(max-width: 900px)').matches) useUi.getState().set({ pagesOpen: false })
+                    }}
                     onContextMenu={(e) => {
                       e.preventDefault()
                       setMenu({ x: e.clientX, y: e.clientY, id: page.id })

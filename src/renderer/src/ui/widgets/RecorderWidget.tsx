@@ -950,6 +950,9 @@ export function RecorderWidget() {
   const t = useT()
   const [prefs, setPrefs] = useState<RecorderPrefs>(loadPrefs)
   const [status, setStatus] = useState<RecordStatus>('idle')
+  const [showSetup, setShowSetup] = useState(true)
+  const [pendingStart, setPendingStart] = useState(false)
+  useEffect(() => { if (status === 'starting') setShowSetup(false) }, [status])
   const [error, setError] = useState<RecordErrorKind>('unknown')
   const [elapsedMs, setElapsedMs] = useState(0)
   const [bytes, setBytes] = useState(0)
@@ -1592,6 +1595,28 @@ export function RecorderWidget() {
     transition('started')
   }, [prefs.mode, clearResult, transition, stopTracks, setStatusBoth, checkLimits, finalize, stop])
 
+  // Fold setup before measuring the board capture dimensions. Wait for the
+  // renderer's ResizeObserver to update the stage, without starting media
+  // from anything other than the explicit Start/Again button.
+  const queueStart = () => {
+    setShowSetup(false)
+    setPendingStart(true)
+  }
+  useEffect(() => {
+    if (!pendingStart) return
+    let second = 0
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => {
+        setPendingStart(false)
+        void start()
+      })
+    })
+    return () => {
+      cancelAnimationFrame(first)
+      cancelAnimationFrame(second)
+    }
+  }, [pendingStart, start])
+
   const pause = useCallback(() => {
     if (statusRef.current !== 'recording') return
     try {
@@ -1651,12 +1676,16 @@ export function RecorderWidget() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const busy = status === 'starting' || status === 'recording' || status === 'paused' || status === 'stopping'
+  const busy = pendingStart || status === 'starting' || status === 'recording' || status === 'paused' || status === 'stopping'
   const board = renderChannel.last
   const estimate = formatBytes(estimatedBytesPerMinute(prefs.mode, board?.width ?? 1920, board?.height ?? 1080) * 10)
 
   return (
-    <div className="recorder">
+    <div className="recorder" data-record-status={status} data-records-board={modeHasBoard(prefs.mode)}>
+      <Button small variant="ghost" className="recorder__setup-toggle" aria-expanded={showSetup} aria-controls="recorder-configuration" onClick={() => setShowSetup(v => !v)}>
+        {t('chrome.settings')}
+      </Button>
+      <div className="recorder__configuration" id="recorder-configuration" hidden={!showSetup}>
       <label className="recorder__mode">
         <span>{t('recorder.mode')}</span>
         <select
@@ -2078,6 +2107,8 @@ export function RecorderWidget() {
         </div>
       )}
 
+      </div>
+
       {(status === 'recording' || status === 'paused') && (
         <div className="recorder__status">
           <span className={cx('recorder__dot', status === 'paused' && 'recorder__dot--paused')} aria-hidden="true" />
@@ -2109,7 +2140,7 @@ export function RecorderWidget() {
 
       <div className="recorder__controls">
         {(status === 'idle' || status === 'error') && (
-          <Button small onClick={() => void start()}>
+          <Button small disabled={pendingStart} onClick={queueStart}>
             <Circle size={13} fill="currentColor" /> {t('recorder.start')}
           </Button>
         )}
@@ -2148,7 +2179,7 @@ export function RecorderWidget() {
               onClick={() => {
                 clearResult()
                 setStatusBoth('idle')
-                void start()
+                queueStart()
               }}
             >
               <Circle size={13} fill="currentColor" /> {t('recorder.again')}
@@ -2157,8 +2188,8 @@ export function RecorderWidget() {
         )}
       </div>
 
-      <p className="recorder__hint">{t('recorder.hint')}</p>
-      <p className="recorder__hint">{t('recorder.estimate', { size: estimate })}</p>
+      <p className="recorder__hint" hidden={!showSetup}>{t('recorder.hint')}</p>
+      <p className="recorder__hint" hidden={!showSetup}>{t('recorder.estimate', { size: estimate })}</p>
     </div>
   )
 }

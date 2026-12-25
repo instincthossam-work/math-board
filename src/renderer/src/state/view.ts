@@ -1,5 +1,6 @@
-import { centerAt, clampZoom, nextZoomStep, zoomAt, type Viewport } from '../core/viewport'
+import { centerAt, nextZoomStep, zoomAt, type Viewport } from '../core/viewport'
 import type { Page } from '../core/model'
+import { fitResponsivePage } from '../core/responsive'
 import { currentPage, useDoc } from './doc'
 import { useSettings } from './settings'
 import { useUi } from './ui'
@@ -10,11 +11,8 @@ import { useUi } from './ui'
  */
 export function fitViewport(viewW: number, viewH: number, page: Pick<Page, 'width' | 'height'>): Viewport {
   const dockLeft = useSettings.getState().settings.toolbar.position === 'left'
-  const m = { top: 24, bottom: dockLeft ? 24 : 92, left: dockLeft ? 84 : 28, right: 28 }
-  const availW = Math.max(50, viewW - m.left - m.right)
-  const availH = Math.max(50, viewH - m.top - m.bottom)
-  const zoom = clampZoom(Math.min(availW / page.width, availH / page.height))
-  return { zoom, panX: m.left + (availW - page.width * zoom) / 2, panY: m.top + (availH - page.height * zoom) / 2 }
+  const rtl = typeof document !== 'undefined' && document.documentElement.dir === 'rtl'
+  return fitResponsivePage(viewW, viewH, page.width, page.height, dockLeft, rtl)
 }
 
 export function fittedViewport(page: Page): Viewport {

@@ -1,0 +1,187 @@
+/* Responsive layout for the original object-based TeachBoard renderer.
+ * No features, tool buttons or document data are removed. Keep in sync with
+ * core/responsive.ts fit margins (stage width, not window width). */
+.app { height: 100%; min-height: 0; }
+.workspace { position: relative; min-width: 0; }
+.stage { min-width: 0; min-height: 0; container-type: inline-size; }
+.canvas-host { touch-action: none; }
+.is-web .topbar { padding-inline: var(--sp-2); -webkit-app-region: no-drag; }
+.topbar { grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); }
+.doc-title { flex: 1 1 auto; overflow: hidden; }
+.doc-title__btn { min-width: 0; }
+.doc-title__input { min-width: 0; max-width: 100%; }
+.topbar__divider { flex: 0 0 1px; }
+
+/* Keep desktop docking, but never reserve so much width that a dock collapses.
+ * Existing dock order/customization and popover actions remain unchanged. */
+.dock { max-width: calc(100% - 440px); overscroll-behavior-inline: contain; scrollbar-width: thin; }
+.dock__group { flex: none; }
+.dock--left {
+  left: auto; right: auto; inset-inline-start: 14px;
+  max-width: calc(100% - 28px); max-height: calc(100% - 28px);
+  overscroll-behavior: contain; scrollbar-width: thin;
+}
+.pbar { overscroll-behavior-inline: contain; }
+.dock:focus-visible, .pbar:focus-visible { outline-offset: 3px; }
+.pages__list { min-width: 0; overscroll-behavior: contain; }
+.thumb__frame { min-width: 0; max-width: 100%; }
+.thumb__frame canvas { display: block; max-width: 100%; height: auto; }
+
+/* Limit popovers and overlays to the actual viewport, with scroll instead of
+ * clipped controls. Native resizing/position state stays in the components. */
+.popover, .menu {
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.drawer { max-width: calc(100% - 20px); min-width: 0; }
+.drawer__body { min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain; }
+.floating {
+  max-width: calc(100% - 16px); max-height: calc(100% - 16px);
+  display: flex; flex-direction: column; min-width: 0;
+}
+.floating__head { flex: none; min-width: 0; }
+.floating__body { min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain; }
+.scrim { padding: clamp(8px, 3vw, 24px); }
+.dialog__body { min-height: 0; overflow: auto; }
+.dialog__footer { flex-wrap: wrap; }
+.present-bar { max-width: calc(100% - 16px); overflow-x: auto; overscroll-behavior-inline: contain; }
+.present-bar button { flex: none; }
+.present-bar__count { flex: none; }
+
+/* The stage is narrower than the window whenever the real pages sidebar is
+ * open. Separate the nav, dock, and contextual property bar at stage widths
+ * below 1080, so no action overlaps another and the full page fits above. */
+@container (max-width: 1080px) {
+  .dock:not(.dock--left) {
+    bottom: 68px; max-width: calc(100% - 16px); gap: 4px;
+    scroll-snap-type: inline proximity;
+  }
+  .dock:not(.dock--left) .dock__btn { scroll-snap-align: start; }
+  .pbar:not(.pbar--top) { bottom: 136px; max-width: calc(100% - 16px); }
+  .page-nav {
+    inset-inline: auto; left: 50%; right: auto; bottom: 8px;
+    transform: translateX(-50%); max-width: calc(100% - 16px);
+  }
+  :dir(rtl) .page-nav { inset-inline: auto; left: 50%; right: auto; }
+  .dock--left { inset-inline-start: 8px; max-height: calc(100% - 144px); }
+  .pbar--top { top: 8px; max-width: calc(100% - 88px); left: calc(50% + 32px); }
+  :dir(rtl) .pbar--top { left: calc(50% - 32px); }
+}
+
+/* Keep all top-bar controls and the fit button reachable on compact windows.
+ * Two rows on tablets, three rows on phones; no hidden menu actions. */
+@media (max-width: 1100px) {
+  .topbar {
+    height: auto; min-height: var(--topbar-h);
+    padding-block: 5px; gap: 3px 8px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+  }
+  .is-win .topbar { padding-inline-end: 148px; }
+  .is-mac .topbar { padding-inline-start: 82px; }
+  .is-web .topbar { padding-inline: 8px; }
+  .topbar__left { grid-column: 1 / -1; min-height: 34px; }
+  .topbar__center { grid-column: 1; grid-row: 2; min-width: 0; }
+  .topbar__right { grid-column: 2; grid-row: 2; min-width: 0; justify-content: flex-end; }
+  .topbar__center .zoom-control .icon-btn:last-child { display: inline-flex; }
+  .doc-title__btn { max-width: 100%; }
+}
+@media (max-width: 900px) {
+  /* Sidebar stays the actual PagesPanel, not a replacement or reduced list.
+   * Its header toggle temporarily opens it over the stage on compact screens. */
+  .workspace > .pages {
+    position: absolute; inset-block: 0; inset-inline-start: 0;
+    z-index: 28; max-width: min(86vw, 300px);
+    box-shadow: var(--shadow-3); background: var(--c-surface-2);
+  }
+}
+@media (max-width: 640px) {
+  .topbar { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; }
+  .topbar__left, .topbar__center, .topbar__right { grid-column: 1; justify-content: space-between; }
+  .topbar__left { grid-row: 1; }
+  .topbar__center { grid-row: 2; justify-content: center; }
+  .topbar__right { grid-row: 3; justify-content: center; }
+  .topbar__divider { margin: 0 3px; }
+  .doc-title { margin-inline-start: 0; }
+  .doc-title__btn { font-size: var(--fs-m); padding-inline: 3px; }
+  .is-win .topbar { padding-inline-end: 8px; padding-top: 32px; }
+  .is-mac .topbar { padding-inline-start: 8px; padding-top: 32px; }
+  .present-btn { height: 36px; margin-inline-start: 4px; padding: 0 10px; }
+  .drawer { inset-inline: 8px; top: 8px; bottom: 8px; max-width: calc(100% - 16px); }
+  .drawer__body { padding: 10px; }
+  .settings { flex-direction: column; gap: 8px; min-height: 0; }
+  .settings__tabs { width: 100%; flex-direction: row; flex-wrap: nowrap; overflow-x: auto; }
+  .settings__tab { flex: none; white-space: nowrap; }
+  .settings__content { max-height: none; overflow: visible; }
+  .settings-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .dialog__header { padding: 12px; }
+  .dialog__body { padding: 8px 12px 12px; }
+  .dialog__footer { padding: 10px 12px; gap: 6px; }
+  .flyout__grid { grid-template-columns: repeat(3,minmax(0,1fr)); width: min(294px,calc(100vw - 38px)); }
+  .shape-grid { grid-template-columns: repeat(5,minmax(0,1fr)); }
+  .shape-grid__item { max-width: 100%; }
+}
+@media (pointer: coarse) {
+  /* Preserve the dock's original 44px tools. Touch also gets larger targets in
+   * secondary controls that were designed for a desktop mouse. */
+  .topbar .icon-btn, .page-nav .icon-btn { min-width: 44px; min-height: 44px; }
+  .pages__head .icon-btn, .drawer__head .icon-btn, .floating__head .icon-btn,
+  .section-head__toggle, .section-head .icon-btn { min-width: 44px; min-height: 44px; }
+  .topbar .zoom-control__value, .present-btn, .settings__tab, .menu__item { min-height: 44px; }
+  .pbar .icon-btn, .pbar .width-picker__item { min-width: 40px; min-height: 40px; }
+  .pbar .color-swatch, .pbar .color-btn { min-width: 36px; min-height: 36px; }
+  .flyout__item { min-height: 44px; }
+  .shape-grid__item { min-height: 44px; }
+}
+/* A keyboard-driven toolbar must not invoke the global space-pan gesture.
+ * The existing toolbar buttons retain their native activation semantics. */
+@media (prefers-reduced-motion: reduce) {
+  .dock, .pbar, .drawer, .popover { scroll-behavior: auto; }
+}
+
+/* Recording is UI chrome, outside of the canvas/capture DOM. Setup is
+ * scrollable, and starting a recording folds it to status + pause/stop. */
+.recording-dock {
+  position: relative; z-index: 32; flex: none; min-width: 0;
+  display: flex; align-items: flex-start; gap: 8px;
+  padding: 5px 10px; border-top: 1px solid var(--c-border); background: var(--c-surface);
+}
+.recording-dock__title { display: flex; align-items: center; gap: 6px; font-weight: 650; flex: none; min-height: 34px; }
+.recording-dock .recorder { flex: 1; display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0; min-width: 0; }
+.recorder__configuration {
+  flex: 0 0 100%; max-height: min(23dvh, 220px); overflow-y: auto; overscroll-behavior: contain;
+  display: grid; grid-template-columns: repeat(auto-fit,minmax(190px,1fr)); gap: 8px;
+  padding: 5px; border: 1px solid var(--c-border); border-radius: var(--r-m);
+}
+.recorder__configuration[hidden],.recording-dock .recorder__hint[hidden] { display: none !important; }
+.recording-dock .recorder__status { min-width: 0; padding: 5px 8px; }
+.recording-dock .recorder__counter { white-space: nowrap; }
+.recording-dock .recorder__controls { flex: none; }
+.recording-dock .recorder__preview { max-width: min(260px,100%); max-height: min(20dvh,160px); }
+.recording-dock .recorder__hint { flex: 0 0 100%; margin: 0; }
+.recording-dock .recorder__setup-toggle { flex: none; }
+.app:has(.recorder[data-record-status='recording'][data-records-board='true']) .stage::after,
+.app:has(.recorder[data-record-status='paused'][data-records-board='true']) .stage::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 29;
+  border: 2px solid var(--c-danger);
+}
+.app:has(.recorder[data-record-status='paused'][data-records-board='true']) .stage::after { border-style: dashed; border-color: var(--c-warning); }
+/* Keep the exact same recorder instance and Stop control available while
+ * presenting. Presentation measures its actual resized host. The recorder's
+ * existing capture source is not changed by this layout patch. */
+.app:has(.present) .recording-dock { z-index: 2010; }
+.app:has(.recording-dock) .present { bottom: var(--tb-recorder-height, 0px); }
+@media (max-width: 640px) {
+  .recording-dock { padding: 4px 6px; gap: 4px; flex-wrap: wrap; align-items: center; }
+  .recording-dock__title { min-height: 30px; }
+  .recording-dock .recorder { flex-basis: 100%; }
+  .recorder__configuration { grid-template-columns: minmax(0,1fr); max-height: 20dvh; }
+  .recording-dock .recorder__status { font-size: 11px; gap: 4px; }
+  .recording-dock .recorder__status .recorder__counter { font-size: 10px; }
+}
+@media (pointer: coarse) {
+  .recording-dock .btn, .recording-dock__title .icon-btn { min-height: 44px; }
+  .recording-dock__title .icon-btn { min-width: 44px; }
+}

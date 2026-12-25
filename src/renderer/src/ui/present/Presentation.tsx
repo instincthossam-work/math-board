@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Eraser, Pencil, Pointer, X } from 'lucide-react'
 import { allPages } from '../../core/document'
 import type { StrokeObject } from '../../core/model'
@@ -29,6 +29,7 @@ export function Presentation() {
   const [size, setSize] = useState({ w: window.innerWidth, h: window.innerHeight })
   const [chrome, setChrome] = useState(true)
   const [resVersion, setResVersion] = useState(0)
+  const hostRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const overlayRef = useRef<HTMLCanvasElement>(null)
   const drawing = useRef<StrokeObject | null>(null)
@@ -58,10 +59,14 @@ export function Presentation() {
     }
   }, [exit])
 
-  useEffect(() => {
-    const onResize = () => setSize({ w: window.innerWidth, h: window.innerHeight })
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
+  useLayoutEffect(() => {
+    const host = hostRef.current
+    if (!host) return
+    const onResize = () => setSize({ w: host.clientWidth, h: host.clientHeight })
+    onResize()
+    const observer = new ResizeObserver(onResize)
+    observer.observe(host)
+    return () => observer.disconnect()
   }, [])
   useEffect(() => resources.subscribe(() => setResVersion((v) => v + 1)), [])
 
@@ -76,6 +81,7 @@ export function Presentation() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLElement && e.target.closest('.recording-dock')) return
       const k = e.key
       if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter', 'n', 'N'].includes(k)) go(1)
       else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace', 'p', 'P'].includes(k)) go(-1)
@@ -199,6 +205,7 @@ export function Presentation() {
 
   return (
     <div
+      ref={hostRef}
       className={cx('present', `present--${tool}`)}
       onPointerDown={onDown}
       onPointerMove={onMove}
