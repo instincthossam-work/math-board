@@ -540,5 +540,80 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
       [...drawGlyph("3", 0, 0, 90), ...drawGlyph("x", 105, 0, 90)]);
     assert.strictEqual(implicit.text, "3x", `got ${implicit.text}`);
   });
+  /* --- قيمة مطلقة مرسومة: خطان عموديان أطول من المحتوى يحصرانه --- */
+  function drawAbsolute(text, ox = 0, oy = 0, size = 90) {
+    const step = size * 1.16, out = [];
+    [...text].forEach((ch, i) =>
+      out.push(...drawGlyph(ch, ox + size * 0.34 + i * step, oy + size * 0.12, size)));
+    const rightX = ox + size * 0.34 + [...text].length * step - size * 0.16;
+    const bar = x => stroke([[x, oy], [x + 2, oy + size * 0.62], [x, oy + size * 1.24]]);
+    out.push(bar(ox), bar(rightX));
+    return { strokes: out, width: rightX - ox };
+  }
+  check("local recognizer: drawn absolute value |x|, |-3|, |x-2|=5 not 1x1", () => {
+    assert.strictEqual(H.recognizeMathExpression(drawAbsolute("x").strokes).text, "|x|");
+    assert.strictEqual(H.recognizeMathExpression(drawAbsolute("-3").strokes).text, "|-3|");
+    const eq = drawAbsolute("x-2");
+    const r = H.recognizeMathExpression([...eq.strokes,
+      ...drawGlyph("=", eq.width + 28, 11, 90),
+      ...drawGlyph("5", eq.width + 134, 11, 90)]);
+    assert.strictEqual(r.text, "|x-2|=5", `got ${r.text}`);
+    const arabic = H.recognizeMathExpression(drawAbsolute("-3").strokes,
+      { arabicIndic: true });
+    assert.strictEqual(arabic.text, "|-٣|", `got ${arabic.text}`);
+  });
+  check("local recognizer: absolute value in expression, exponent, pair of absolutes", () => {
+    const abs = drawAbsolute("x", 120);
+    const coef = H.recognizeMathExpression(
+      [...drawGlyph("2", 0, 11, 90), ...abs.strokes]);
+    assert.strictEqual(coef.text, "2|x|", `got ${coef.text}`);
+    const sq = H.recognizeMathExpression(
+      [...drawAbsolute("x").strokes, ...drawGlyph("2", 150, 2, 46)]);
+    assert.strictEqual(sq.text, "|x|^2", `got ${sq.text}`);
+    const first = drawAbsolute("x"), second = drawAbsolute("3", first.width + 130);
+    const pair = H.recognizeMathExpression([...first.strokes, ...second.strokes,
+      ...drawGlyph("+", first.width + 22, 11, 90)]);
+    assert.strictEqual(pair.text, "|x|+|3|", `got ${pair.text}`);
+  });
+  check("local recognizer: fraction/radical inside absolute, absolute inside fraction/radical", () => {
+    const frac = drawFraction("3", "4", 40, 78, 48);
+    const bar = x => stroke([[x, -6], [x + 2, 78], [x, 162]]);
+    const r = H.recognizeMathExpression(
+      [...frac.strokes, bar(18), bar(40 + frac.barW + 20)]);
+    assert.strictEqual(r.text, "|(3)/(4)|", `got ${r.text}`);
+    const rad = drawRadical("9", 40, 8, 84);
+    const r2 = H.recognizeMathExpression(
+      [...rad.strokes, bar(16), bar(40 + rad.width + 22)]);
+    assert.strictEqual(r2.text, "|√(9)|", `got ${r2.text}`);
+    const numAbs = drawAbsolute("x", 30, 0, 62);
+    const outerBar = stroke([[0, 96], [80, 98], [160, 95]]);
+    const den = drawGlyph("2", 52, 110, 54);
+    const r3 = H.recognizeMathExpression([...numAbs.strokes, outerBar, ...den]);
+    assert.strictEqual(r3.text, "(|x|)/(2)", `got ${r3.text}`);
+    const innerAbs = drawAbsolute("x", 95, 22, 72);
+    const sign = stroke([[2, 76], [28, 79], [50, 128], [77, 12],
+      [95 + innerAbs.width + 18, 12]]);
+    const r4 = H.recognizeMathExpression([sign, ...innerAbs.strokes]);
+    assert.strictEqual(r4.text, "√(|x|)", `got ${r4.text}`);
+  });
+  check("local recognizer: absolute logic does not claim 1+1, 11, 1x1, bare bars", () => {
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("1+1")).text, "1+1");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("11")).text, "11");
+    const straight = x => stroke([[x, 8], [x + 1, 50], [x, 94]]);
+    const plus = H.recognizeMathExpression(
+      [straight(20), ...drawGlyph("+", 70, 0, 90), straight(190)]);
+    assert.strictEqual(plus.text, "1+1", `got ${plus.text}`);
+    const ones = H.recognizeMathExpression(
+      [straight(20), ...drawGlyph("x", 60, 0, 90), straight(180)]);
+    assert.strictEqual(ones.text, "1x1", `got ${ones.text}`);
+    const bare = H.recognizeMathExpression(
+      [stroke([[10, 0], [12, 55], [10, 112]]), ...drawGlyph("x", 40, 11, 90)]);
+    assert.strictEqual(bare.text, "1x", `got ${bare.text}`);
+    const empty = H.recognizeMathExpression(
+      [stroke([[10, 0], [12, 55], [10, 112]]),
+       stroke([[90, 0], [92, 55], [90, 112]])]);
+    assert.strictEqual(empty.text, "11", `got ${empty.text}`);
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("7×6=42")).text, "7×6=42");
+  });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
