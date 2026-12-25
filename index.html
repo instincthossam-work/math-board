@@ -10,17 +10,17 @@
 <body>
 <header class="topbar">
   <div class="brand"><span class="logo">∑</span><div><strong>سبورة الرياضيات</strong><small>ارسم، اشرح، واحفظ صفحاتك</small></div></div>
+  <nav id="pinnedBar" aria-label="الأدوات المثبتة"></nav>
   <div class="actions">
-    <button id="undoBtn" title="تراجع">↩ تراجع</button>
-    <button id="redoBtn" title="إعادة">↪ إعادة</button>
-    <button id="clearBtn" class="danger">مسح الصفحة</button>
-    <button id="exportBtn">تصدير PNG</button>
-    <button id="exportPdfBtn">تصدير PDF</button>
-    <button id="exportProjectBtn" class="primary">حفظ مشروع</button>
+    <button id="featuresBtn" class="primary" aria-haspopup="true">☰ المزايا</button>
+    <button id="customizeBtn" title="تخصيص الأدوات المثبتة">⚙ Customize</button>
+    <button id="undoBtn" title="تراجع">↩</button>
+    <button id="redoBtn" title="إعادة">↪</button>
   </div>
 </header>
 <main>
-  <aside class="toolbar" aria-label="أدوات الرسم">
+  <aside class="toolbar" id="featuresDrawer" aria-label="درج المزايا والأدوات" hidden>
+    <div class="drawer-head"><strong>المزايا والأدوات</strong><button class="close" id="drawerClose">✕</button></div>
     <section><h2>الأدوات</h2><div class="tools" id="tools">
       <button data-tool="pen" class="active">✎ قلم</button>
       <button data-tool="eraser">⌫ ممحاة</button>
@@ -30,11 +30,21 @@
       <button data-tool="triangle">△ مثلث</button>
       <button data-tool="text">T نص</button>
       <button data-tool="handwriting">✍ حسّن الخط</button>
+      <button data-tool="highlighter">🖍 هايلايتر</button>
+      <button data-tool="calligraphy">🖋 خط عربي</button>
+      <button data-tool="laser">🔴 ليزر</button>
+      <button data-tool="lasso">◎ لاسو تحديد</button>
+      <button data-tool="frame">▣ إطار</button>
+      <button data-tool="arrow">➜ سهم</button>
+      <button data-tool="diamond">◆ معيّن</button>
+      <button data-tool="sticky">🗒 ملاحظة لاصقة</button>
     </div></section>
     <section><h2>أدوات هندسية</h2><div class="tools" id="measureTools">
       <button data-tool="ruler">📏 مسطرة</button>
       <button data-tool="protractor">📐 منقلة</button>
       <button data-tool="compass">🧭 بركار</button>
+      <button data-tool="setsquare">◺ مثلث قائم</button>
+      <button id="axesBtn">✚ محاور إحداثيات</button>
     </div>
     <p class="mini">المسطرة والبركار: اسحب. المنقلة: انقر 3 نقاط (طرف، رأس الزاوية، طرف).</p></section>
     <section><h2>اللون</h2><div class="colors" id="colors"></div>
@@ -42,7 +52,10 @@
     <section><h2>سماكة الخط <span id="widthValue">4</span></h2>
       <input type="range" id="width" min="1" max="30" value="4"></section>
     <section><label class="check"><input type="checkbox" id="grid" checked> شبكة رياضية</label>
-      <label class="check"><input type="checkbox" id="fill"> تعبئة الأشكال</label></section>
+      <label class="check"><input type="checkbox" id="fill"> تعبئة الأشكال</label>
+      <label>خلفية السبورة <select id="bgSelect">
+        <option value="grid">شبكة رياضية</option><option value="lined">مسطرة</option>
+        <option value="dots">نقطية</option><option value="plain">بيضاء</option></select></label></section>
     <section><h2>لوحات وأدوات صف</h2><div class="tools panels-nav">
       <button data-panel="latexPanel">∑ معادلات</button>
       <button data-panel="importPanel">⬆ استيراد</button>
@@ -51,6 +64,22 @@
       <button data-panel="calcPanel">🧮 حاسبة ورسم</button>
       <button data-panel="projectPanel">🗂 مشروع</button>
       <button data-panel="handwritingPanel">✍ تحسين الخط</button>
+      <button data-panel="shapesPanel">⬟ أشكال بأبعاد</button>
+      <button data-panel="recordPanel">⏺ تسجيل وكاميرا</button>
+      <button data-panel="teachPanel">🎓 أدوات تدريس</button>
+      <button data-panel="insertPanel">▦ جدول ومذكرة</button>
+    </div></section>
+    <section><h2>العرض والأقلام المفضلة</h2><div class="tools">
+      <button id="fullscreenBtn">⛶ ملء الشاشة</button>
+      <button id="portraitBtn">▯ بورتريه/أفقي</button>
+      <button id="magnifierBtn">🔍 عدسة تكبير</button>
+      <button id="favPenSave">★ حفظ القلم الحالي</button>
+    </div><div class="tools" id="favPens" style="margin-top:8px"></div></section>
+    <section><h2>الصفحة</h2><div class="tools">
+      <button id="clearBtn" class="danger">مسح الصفحة</button>
+      <button id="exportBtn">تصدير PNG</button>
+      <button id="exportPdfBtn">تصدير PDF</button>
+      <button id="exportProjectBtn" class="primary">حفظ مشروع</button>
     </div></section>
     <section class="hint">اختصارات: Ctrl+Z للتراجع، Ctrl+Y للإعادة، واختر «نص» ثم انقر على السبورة للكتابة. كل مربع شبكة = وحدة واحدة في القياس.</section>
   </aside>
@@ -61,6 +90,20 @@
       <div id="spotlight" hidden></div>
       <div id="curtain" hidden><div id="curtainHandle" title="اسحب لتغيير ارتفاع الستارة">ستارة — اسحب ↕</div></div>
       <div id="timerBadge" hidden>00:00</div>
+      <div id="recBadge" hidden>⏺ 00:00</div>
+      <div id="cameraBox" hidden><video id="cameraVideo" autoplay playsinline muted></video>
+        <div class="camera-bar"><span>📷 الكاميرا — اسحب</span>
+        <button id="cameraSnapBtn" title="لقطة على السبورة">لقطة</button>
+        <button id="cameraHideBtn" title="إخفاء">✕</button></div></div>
+      <canvas id="magnifier" width="220" height="220" hidden></canvas>
+      <div id="lassoBar" hidden><span>تحديد لاسو</span>
+        <button id="lassoCopy" class="primary">نسخ بجانبه</button>
+        <button id="lassoDelete">حذف التحديد</button>
+        <button id="lassoCancel">إلغاء</button></div>
+      <div id="hwQuick" hidden><span id="hwQuickText">كتابة يدوية جاهزة</span>
+        <button id="hwQuickBeautify" class="primary">تجميل خطي</button>
+        <button id="hwQuickReplace">استبدال بخط أنيق</button>
+        <button id="hwQuickPanel">المعاينة</button></div>
     </div>
     <nav class="pages" aria-label="الصفحات">
       <button id="prevPage">السابق</button>
@@ -111,7 +154,7 @@
   </aside>
 
   <aside class="panel" id="timerPanel" hidden>
-    <h2>مؤقت عد تنازلي <button class="close" data-close>✕</button></h2>
+    <h2>مؤقت وساعة إيقاف <button class="close" data-close>✕</button></h2>
     <div id="timerDisplay">05:00</div>
     <div class="row">
       <label>دقائق <input type="number" id="timerMin" min="0" max="180" value="5"></label>
@@ -122,6 +165,10 @@
       <button id="timerPause">⏸ إيقاف مؤقت</button>
       <button id="timerReset">↺ تصفير</button>
     </div>
+    <hr><h3>ساعة إيقاف</h3>
+    <div id="stopwatchDisplay">00:00.0</div>
+    <div class="row"><button id="swStart" class="primary">▶ بدء/استئناف</button>
+      <button id="swPause">⏸ إيقاف مؤقت</button><button id="swReset">↺ تصفير</button></div>
     <div class="chips">
       <button data-minutes="1">دقيقة</button><button data-minutes="3">3 دقائق</button>
       <button data-minutes="5">5 دقائق</button><button data-minutes="10">10 دقائق</button>
@@ -178,13 +225,119 @@
         <option value="">تلقائية</option><option value="right">يمين</option>
         <option value="center">وسط</option><option value="left">يسار</option></select></label>
     </div>
+    <label>قوة التجميل <input type="range" id="hwStrength" min="10" max="95" value="55"></label>
+    <label class="check"><input type="checkbox" id="hwUniform" checked> توحيد سماكة الخط بعد التجميل</label>
     <label class="check"><input type="checkbox" id="hwAuto" checked> تعرّف تلقائي بعد رفع القلم</label>
+  </aside>
+
+  <aside class="panel" id="shapesPanel" hidden>
+    <h2>أشكال بأبعاد دقيقة <button class="close" data-close>✕</button></h2>
+    <p class="mini">اختر الشكل وأبعاده بالسنتيمتر، وهيترسم تلقائيًا بدقة مع عرض الأبعاد عليه. الرسم الحر بالقلم يفضل شغال زي ما هو.</p>
+    <label>الشكل <select id="shapeType">
+      <option value="circle">دائرة</option><option value="rect">مستطيل</option>
+      <option value="square">مربع</option><option value="triangle">مثلث</option>
+      <option value="line">خط مستقيم</option><option value="polygon">مضلع منتظم</option></select></label>
+    <div data-shape-fields="circle">
+      <label>الإدخال <select id="shapeCircleMode"><option value="radius">نصف القطر</option>
+        <option value="diameter">القطر</option></select></label>
+      <div class="row"><label>نصف القطر (سم) <input type="number" id="shapeRadius" value="5" min="0.1" step="0.5"></label>
+      <label>القطر (سم) <input type="number" id="shapeDiameter" value="10" min="0.1" step="0.5"></label></div>
+    </div>
+    <div data-shape-fields="rect square" hidden>
+      <div class="row"><label>العرض (سم) <input type="number" id="shapeWidth" value="10" min="0.1" step="0.5"></label>
+      <label>الارتفاع (سم) <input type="number" id="shapeHeight" value="6" min="0.1" step="0.5"></label></div>
+    </div>
+    <div data-shape-fields="triangle" hidden>
+      <div class="row"><label>القاعدة (سم) <input type="number" id="shapeBase" value="10" min="0.1" step="0.5"></label>
+      <label>الارتفاع (سم) <input type="number" id="shapeTriHeight" value="7" min="0.1" step="0.5"></label></div>
+    </div>
+    <div data-shape-fields="line" hidden>
+      <div class="row"><label>الطول (سم) <input type="number" id="shapeLength" value="10" min="0.1" step="0.5"></label>
+      <label>الزاوية (°) <input type="number" id="shapeAngle" value="30" step="5"></label></div>
+    </div>
+    <div data-shape-fields="polygon" hidden>
+      <div class="row"><label>عدد الأضلاع <input type="number" id="shapeSides" value="5" min="3" max="24" step="1"></label>
+      <label>نصف القطر (سم) <input type="number" id="shapePolyRadius" value="5" min="0.1" step="0.5"></label></div>
+    </div>
+    <label>المقياس: بكسل لكل سم <input type="number" id="shapeScale" value="40" min="5" max="200" step="5"></label>
+    <div class="row"><button id="shapeDrawBtn" class="primary">ارسم في المنتصف</button>
+      <button id="shapePlaceBtn">ارسم عند النقر على السبورة</button></div>
+    <button id="shapeUpdateBtn" class="wide">تحديث أبعاد آخر شكل مرسوم</button>
+    <p class="mini" id="shapeStatus">لسه ما رسمتش شكل بأبعاد.</p>
+  </aside>
+
+  <aside class="panel" id="recordPanel" hidden>
+    <h2>تسجيل السبورة والكاميرا <button class="close" data-close>✕</button></h2>
+    <h3>⏺ تسجيل الدرس</h3>
+    <p class="mini">بيسجل السبورة فيديو WebM ينزل على جهازك بعد الإيقاف. الصوت اختياري وبإذنك.</p>
+    <label class="check"><input type="checkbox" id="recMic"> تضمين صوت المايك</label>
+    <div class="row"><button id="recStartBtn" class="primary">⏺ بدء التسجيل</button>
+      <button id="recStopBtn" disabled>⏹ إيقاف وتنزيل</button></div>
+    <p class="mini" id="recStatus">التسجيل واقف.</p>
+    <hr><h3>📷 الكاميرا</h3>
+    <p class="mini">معاينة صغيرة قابلة للسحب فوق السبورة، وتقدر تاخد لقطة منها على الصفحة. المتصفح هيطلب إذن الكاميرا.</p>
+    <div class="row"><button id="cameraStartBtn" class="primary">تشغيل الكاميرا</button>
+      <button id="cameraStopBtn" disabled>إيقاف الكاميرا</button></div>
+    <p class="mini" id="cameraStatus">الكاميرا واقفة.</p>
+  </aside>
+
+  <aside class="panel" id="customizePanel" hidden>
+    <h2>⚙ Customize — تثبيت الأدوات <button class="close" data-close>✕</button></h2>
+    <p class="mini">علّم على الأدوات اللي عايزها ظاهرة دايمًا في الشريط الأساسي فوق، والباقي يفضل مستخبي في درج المزايا. اختيارك بيتحفظ على جهازك.</p>
+    <div id="customizeList"></div>
+    <button id="customizeReset" class="wide">رجوع للافتراضي</button>
+  </aside>
+
+  <aside class="panel" id="teachPanel" hidden>
+    <h2>🎓 أدوات تدريس <button class="close" data-close>✕</button></h2>
+    <h3>🕐 الساعة التعليمية</h3>
+    <div class="row"><label>الساعة <input type="number" id="clockH" value="3" min="1" max="12"></label>
+      <label>الدقائق <input type="number" id="clockM" value="5" min="0" max="59" step="5"></label></div>
+    <div class="row"><button id="clockDraw" class="primary">ارسم الساعة</button>
+      <button id="clockRandom">وقت عشوائي (إخفاء الإجابة)</button></div>
+    <p class="mini" id="clockStatus"></p>
+    <hr><h3>🍰 الكسور</h3>
+    <div class="row"><label>البسط <input type="number" id="fracNum" value="3" min="0"></label>
+      <label>المقام <input type="number" id="fracDen" value="4" min="1"></label></div>
+    <button id="fracDraw" class="wide primary">ارسم شريط ودائرة الكسر</button>
+    <hr><h3>🎡 عجلة اختيار / احتمال</h3>
+    <label>العناصر (سطر لكل عنصر)<textarea id="wheelItems" rows="4">أحمد
+سارة
+محمد
+نور</textarea></label>
+    <div class="row"><button id="wheelSpin" class="primary">دوّر العجلة</button>
+      <button id="diceBtn">🎲 ارمِ النرد</button></div>
+    <p class="mini" id="wheelStatus"></p>
+    <hr><h3>⚖ الميزان</h3>
+    <div class="row"><label>اليسار (أرقام بمسافات) <input id="balanceL" value="3 4"></label>
+      <label>اليمين <input id="balanceR" value="7"></label></div>
+    <button id="balanceDraw" class="wide primary">ارسم الميزان</button>
+    <hr><h3>🧱 القيمة المكانية</h3>
+    <div class="row"><label>العدد <input type="number" id="placeNum" value="3452"></label>
+      <button id="placeDraw" class="primary">اعرض على السبورة</button></div>
+    <hr><h3>📊 إحصاء</h3>
+    <label>الأرقام (بمسافات أو فواصل)<input id="statsInput" value="4 8 6 8 10"></label>
+    <button id="statsDraw" class="wide primary">احسب واعرض: متوسط ووسيط ومنوال ومدى</button>
+    <p class="mini" id="statsStatus"></p>
+  </aside>
+
+  <aside class="panel" id="insertPanel" hidden>
+    <h2>▦ جدول ومذكرة <button class="close" data-close>✕</button></h2>
+    <h3>إدراج جدول</h3>
+    <div class="row"><label>صفوف <input type="number" id="tableRows" value="4" min="1" max="20"></label>
+      <label>أعمدة <input type="number" id="tableCols" value="3" min="1" max="12"></label></div>
+    <button id="tableDraw" class="wide primary">ارسم الجدول في المنتصف</button>
+    <hr><h3>📄 مذكرة / ورقة عمل</h3>
+    <p class="mini">صفحة جديدة مسطرة بعنوان وتاريخ ومساحة إجابة، جاهزة للكتابة والتصدير.</p>
+    <label>عنوان المذكرة <input id="memoTitle" value="ورقة عمل — الرياضيات"></label>
+    <button id="memoAdd" class="wide primary">أضف صفحة مذكرة A4</button>
   </aside>
 
 </main>
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="handwriting.js"></script>
+<script src="features.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

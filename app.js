@@ -201,7 +201,7 @@ if (typeof document !== "undefined") {
   const $ = id => document.getElementById(id);
   let tool = "pen", color = PALETTE[0], width = 4, drawing = false, start = null, snapshot = null;
   let pages = [createPage()], current = 0;
-  let protractorPoints = [];
+  let protractorPoints = []; let lassoPoints = [], lassoSnapshot = null;
   const hwSession = window.Handwriting ? new window.Handwriting.HandwritingSession() : null;
   let hwStroke = null, hwBaseSnapshot = null, hwTimer = null;
 
@@ -266,7 +266,20 @@ if (typeof document !== "undefined") {
     if (tool === "rect") ctx.rect(a.x, a.y, b.x - a.x, b.y - a.y);
     if (tool === "circle") ctx.ellipse((a.x + b.x) / 2, (a.y + b.y) / 2, Math.abs(b.x - a.x) / 2, Math.abs(b.y - a.y) / 2, 0, 0, Math.PI * 2);
     if (tool === "triangle") { ctx.moveTo((a.x + b.x) / 2, a.y); ctx.lineTo(a.x, b.y); ctx.lineTo(b.x, b.y); ctx.closePath(); }
-    if ($("fill").checked && tool !== "line") ctx.fill(); else ctx.stroke();
+    if (tool === "diamond") { ctx.moveTo((a.x + b.x) / 2, a.y); ctx.lineTo(b.x, (a.y + b.y) / 2);
+      ctx.lineTo((a.x + b.x) / 2, b.y); ctx.lineTo(a.x, (a.y + b.y) / 2); ctx.closePath(); }
+    if (tool === "frame") { ctx.roundRect(Math.min(a.x,b.x), Math.min(a.y,b.y),
+      Math.abs(b.x-a.x), Math.abs(b.y-a.y), 18); }
+    if (tool === "setsquare") { ctx.moveTo(a.x, a.y); ctx.lineTo(a.x, b.y); ctx.lineTo(b.x, b.y);
+      ctx.closePath(); }
+    if (tool === "arrow") { ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      const ang = Math.atan2(b.y - a.y, b.x - a.x);
+      ctx.beginPath(); ctx.moveTo(b.x, b.y);
+      ctx.lineTo(b.x - 34 * Math.cos(ang - 0.42), b.y - 34 * Math.sin(ang - 0.42));
+      ctx.lineTo(b.x - 34 * Math.cos(ang + 0.42), b.y - 34 * Math.sin(ang + 0.42));
+      ctx.closePath(); ctx.fill(); return; }
+    if ($("fill").checked && tool !== "line" && tool !== "frame") ctx.fill(); else ctx.stroke();
+    if (tool === "frame") label("إطار", (a.x + b.x) / 2, Math.min(a.y, b.y) - 8);
   }
   function drawRuler(a, b) {
     style(); ctx.setLineDash([]);
@@ -309,6 +322,27 @@ if (typeof document !== "undefined") {
 
   canvas.addEventListener("pointerdown", event => {
     const p = pos(event);
+    if (tool === "sticky") {
+      const text = prompt("نص الملاحظة اللاصقة:");
+      if (!text) return;
+      pushHistory();
+      ctx.save(); ctx.fillStyle = "#fde68a"; ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.roundRect(p.x, p.y, 340, 220, 14); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#78350f"; ctx.font = "30px system-ui"; ctx.textAlign = "center";
+      const words = text.split(/\s+/); let line = "", ly = p.y + 58;
+      for (const w of words) { if ((line + " " + w).length > 18) {
+        ctx.fillText(line, p.x + 170, ly); ly += 42; line = w; } else line = (line + " " + w).trim(); }
+      if (line) ctx.fillText(line, p.x + 170, ly);
+      ctx.restore(); save(); return;
+    }
+    if (tool === "laser") {
+      drawing = true; start = p; snapshot = canvas.toDataURL();
+      canvas.setPointerCapture(event.pointerId); return;
+    }
+    if (tool === "lasso") {
+      pushHistory(); drawing = true; start = p; snapshot = canvas.toDataURL();
+      lassoPoints = [p]; canvas.setPointerCapture(event.pointerId); return;
+    }
     if (tool === "text") {
       const text = prompt("اكتب النص أو المعادلة:");
       if (!text) return;
@@ -330,7 +364,7 @@ if (typeof document !== "undefined") {
     pushHistory(); drawing = true; start = p; snapshot = canvas.toDataURL();
     if (tool === "handwriting") hwStroke = [{ ...p, t: event.timeStamp, pressure: event.pressure || 0.5 }];
     canvas.setPointerCapture(event.pointerId); style(); ctx.beginPath(); ctx.moveTo(p.x, p.y);
-    if (tool === "pen" || tool === "eraser" || tool === "handwriting") { ctx.lineTo(p.x + 0.1, p.y + 0.1); ctx.stroke(); }
+    if (["pen","eraser","handwriting","highlighter","calligraphy"].includes(tool)) { ctx.lineTo(p.x + 0.1, p.y + 0.1); ctx.stroke(); }
   });
   canvas.addEventListener("pointermove", event => {
     const p = pos(event);
@@ -340,11 +374,37 @@ if (typeof document !== "undefined") {
       return;
     }
     if (!drawing) return;
-    if (tool === "pen" || tool === "eraser" || tool === "handwriting") {
-      if (tool === "handwriting" && hwStroke) hwStroke.push({ ...p, t: event.timeStamp, pressure: event.pressure || 0.5 });
+    if (tool === "laser") {
+      const snap = snapshot;
+      withSnapshot(snap, () => { ctx.save(); ctx.fillStyle = "rgba(220,38,38,.9)";
+        ctx.shadowColor = "#dc2626"; ctx.shadowBlur = 24;
+        ctx.beginPath(); ctx.arc(p.x, p.y, 13, 0, Math.PI * 2); ctx.fill(); ctx.restore(); });
+      return;
+    }
+    if (tool === "lasso") {
+      lassoPoints.push(p);
+      const snap = snapshot, pts = [...lassoPoints];
+      withSnapshot(snap, () => { ctx.save(); ctx.strokeStyle = "#7c3aed"; ctx.lineWidth = 3;
+        ctx.setLineDash([12, 8]); ctx.beginPath();
+        pts.forEach((q, i) => i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y));
+        ctx.closePath(); ctx.stroke(); ctx.restore(); });
+      return;
+    }
+    if (["pen","eraser","handwriting","highlighter","calligraphy"].includes(tool)) {
+      if (tool === "handwriting" && hwStroke) {
+        const events = event.getCoalescedEvents ? event.getCoalescedEvents() : [event];
+        for (const ev of events.length ? events : [event])
+          hwStroke.push({ ...pos(ev), t: ev.timeStamp, pressure: ev.pressure || 0.5 });
+      }
       ctx.strokeStyle = tool === "eraser" ? "#fff" : color;
-      ctx.lineWidth = tool === "eraser" ? width * 5 : width;
-      ctx.lineTo(p.x, p.y); ctx.stroke();
+      ctx.globalAlpha = tool === "highlighter" ? 0.32 : 1;
+      ctx.lineWidth = tool === "eraser" ? width * 5
+        : tool === "highlighter" ? width * 7
+        : tool === "calligraphy"
+          ? Math.max(1.5, width * 2.6 * Math.abs(Math.sin(Math.atan2(p.y - (start ? start.y : p.y), p.x - (start ? start.x : p.x)) - Math.PI / 4)))
+          : width;
+      ctx.lineTo(p.x, p.y); ctx.stroke(); ctx.globalAlpha = 1;
+      if (tool === "calligraphy") { ctx.beginPath(); ctx.moveTo(p.x, p.y); start = p; }
     } else {
       const a = start, snap = snapshot;
       withSnapshot(snap, () => {
@@ -357,11 +417,19 @@ if (typeof document !== "undefined") {
   function endDraw(event) {
     if (!drawing) return;
     drawing = false;
+    if (tool === "laser") { restore(snapshot); return; }
+    if (tool === "lasso") {
+      lassoSnapshot = snapshot;
+      if (lassoPoints.length > 4) { $("lassoBar").hidden = false;
+        status("حددت منطقة باللاسو — انسخها أو احذفها أو ألغِ."); }
+      return;
+    }
     if (tool === "ruler" && start) status(`المسافة = ${formatNumber(distance(start, pos(event)) / GRID)} وحدة`);
     if (tool === "compass" && start) status(`نصف القطر = ${formatNumber(distance(start, pos(event)) / GRID)} وحدة`);
     if (tool === "handwriting" && hwSession && hwStroke) {
       hwSession.addStroke(hwStroke, { color, width }); hwStroke = null;
       $("hwStatus").textContent = `اتسجلت ${hwSession.strokes.length} ضربة قلم.`;
+      hwShowQuick();
       if ($("hwAuto").checked) { clearTimeout(hwTimer); hwTimer = setTimeout(hwRecognize, 900); }
     }
     setTimeout(save, 60); // انتظر آخر معاينة مرسومة من اللقطة
@@ -405,8 +473,7 @@ if (typeof document !== "undefined") {
     $("hwStatus").textContent = r.isMock
       ? "المحرك التجريبي شغال لأن المتصفح ده ما فيهوش معرّف خط يدوي عربي — اكتب النص الصحيح في المعاينة ثم اختر الاستبدال أو التجميل."
       : `اتعرفنا على النص بثقة تقريبية ${Math.round((r.confidence || 0) * 100)}٪ — راجعه وصححه قبل الاستبدال.`;
-    hwShowPredictions();
-    document.querySelector('[data-panel="handwritingPanel"]').click();
+    hwShowPredictions(); hwShowQuick();
   }
   function hwDrawStrokes(strokes) {
     for (const s of strokes) {
@@ -424,8 +491,27 @@ if (typeof document !== "undefined") {
   }
   $("hwRecognizeBtn").onclick = hwRecognize;
   $("hwText").oninput = hwShowPredictions;
+  function hwShowQuick() {
+    if (!hwSession || !hwSession.strokes.length) { $("hwQuick").hidden = true; return; }
+    $("hwQuickText").textContent = $("hwText").value.trim() ||
+      `${hwSession.strokes.length} ضربة — حسّن أو استبدل`;
+    $("hwQuick").hidden = false;
+  }
+  $("hwQuickBeautify").onclick = () => $("hwBeautifyBtn").click();
+  $("hwQuickReplace").onclick = () => {
+    if (!$("hwText").value.trim()) {
+      document.querySelector('[data-panel="handwritingPanel"]').click();
+      status("اكتب أو صحح النص في المعاينة الأول، وبعدين استبدل");
+      return;
+    }
+    $("hwReplaceBtn").click();
+  };
+  $("hwQuickPanel").onclick = () =>
+    document.querySelector('[data-panel="handwritingPanel"]').click();
   $("hwBeautifyBtn").onclick = () => hwApply(() => {
-    hwSession.beautify({ grid: GRID }); hwDrawStrokes(hwSession.strokes);
+    hwSession.beautify({ grid: GRID, strength: Number($("hwStrength").value) / 100,
+      uniformWidth: $("hwUniform").checked, width });
+    hwDrawStrokes(hwSession.strokes); hwShowQuick();
     status("اتجمّل خطك: تنعيم وتثبيت خط أساس وضبط ميل ومسافات. التراجع يرجع الأصل.");
   });
   $("hwReplaceBtn").onclick = () => {
@@ -443,6 +529,7 @@ if (typeof document !== "undefined") {
     });
   };
   $("hwKeepBtn").onclick = () => { if (hwSession) hwSession.clear(); hwBaseSnapshot = null;
+    $("hwQuick").hidden = true;
     $("hwStatus").textContent = "سبنا الأصل زي ما هو."; };
   $("hwUndoBtn").onclick = undo;
 
@@ -796,6 +883,616 @@ if (typeof document !== "undefined") {
     } catch (err) { status(`تعذر رسم الدالة: ${err.message}`); }
   };
   previewGraph();
+
+
+  /* ---------- درج المزايا + Customize + الأدوات المثبتة ---------- */
+  const PIN_KEY = "math-board-pinned-v1";
+  const toolBtn = t => document.querySelector(`[data-tool="${t}"]`);
+  const panelBtn = id => document.querySelector(`[data-panel="${id}"]`);
+  const PIN_ITEMS = [
+    { id: "pen", label: "✎ قلم", run: () => toolBtn("pen").click() },
+    { id: "eraser", label: "⌫ ممحاة", run: () => toolBtn("eraser").click() },
+    { id: "line", label: "╱ خط", run: () => toolBtn("line").click() },
+    { id: "rect", label: "▭ مستطيل", run: () => toolBtn("rect").click() },
+    { id: "circle", label: "◯ دائرة", run: () => toolBtn("circle").click() },
+    { id: "triangle", label: "△ مثلث", run: () => toolBtn("triangle").click() },
+    { id: "text", label: "T نص", run: () => toolBtn("text").click() },
+    { id: "handwriting", label: "✍ حسّن الخط", run: () => toolBtn("handwriting").click() },
+    { id: "ruler", label: "📏 مسطرة", run: () => toolBtn("ruler").click() },
+    { id: "protractor", label: "📐 منقلة", run: () => toolBtn("protractor").click() },
+    { id: "compass", label: "🧭 بركار", run: () => toolBtn("compass").click() },
+    { id: "shapes", label: "⬟ أشكال بأبعاد", run: () => panelBtn("shapesPanel").click() },
+    { id: "record", label: "⏺ تسجيل", run: () => panelBtn("recordPanel").click() },
+    { id: "camera", label: "📷 كاميرا", run: () => { panelBtn("recordPanel").click(); } },
+    { id: "timer", label: "⏱ مؤقت", run: () => panelBtn("timerPanel").click() },
+    { id: "latex", label: "∑ معادلات", run: () => panelBtn("latexPanel").click() },
+    { id: "import", label: "⬆ استيراد", run: () => panelBtn("importPanel").click() },
+    { id: "focus", label: "🔦 تركيز", run: () => panelBtn("focusPanel").click() },
+    { id: "calc", label: "🧮 حاسبة", run: () => panelBtn("calcPanel").click() },
+    { id: "project", label: "🗂 مشروع", run: () => panelBtn("projectPanel").click() },
+    { id: "teach", label: "🎓 أدوات تدريس", run: () => panelBtn("teachPanel").click() },
+    { id: "insert", label: "▦ جدول ومذكرة", run: () => panelBtn("insertPanel").click() },
+    { id: "export", label: "⬇ تصدير PNG", run: () => exportPng() },
+  ];
+  const PIN_IDS = PIN_ITEMS.map(i => i.id);
+  const BF = window.BoardFeatures;
+  let pinned = BF ? BF.parsePinned(localStorage.getItem(PIN_KEY), PIN_IDS) : [];
+  function renderPinned() {
+    const bar = $("pinnedBar"); bar.innerHTML = "";
+    for (const id of pinned) {
+      const item = PIN_ITEMS.find(i => i.id === id);
+      if (!item) continue;
+      const b = document.createElement("button");
+      b.textContent = item.label; b.dataset.pin = id;
+      b.onclick = () => { item.run(); $("featuresDrawer").hidden = true; };
+      bar.appendChild(b);
+    }
+    document.querySelectorAll("#customizeList input").forEach(cb => {
+      cb.checked = pinned.includes(cb.value);
+    });
+  }
+  function savePinned() {
+    try { localStorage.setItem(PIN_KEY, BF.serializePinned(pinned, PIN_IDS)); } catch { /* اختياري */ }
+    renderPinned();
+  }
+  const customizeList = $("customizeList");
+  PIN_ITEMS.forEach(item => {
+    const label = document.createElement("label");
+    const cb = document.createElement("input");
+    cb.type = "checkbox"; cb.value = item.id;
+    cb.onchange = () => { pinned = BF.togglePinned(pinned, item.id, PIN_IDS); savePinned();
+      status(cb.checked ? `اتثبتت «${item.label}» في الشريط الأساسي` : `اتشالت «${item.label}» من الشريط الأساسي`); };
+    label.append(cb, document.createTextNode(item.label));
+    customizeList.appendChild(label);
+  });
+  $("customizeReset").onclick = () => { pinned = [...BF.DEFAULT_PINNED]; savePinned();
+    status("رجعنا الأدوات المثبتة للافتراضي."); };
+  $("featuresBtn").onclick = () => { $("featuresDrawer").hidden = !$("featuresDrawer").hidden; };
+  $("drawerClose").onclick = () => { $("featuresDrawer").hidden = true; };
+  $("customizeBtn").onclick = () => {
+    $("featuresDrawer").hidden = true;
+    const panel = $("customizePanel"), was = panel.hidden;
+    document.querySelectorAll(".panel").forEach(p => { p.hidden = true; });
+    panel.hidden = !was;
+  };
+  document.querySelectorAll("[data-panel]").forEach(btn =>
+    btn.addEventListener("click", () => { $("featuresDrawer").hidden = true; }));
+  renderPinned();
+
+  /* ---------- خلفيات السبورة ---------- */
+  $("bgSelect").onchange = e => {
+    const mode = e.target.value;
+    $("grid").checked = mode === "grid";
+    pushHistory();
+    const snap = canvas.toDataURL();
+    withSnapshot(snap, () => {
+      ctx.save(); ctx.strokeStyle = "rgba(99,102,241,.35)"; ctx.fillStyle = "rgba(99,102,241,.45)";
+      ctx.lineWidth = 1.5;
+      if (mode === "lined") for (let y = GRID; y < canvas.height; y += GRID) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke(); }
+      if (mode === "dots") for (let x = GRID; x < canvas.width; x += GRID)
+        for (let y = GRID; y < canvas.height; y += GRID) {
+          ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill(); }
+      ctx.restore(); save();
+    });
+    status(mode === "plain" ? "خلفية بيضاء للصفحات الجديدة والمسح." : "اتطبقت الخلفية على الصفحة.");
+  };
+
+  /* ---------- أشكال بأبعاد دقيقة ---------- */
+  let lastShape = null, shapePlaceArmed = false;
+  function shapeParams() {
+    return { mode: $("shapeCircleMode").value,
+      radius: $("shapeType").value === "polygon" ? $("shapePolyRadius").value : $("shapeRadius").value,
+      diameter: $("shapeDiameter").value, width: $("shapeWidth").value,
+      height: $("shapeType").value === "triangle" ? $("shapeTriHeight").value : $("shapeHeight").value,
+      base: $("shapeBase").value, length: $("shapeLength").value,
+      angle: $("shapeAngle").value, sides: $("shapeSides").value };
+  }
+  function drawExactShape(type, params, scale, center) {
+    const g = BF.shapeGeometry(type, params, scale);
+    style(); ctx.beginPath();
+    if (type === "circle") ctx.arc(center.x, center.y, g.radiusPx, 0, Math.PI * 2);
+    else g.points.forEach((p, i) => i ? ctx.lineTo(center.x + p.x, center.y + p.y)
+      : ctx.moveTo(center.x + p.x, center.y + p.y));
+    if (type !== "line") ctx.closePath();
+    if ($("fill").checked && type !== "line") ctx.fill(); else ctx.stroke();
+    if (type === "circle" || type === "polygon") { // نصف قطر توضيحي
+      ctx.save(); ctx.setLineDash([8, 8]); ctx.beginPath();
+      ctx.moveTo(center.x, center.y); ctx.lineTo(center.x + g.radiusPx, center.y);
+      ctx.stroke(); ctx.restore(); dot(center);
+    }
+    for (const l of g.labels) label(l.text, center.x + l.dx, center.y + l.dy);
+    return g;
+  }
+  function placeShape(center) {
+    const type = $("shapeType").value, params = shapeParams(),
+      scale = Number($("shapeScale").value) || 40;
+    pushHistory();
+    const before = canvas.toDataURL();
+    try {
+      const g = drawExactShape(type, params, scale, center);
+      lastShape = { type, params, scale, center, before };
+      $("shapeStatus").textContent = `اترسم ${type} بدقة: ${g.labels.map(l => l.text).join(" · ")}`;
+      status("اترسم الشكل بالأبعاد المطلوبة ✓");
+      save();
+    } catch (err) { $("shapeStatus").textContent = `تعذر الرسم: ${err.message}`; }
+  }
+  $("shapeType").onchange = e => {
+    document.querySelectorAll("[data-shape-fields]").forEach(div => {
+      div.hidden = !div.dataset.shapeFields.split(" ").includes(e.target.value);
+    });
+  };
+  $("shapeDrawBtn").onclick = () => placeShape({ x: canvas.width / 2, y: canvas.height / 2 });
+  $("shapePlaceBtn").onclick = () => { shapePlaceArmed = true;
+    status("انقر على السبورة في المكان اللي عايز مركز الشكل فيه."); };
+  $("shapeUpdateBtn").onclick = () => {
+    if (!lastShape) { $("shapeStatus").textContent = "ارسم شكلًا الأول وبعدين عدّل أبعاده."; return; }
+    const { center, before } = lastShape;
+    const type = $("shapeType").value, params = shapeParams(),
+      scale = Number($("shapeScale").value) || 40;
+    pushHistory();
+    withSnapshot(before, () => {
+      try {
+        const g = drawExactShape(type, params, scale, center);
+        lastShape = { type, params, scale, center, before };
+        $("shapeStatus").textContent = `اتحدث الشكل: ${g.labels.map(l => l.text).join(" · ")}`;
+        save();
+      } catch (err) { $("shapeStatus").textContent = `تعذر التحديث: ${err.message}`; }
+    });
+  };
+  canvas.addEventListener("pointerdown", event => {
+    if (!shapePlaceArmed) return;
+    shapePlaceArmed = false;
+    placeShape(pos(event));
+  }, true);
+
+  /* ---------- ساعة إيقاف ---------- */
+  let swState = { accumulatedMs: 0, runningSince: null }, swId = null;
+  function showStopwatch() {
+    const text = BF.formatStopwatch(BF.stopwatchElapsed(swState, performance.now()));
+    $("stopwatchDisplay").textContent = text;
+    if (swState.runningSince) { $("timerBadge").hidden = false;
+      $("timerBadge").textContent = `⏱ ${text}`; }
+  }
+  $("swStart").onclick = () => {
+    if (swState.runningSince) return;
+    swState.runningSince = performance.now();
+    swId = setInterval(showStopwatch, 100); showStopwatch();
+  };
+  $("swPause").onclick = () => {
+    swState = { accumulatedMs: BF.stopwatchElapsed(swState, performance.now()), runningSince: null };
+    if (swId) clearInterval(swId); swId = null; showStopwatch();
+  };
+  $("swReset").onclick = () => {
+    swState = { accumulatedMs: 0, runningSince: null };
+    if (swId) clearInterval(swId); swId = null;
+    $("timerBadge").hidden = true; showStopwatch();
+  };
+  showStopwatch();
+
+  /* ---------- تسجيل السبورة ---------- */
+  let recorder = null, recChunks = [], recStream = null, recStartedAt = 0, recTick = null;
+  $("recStartBtn").onclick = async () => {
+    if (recorder) return;
+    if (!canvas.captureStream || typeof MediaRecorder === "undefined") {
+      $("recStatus").textContent = "المتصفح ده لا يدعم تسجيل الكانفس (MediaRecorder). جرّب Chrome أو Edge.";
+      return;
+    }
+    try {
+      const tracks = [...canvas.captureStream(30).getVideoTracks()];
+      if ($("recMic").checked) {
+        const mic = await navigator.mediaDevices.getUserMedia({ audio: true });
+        tracks.push(...mic.getAudioTracks());
+      }
+      recStream = new MediaStream(tracks);
+      const mime = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"]
+        .find(m => MediaRecorder.isTypeSupported(m));
+      recorder = new MediaRecorder(recStream, mime ? { mimeType: mime } : undefined);
+      recChunks = [];
+      recorder.ondataavailable = e => { if (e.data.size) recChunks.push(e.data); };
+      recorder.onstop = () => {
+        const blob = new Blob(recChunks, { type: "video/webm" });
+        const url = URL.createObjectURL(blob);
+        download(url, `math-board-lesson-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.webm`);
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+        $("recStatus").textContent = `خلص التسجيل ونزل ملف WebM بحجم ${(blob.size / 1048576).toFixed(1)} ميجا ✓`;
+        recorder = null;
+        if (recStream) recStream.getTracks().forEach(t => t.stop());
+        recStream = null; clearInterval(recTick);
+        $("recBadge").hidden = true;
+        $("recStartBtn").disabled = false; $("recStopBtn").disabled = true;
+      };
+      recorder.start(1000);
+      recStartedAt = Date.now();
+      $("recBadge").hidden = false;
+      const tick = () => { $("recBadge").textContent =
+        `⏺ ${formatTimer((Date.now() - recStartedAt) / 1000)}`; };
+      tick(); recTick = setInterval(tick, 500);
+      $("recStartBtn").disabled = true; $("recStopBtn").disabled = false;
+      $("recStatus").textContent = $("recMic").checked
+        ? "بيسجل السبورة والصوت دلوقتي…" : "بيسجل السبورة دلوقتي (من غير صوت)…";
+    } catch (err) {
+      $("recStatus").textContent = `تعذر بدء التسجيل: ${err.message}. لو رفضت إذن المايك، شيل علامة الصوت وجرّب تاني.`;
+      recorder = null;
+    }
+  };
+  $("recStopBtn").onclick = () => { if (recorder && recorder.state !== "inactive") recorder.stop(); };
+
+  /* ---------- الكاميرا ---------- */
+  let cameraStream = null;
+  $("cameraStartBtn").onclick = async () => {
+    if (cameraStream) { $("cameraBox").hidden = false; return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      $("cameraStatus").textContent = "المتصفح ده لا يدعم الكاميرا هنا (لازم HTTPS وإذن كاميرا).";
+      return;
+    }
+    try {
+      cameraStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      $("cameraVideo").srcObject = cameraStream;
+      $("cameraBox").hidden = false;
+      $("cameraStartBtn").disabled = true; $("cameraStopBtn").disabled = false;
+      $("cameraStatus").textContent = "الكاميرا شغالة — اسحب المعاينة لأي مكان، أو خد لقطة على السبورة.";
+    } catch (err) {
+      $("cameraStatus").textContent = `تعذر تشغيل الكاميرا: ${err.message}. اتأكد من إذن الكاميرا للموقع.`;
+    }
+  };
+  function stopCamera() {
+    if (cameraStream) cameraStream.getTracks().forEach(t => t.stop());
+    cameraStream = null; $("cameraVideo").srcObject = null;
+    $("cameraBox").hidden = true;
+    $("cameraStartBtn").disabled = false; $("cameraStopBtn").disabled = true;
+    $("cameraStatus").textContent = "الكاميرا واقفة.";
+  }
+  $("cameraStopBtn").onclick = stopCamera;
+  $("cameraHideBtn").onclick = () => { $("cameraBox").hidden = true; };
+  $("cameraSnapBtn").onclick = () => {
+    const v = $("cameraVideo");
+    if (!v.videoWidth) { status("الكاميرا لسه ما جابتش صورة."); return; }
+    pushHistory();
+    const w = 480, h = w * v.videoHeight / v.videoWidth;
+    ctx.save();
+    ctx.beginPath(); ctx.roundRect(canvas.width - w - 30, canvas.height - h - 30, w, h, 18); ctx.clip();
+    ctx.drawImage(v, canvas.width - w - 30, canvas.height - h - 30, w, h);
+    ctx.restore(); save();
+    status("اتاخدت لقطة الكاميرا على السبورة ✓");
+  };
+  $("cameraBox").addEventListener("pointerdown", e => {
+    if (e.target.closest("button")) return;
+    e.preventDefault();
+    const box = $("cameraBox"), wrapRect = wrap.getBoundingClientRect(),
+      r = box.getBoundingClientRect();
+    const offX = e.clientX - r.left, offY = e.clientY - r.top;
+    box.style.insetInlineEnd = "auto"; box.style.bottom = "auto";
+    const move = ev => {
+      box.style.left = `${Math.max(0, Math.min(wrapRect.width - r.width, ev.clientX - wrapRect.left - offX))}px`;
+      box.style.top = `${Math.max(0, Math.min(wrapRect.height - r.height, ev.clientY - wrapRect.top - offY))}px`;
+    };
+    const up = () => { window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up); };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  });
+
+
+  /* ---------- لاسو: نسخ/حذف التحديد ---------- */
+  function lassoPath(g) {
+    g.beginPath();
+    lassoPoints.forEach((q, i) => i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y));
+    g.closePath();
+  }
+  $("lassoCancel").onclick = () => { $("lassoBar").hidden = true;
+    if (lassoSnapshot) restore(lassoSnapshot); lassoPoints = []; };
+  $("lassoDelete").onclick = () => {
+    $("lassoBar").hidden = true;
+    const snap = lassoSnapshot, pts = [...lassoPoints];
+    withSnapshot(snap, () => { ctx.save(); lassoPoints = pts; lassoPath(ctx);
+      ctx.clip(); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.restore(); save(); status("اتحذف تحديد اللاسو."); });
+    lassoPoints = [];
+  };
+  $("lassoCopy").onclick = () => {
+    $("lassoBar").hidden = true;
+    const snap = lassoSnapshot, pts = [...lassoPoints];
+    const img = new Image();
+    img.onload = () => {
+      blank(); ctx.drawImage(img, 0, 0);
+      const off = document.createElement("canvas");
+      off.width = canvas.width; off.height = canvas.height;
+      const g = off.getContext("2d");
+      lassoPoints = pts; lassoPath(g); g.clip(); g.drawImage(img, 0, 0);
+      ctx.drawImage(off, 70, 70); save();
+      status("اتنسخ تحديد اللاسو بجانب الأصل ✓");
+    };
+    img.src = snap; lassoPoints = [];
+  };
+
+  /* ---------- عرض: ملء شاشة / بورتريه / عدسة / أقلام مفضلة ---------- */
+  $("fullscreenBtn").onclick = () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen().catch(() =>
+      status("المتصفح رفض ملء الشاشة."));
+  };
+  $("portraitBtn").onclick = () => {
+    pushHistory();
+    const snap = canvas.toDataURL();
+    const img = new Image();
+    img.onload = () => {
+      const w = canvas.width, h = canvas.height;
+      canvas.width = h; canvas.height = w;
+      canvas.style.aspectRatio = `${h}/${w}`;
+      blank();
+      const scale = Math.min(canvas.width / w, canvas.height / h);
+      ctx.drawImage(img, (canvas.width - w * scale) / 2, (canvas.height - h * scale) / 2,
+        w * scale, h * scale);
+      save();
+      status(canvas.height > canvas.width ? "وضع بورتريه ▯" : "وضع أفقي ▭");
+    };
+    img.src = snap;
+  };
+  let magnifierOn = false;
+  $("magnifierBtn").onclick = () => {
+    magnifierOn = !magnifierOn;
+    $("magnifier").hidden = !magnifierOn;
+    $("magnifierBtn").classList.toggle("active", magnifierOn);
+    status(magnifierOn ? "العدسة شغالة — حرّك المؤشر فوق السبورة." : "العدسة واقفة.");
+  };
+  wrap.addEventListener("pointermove", e => {
+    if (!magnifierOn) return;
+    const r = canvas.getBoundingClientRect(), mag = $("magnifier");
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    mag.style.left = `${Math.min(wrap.clientWidth - 230, Math.max(0, x + 24))}px`;
+    mag.style.top = `${Math.max(0, y - 240)}px`;
+    const sx = x * canvas.width / r.width, sy = y * canvas.height / r.height;
+    const g = mag.getContext("2d");
+    g.fillStyle = "#fff"; g.fillRect(0, 0, 220, 220);
+    g.drawImage(canvas, sx - 55, sy - 55, 110, 110, 0, 0, 220, 220);
+  });
+  const FAV_KEY = "math-board-fav-pens-v1";
+  function renderFavPens() {
+    let favs = [];
+    try { favs = JSON.parse(localStorage.getItem(FAV_KEY)) || []; } catch { favs = []; }
+    const box = $("favPens"); box.innerHTML = "";
+    favs.slice(0, 6).forEach((f, i) => {
+      const b = document.createElement("button");
+      b.textContent = `★ قلم ${i + 1}`;
+      b.style.borderColor = f.color; b.style.color = f.color;
+      b.onclick = () => { color = f.color; width = clampWidth(f.width);
+        $("customColor").value = f.color; $("width").value = width;
+        $("widthValue").textContent = width;
+        status(`اتفعّل القلم المفضل ${i + 1}.`); };
+      box.appendChild(b);
+    });
+  }
+  $("favPenSave").onclick = () => {
+    let favs = [];
+    try { favs = JSON.parse(localStorage.getItem(FAV_KEY)) || []; } catch { favs = []; }
+    favs.unshift({ color, width });
+    try { localStorage.setItem(FAV_KEY, JSON.stringify(favs.slice(0, 6))); } catch { /* اختياري */ }
+    renderFavPens(); status("اتحفظ القلم الحالي في المفضلة ★");
+  };
+  renderFavPens();
+  $("axesBtn").onclick = () => {
+    pushHistory(); style();
+    const cx = canvas.width / 2, cy = canvas.height / 2;
+    ctx.save(); ctx.strokeStyle = "#475569"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(60, cy); ctx.lineTo(canvas.width - 60, cy);
+    ctx.moveTo(cx, 40); ctx.lineTo(cx, canvas.height - 40); ctx.stroke();
+    ctx.font = "bold 30px system-ui"; ctx.fillStyle = "#475569";
+    for (let x = cx + GRID; x < canvas.width - 60; x += GRID) {
+      ctx.beginPath(); ctx.moveTo(x, cy - 9); ctx.lineTo(x, cy + 9); ctx.stroke();
+      ctx.fillText(String((x - cx) / GRID), x - 8, cy + 38); }
+    for (let x = cx - GRID; x > 60; x -= GRID) {
+      ctx.beginPath(); ctx.moveTo(x, cy - 9); ctx.lineTo(x, cy + 9); ctx.stroke();
+      ctx.fillText(String((x - cx) / GRID), x - 14, cy + 38); }
+    for (let y = cy - GRID; y > 40; y -= GRID) {
+      ctx.beginPath(); ctx.moveTo(cx - 9, y); ctx.lineTo(cx + 9, y); ctx.stroke();
+      ctx.fillText(String((cy - y) / GRID), cx + 14, y + 8); }
+    for (let y = cy + GRID; y < canvas.height - 40; y += GRID) {
+      ctx.beginPath(); ctx.moveTo(cx - 9, y); ctx.lineTo(cx + 9, y); ctx.stroke();
+      ctx.fillText(String((cy - y) / GRID), cx + 14, y + 8); }
+    ctx.fillText("x", canvas.width - 52, cy - 16); ctx.fillText("y", cx + 16, 66);
+    ctx.restore(); save(); status("اترسمت محاور الإحداثيات.");
+  };
+
+  /* ---------- أدوات تدريس ---------- */
+  function drawCenteredTitle(text, y) {
+    ctx.save(); ctx.fillStyle = color; ctx.font = "bold 44px system-ui";
+    ctx.textAlign = "center"; ctx.fillText(text, canvas.width / 2, y); ctx.restore();
+  }
+  function drawClock(h, m, hideAnswer) {
+    pushHistory();
+    const a = BF.clockAngles(h, m), cx = canvas.width / 2, cy = canvas.height / 2, r = 300;
+    ctx.save(); style();
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill(); ctx.lineWidth = 8; ctx.stroke();
+    ctx.fillStyle = color; ctx.font = "bold 44px system-ui"; ctx.textAlign = "center";
+    for (let n = 1; n <= 12; n++) {
+      const ang = n * Math.PI / 6 - Math.PI / 2;
+      ctx.fillText(String(n), cx + Math.cos(ang) * (r - 52), cy + Math.sin(ang) * (r - 52) + 15);
+    }
+    const hand = (deg, len, w) => { const ang = deg * Math.PI / 180 - Math.PI / 2;
+      ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(ang) * len, cy + Math.sin(ang) * len); ctx.stroke(); };
+    hand(a.hourDeg, r * 0.52, 14); hand(a.minuteDeg, r * 0.78, 9);
+    dot({ x: cx, y: cy }); ctx.restore();
+    drawCenteredTitle(hideAnswer ? "كم الساعة؟" : a.digital, cy + r + 80);
+    save();
+    $("clockStatus").textContent = hideAnswer
+      ? "وقت عشوائي مرسوم والإجابة مخفية — اسأل الطلبة: كم الساعة؟"
+      : `الساعة ${a.digital} مرسومة على السبورة.`;
+  }
+  $("clockDraw").onclick = () => drawClock($("clockH").value, $("clockM").value, false);
+  $("clockRandom").onclick = () => {
+    const h = 1 + Math.floor(Math.random() * 12), m = Math.floor(Math.random() * 12) * 5;
+    $("clockH").value = h; $("clockM").value = m; drawClock(h, m, true);
+  };
+  $("fracDraw").onclick = () => {
+    try {
+      const num = Math.round(Number($("fracNum").value)), den = Math.round(Number($("fracDen").value));
+      const simple = BF.simplifyFraction(num, den);
+      pushHistory(); style();
+      const x0 = canvas.width / 2 - 420, y0 = 300, w = 840, h = 110;
+      for (let i = 0; i < den; i++) {
+        ctx.beginPath(); ctx.rect(x0 + i * w / den, y0, w / den, h);
+        if (i < Math.min(num, den)) { ctx.save(); ctx.globalAlpha = .45; ctx.fill(); ctx.restore(); }
+        ctx.stroke();
+      }
+      const cx = canvas.width / 2, cy = 680, r = 170;
+      for (let i = 0; i < den; i++) {
+        const a1 = -Math.PI / 2 + i * 2 * Math.PI / den, a2 = -Math.PI / 2 + (i + 1) * 2 * Math.PI / den;
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, r, a1, a2); ctx.closePath();
+        if (i < Math.min(num, den)) { ctx.save(); ctx.globalAlpha = .45; ctx.fill(); ctx.restore(); }
+        ctx.stroke();
+      }
+      drawCenteredTitle(`${num}/${den}` +
+        (simple.num !== num || simple.den !== den ? ` = ${simple.num}/${simple.den}` : "") +
+        ` = ${formatNumber(simple.value)}`, 220);
+      save(); status("اترسم الكسر شريطًا ودائرة.");
+    } catch (err) { status(`تعذر رسم الكسر: ${err.message}`); }
+  };
+  $("wheelSpin").onclick = () => {
+    try {
+      const items = $("wheelItems").value.split(/\n|,/).map(s => s.trim()).filter(Boolean);
+      const pick = BF.spinnerPick(items, Math.random());
+      pushHistory(); style();
+      const cx = canvas.width / 2, cy = canvas.height / 2, r = 320;
+      const cols = ["#f59e0b", "#22c55e", "#3b82f6", "#ef4444", "#a855f7", "#06b6d4", "#ec4899", "#84cc16"];
+      items.forEach((item, i) => {
+        const a1 = -Math.PI / 2 + i * 2 * Math.PI / items.length;
+        const a2 = -Math.PI / 2 + (i + 1) * 2 * Math.PI / items.length;
+        ctx.save(); ctx.fillStyle = cols[i % cols.length];
+        ctx.globalAlpha = i === pick.index ? 1 : .45;
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, r, a1, a2); ctx.closePath();
+        ctx.fill(); ctx.restore();
+        const mid = (a1 + a2) / 2;
+        ctx.save(); ctx.fillStyle = "#111827"; ctx.font = "bold 34px system-ui";
+        ctx.textAlign = "center";
+        ctx.fillText(item, cx + Math.cos(mid) * r * .62, cy + Math.sin(mid) * r * .62);
+        ctx.restore();
+      });
+      drawCenteredTitle(`النتيجة: ${pick.item}`, cy + r + 76);
+      save();
+      $("wheelStatus").textContent = `العجلة اختارت: ${pick.item}`;
+    } catch (err) { $("wheelStatus").textContent = err.message; }
+  };
+  $("diceBtn").onclick = () => {
+    const v = 1 + Math.floor(Math.random() * 6);
+    pushHistory();
+    const cx = canvas.width / 2, cy = canvas.height / 2, s = 260;
+    ctx.save(); ctx.fillStyle = "#fff"; ctx.strokeStyle = color; ctx.lineWidth = 8;
+    ctx.beginPath(); ctx.roundRect(cx - s / 2, cy - s / 2, s, s, 36); ctx.fill(); ctx.stroke();
+    const spots = { 1: [[0,0]], 2: [[-1,-1],[1,1]], 3: [[-1,-1],[0,0],[1,1]],
+      4: [[-1,-1],[1,-1],[-1,1],[1,1]], 5: [[-1,-1],[1,-1],[0,0],[-1,1],[1,1]],
+      6: [[-1,-1],[1,-1],[-1,0],[1,0],[-1,1],[1,1]] }[v];
+    ctx.fillStyle = color;
+    spots.forEach(([dx, dy]) => { ctx.beginPath();
+      ctx.arc(cx + dx * 72, cy + dy * 72, 27, 0, Math.PI * 2); ctx.fill(); });
+    ctx.restore(); save();
+    $("wheelStatus").textContent = `النرد طلع: ${v}`;
+  };
+  const parseNums = text => String(text).split(/[\s,،]+/).map(Number).filter(Number.isFinite);
+  $("balanceDraw").onclick = () => {
+    const left = parseNums($("balanceL").value), right = parseNums($("balanceR").value);
+    const b = BF.balanceCompare(left, right);
+    pushHistory(); style();
+    const cx = canvas.width / 2, cy = 430, tilt = b.tilt * 0.13;
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(tilt);
+    ctx.lineWidth = 10; ctx.beginPath(); ctx.moveTo(-430, 0); ctx.lineTo(430, 0); ctx.stroke();
+    [-430, 430].forEach(x => { ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x - 95, 150);
+      ctx.moveTo(x, 0); ctx.lineTo(x + 95, 150); ctx.stroke();
+      ctx.beginPath(); ctx.arc(x, 150, 105, 0, Math.PI); ctx.stroke(); });
+    ctx.restore();
+    ctx.save(); style(); ctx.lineWidth = 12;
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx, cy + 300); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx - 170, cy + 310); ctx.lineTo(cx + 170, cy + 310); ctx.stroke();
+    ctx.restore();
+    label(left.join(" + ") || "0", cx - 430, cy + 90);
+    label(right.join(" + ") || "0", cx + 430, cy + 90);
+    drawCenteredTitle(`${b.left} ${b.sign} ${b.right}`, 240);
+    save(); status(`الميزان: ${b.left} ${b.sign} ${b.right}`);
+  };
+  $("placeDraw").onclick = () => {
+    const n = Math.abs(Math.round(Number($("placeNum").value) || 0));
+    const parts = BF.placeValueParts(n);
+    pushHistory();
+    drawCenteredTitle(String(n), 220);
+    const cols = ["#ef4444", "#f59e0b", "#22c55e", "#3b82f6", "#a855f7", "#06b6d4", "#ec4899"];
+    const boxW = Math.min(230, 1300 / Math.max(1, parts.length));
+    let x = canvas.width / 2 - boxW * parts.length / 2;
+    parts.forEach((part, i) => {
+      ctx.save();
+      ctx.fillStyle = cols[i % cols.length]; ctx.globalAlpha = .2;
+      ctx.beginPath(); ctx.roundRect(x + 6, 300, boxW - 12, 300, 18); ctx.fill();
+      ctx.globalAlpha = 1; ctx.strokeStyle = cols[i % cols.length]; ctx.lineWidth = 5; ctx.stroke();
+      ctx.fillStyle = "#172554"; ctx.textAlign = "center";
+      ctx.font = "bold 92px system-ui"; ctx.fillText(String(part.digit), x + boxW / 2, 430);
+      ctx.font = "bold 30px system-ui"; ctx.fillText(part.place, x + boxW / 2, 500);
+      ctx.font = "26px system-ui"; ctx.fillText(String(part.value), x + boxW / 2, 552);
+      ctx.restore(); x += boxW;
+    });
+    drawCenteredTitle(parts.filter(p => p.value).map(p => p.value).join(" + ") || "0", 700);
+    save(); status("اتعرضت القيمة المكانية على السبورة.");
+  };
+  $("statsDraw").onclick = () => {
+    try {
+      const values = parseNums($("statsInput").value);
+      const st = BF.statsSummary(values);
+      pushHistory();
+      drawCenteredTitle(`الأرقام: ${values.join(" ، ")}`, 240);
+      const rows = [["العدد", st.count], ["المجموع", st.sum],
+        ["المتوسط", formatNumber(st.mean)], ["الوسيط", formatNumber(st.median)],
+        ["المنوال", st.mode.length ? st.mode.join(" ، ") : "لا يوجد"],
+        ["الأصغر", st.min], ["الأكبر", st.max], ["المدى", st.range]];
+      rows.forEach(([k, v], i) => {
+        label(`${k} = ${v}`, canvas.width / 2 + (i % 2 ? -330 : 330), 370 + Math.floor(i / 2) * 105);
+      });
+      save();
+      $("statsStatus").textContent =
+        `المتوسط ${formatNumber(st.mean)}، الوسيط ${formatNumber(st.median)}، المدى ${st.range}.`;
+    } catch (err) { $("statsStatus").textContent = err.message; }
+  };
+  $("tableDraw").onclick = () => {
+    const g = BF.tableGeometry($("tableRows").value, $("tableCols").value);
+    pushHistory(); style();
+    const x0 = canvas.width / 2 - g.width / 2, y0 = canvas.height / 2 - g.height / 2;
+    ctx.save(); ctx.lineWidth = 4;
+    for (let r = 0; r <= g.rows; r++) { ctx.beginPath();
+      ctx.moveTo(x0, y0 + r * g.cellH); ctx.lineTo(x0 + g.width, y0 + r * g.cellH); ctx.stroke(); }
+    for (let c = 0; c <= g.cols; c++) { ctx.beginPath();
+      ctx.moveTo(x0 + c * g.cellW, y0); ctx.lineTo(x0 + c * g.cellW, y0 + g.height); ctx.stroke(); }
+    ctx.globalAlpha = .14; ctx.fillRect(x0, y0, g.width, g.cellH); ctx.restore();
+    save(); status(`اترسم جدول ${g.rows}×${g.cols}.`);
+  };
+  $("memoAdd").onclick = () => {
+    save();
+    const off = document.createElement("canvas");
+    off.width = 1240; off.height = 1754; // A4 portrait ratio
+    const g = off.getContext("2d");
+    g.fillStyle = "#fff"; g.fillRect(0, 0, off.width, off.height);
+    g.strokeStyle = "#c7d2fe"; g.lineWidth = 2;
+    for (let y = 300; y < off.height - 90; y += 72) {
+      g.beginPath(); g.moveTo(90, y); g.lineTo(off.width - 90, y); g.stroke(); }
+    g.fillStyle = "#312e81"; g.textAlign = "center";
+    g.font = "bold 54px system-ui";
+    g.fillText($("memoTitle").value || "ورقة عمل", off.width / 2, 120);
+    g.font = "30px system-ui"; g.fillStyle = "#64748b";
+    g.fillText(new Date().toLocaleDateString("ar-EG"), off.width / 2, 185);
+    g.textAlign = "right"; g.fillText("الاسم: ____________________", off.width - 90, 245);
+    const page = createPage();
+    // تُعرض المذكرة داخل صفحة السبورة الحالية الأبعاد مع الحفاظ على نسبتها
+    const board = document.createElement("canvas");
+    board.width = canvas.width; board.height = canvas.height;
+    const bg = board.getContext("2d");
+    bg.fillStyle = "#fff"; bg.fillRect(0, 0, board.width, board.height);
+    const scale = Math.min(board.width / off.width, board.height / off.height);
+    bg.drawImage(off, (board.width - off.width * scale) / 2,
+      (board.height - off.height * scale) / 2, off.width * scale, off.height * scale);
+    page.image = board.toDataURL("image/png");
+    pages.push(page); current = pages.length - 1;
+    renderPage(); setTimeout(save, 80);
+    status("اتضافت صفحة مذكرة A4 جديدة.");
+  };
 
   const restored = parseState(localStorage.getItem(STORAGE_KEY));
   if (restored) { pages = restored.pages; current = restored.current; }

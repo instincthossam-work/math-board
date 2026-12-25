@@ -114,5 +114,22 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     const l = s.replacementLayout("محمد يلعب في الحديقة");
     assert.strictEqual(l.x, 500); assert.ok(l.fontSize >= 24 && l.fontSize <= 72);
   });
+  check("resample equal spacing keeps endpoints", () => {
+    const pts = H.resampleStroke([{x:0,y:0,t:0},{x:100,y:0,t:10}], 25);
+    assert.strictEqual(pts.length, 5);
+    assert.strictEqual(pts[4].x, 100);
+  });
+  check("beautify uniform width + tiny gap expansion", () => {
+    const strokes = [stroke([[0,100],[40,140]]), stroke([[46,100],[86,140]])];
+    strokes[0].width = 3; strokes[1].width = 9;
+    const out = H.beautifyStrokes(strokes, { grid: 40, uniformWidth: true, width: 5 });
+    assert.ok(out.every(s => s.width === 5));
+    assert.ok(H.strokeBounds(out).width > H.strokeBounds(strokes).width);
+  });
+  check("line grouping by center for dotted letters", () => {
+    const lines = H.groupStrokesIntoLines([
+      stroke([[0,100],[60,150]]), stroke([[90,72],[96,80]]), stroke([[0,320],[60,370]])]);
+    assert.strictEqual(lines.length, 2);
+  });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });

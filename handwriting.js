@@ -18,21 +18,57 @@ function normalizeStroke(points) {
   return out;
 }
 
-/* تنعيم اهتزاز القلم: متوسط متحرك موزون مع تثبيت الطرفين */
-function smoothStroke(points, strength = 0.55) {
+/* إعادة أخذ عينات متساوية المسافة: حساسية ثابتة مهما اختلفت سرعة القلم */
+function resampleStroke(points, spacing = 6) {
   const pts = normalizeStroke(points);
+  if (pts.length < 2) return pts;
+  const out = [pts[0]];
+  let prev = pts[0], carry = 0;
+  for (let i = 1; i < pts.length; i++) {
+    let a = prev; const b = pts[i];
+    let d = Math.hypot(b.x - a.x, b.y - a.y);
+    while (carry + d >= spacing && d > 0) {
+      const t = (spacing - carry) / d;
+      const q = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t,
+        t: b.t, pressure: b.pressure };
+      out.push(q); a = q; d = Math.hypot(b.x - a.x, b.y - a.y); carry = 0;
+    }
+    carry += d; prev = b;
+  }
+  const last = pts[pts.length - 1];
+  if (Math.hypot(last.x - out[out.length - 1].x, last.y - out[out.length - 1].y) > 1) out.push(last);
+  else out[out.length - 1] = last;
+  return out;
+}
+
+/* تنعيم: إعادة عينات + قطع زوايا Chaikin ممزوج بالأصل بقوة قابلة للضبط،
+   مع تثبيت الطرفين حتى لا تنكمش الحروف */
+function smoothStroke(points, strength = 0.55) {
+  const pts = resampleStroke(points, 6);
   if (pts.length < 3) return pts;
   const k = hwClamp(strength, 0, 0.95);
   let cur = pts;
   for (let pass = 0; pass < 2; pass++) {
-    cur = cur.map((p, i) => {
-      if (i === 0 || i === cur.length - 1) return { ...p };
-      const a = cur[i - 1], b = cur[i + 1];
-      return { ...p, x: p.x + ((a.x + b.x) / 2 - p.x) * k,
-        y: p.y + ((a.y + b.y) / 2 - p.y) * k };
-    });
+    const next = [cur[0]];
+    for (let i = 0; i < cur.length - 1; i++) {
+      const a = cur[i], b = cur[i + 1];
+      next.push({ ...a, x: a.x * 0.75 + b.x * 0.25, y: a.y * 0.75 + b.y * 0.25 });
+      next.push({ ...b, x: a.x * 0.25 + b.x * 0.75, y: a.y * 0.25 + b.y * 0.75 });
+    }
+    next.push(cur[cur.length - 1]);
+    cur = next;
   }
-  return cur;
+  // مزج الناتج مع المسار الأصلي المعاد عيناته حتى لا تذوب ملامح الحروف
+  const base = resampleStroke(pts, Math.max(2, 6 / 4));
+  const n = Math.min(cur.length, base.length);
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    out.push({ ...cur[i],
+      x: base[i].x + (cur[i].x - base[i].x) * k,
+      y: base[i].y + (cur[i].y - base[i].y) * k });
+  }
+  out[0] = { ...pts[0] }; out[out.length - 1] = { ...pts[pts.length - 1] };
+  return out;
 }
 
 function strokeBounds(strokes) {
@@ -53,7 +89,11 @@ function groupStrokesIntoLines(strokes) {
   for (const item of items) {
     const line = lines.find(l => {
       const overlap = Math.min(l.bounds.maxY, item.bounds.maxY) - Math.max(l.bounds.minY, item.bounds.minY);
-      return overlap > 0.35 * Math.min(l.bounds.height || 1, item.bounds.height || 1);
+      const centerGap = Math.abs((l.bounds.minY + l.bounds.maxY) / 2 -
+        (item.bounds.minY + item.bounds.maxY) / 2);
+      const typical = Math.max(l.bounds.height || 1, item.bounds.height || 1);
+      return overlap > 0.3 * Math.min(l.bounds.height || 1, item.bounds.height || 1) ||
+        centerGap < typical;
     });
     if (line) { line.strokes.push(item.stroke); line.bounds = strokeBounds(line.strokes); }
     else lines.push({ strokes: [item.stroke], bounds: item.bounds });
@@ -102,6 +142,7 @@ function beautifyStrokes(strokes, options = {}) {
       if (prevMaxX !== null) {
         const gap = (b.minX + shift) - prevMaxX;
         if (gap > gapTarget * 1.8) shift -= (gap - gapTarget);
+        else if (gap > 2 && gap < gapTarget * 0.35) shift += (gapTarget * 0.6 - gap);
       }
       shifted.set(s, shift);
       prevMaxX = b.maxX + shift;
@@ -112,6 +153,7 @@ function beautifyStrokes(strokes, options = {}) {
     const b2 = strokeBounds(cleaned);
     const dy = Math.round(b2.maxY / grid) * grid - b2.maxY;
     result.push(...cleaned.map(s => ({ ...s,
+      width: options.uniformWidth ? (options.width || s.width || 4) : s.width,
       points: s.points.map(p => ({ ...p, y: p.y + dy })) })));
   }
   return result;
@@ -229,7 +271,7 @@ class HandwritingSession {
   clear() { this.strokes = []; this.history = []; }
 }
 
-const Handwriting = { normalizeStroke, smoothStroke, strokeBounds, groupStrokesIntoLines,
+const Handwriting = { normalizeStroke, resampleStroke, smoothStroke, strokeBounds, groupStrokesIntoLines,
   estimateSkewAngle, beautifyStrokes, detectDirection, layoutReplacementText,
   predictWords, createMockRecognizer, createNativeRecognizer, recognizeHandwriting,
   HandwritingSession, PREDICTION_DICTIONARY };
