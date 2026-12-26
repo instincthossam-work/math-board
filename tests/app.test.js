@@ -120,4 +120,11 @@ near(evaluateExpression("cosh(0)"), 1, "جيب تمام زائدي صفر");
 near(evaluateExpression("tanh(1)"), Math.tanh(1), "ظل زائدي");
 eq(evaluateExpression("cbrt(27)"), 3);
 eq(evaluateExpression("cbrt(-8)"), -2);
+/* زائدية عكسية: بلا تحويل درجات، متسقة مع الخط والحاسبة */
+eq(evaluateExpression("asinh(0)"), 0);
+eq(evaluateExpression("acosh(1)"), 0);
+eq(evaluateExpression("atanh(0)"), 0);
+near(evaluateExpression("asinh(1)"), Math.asinh(1), "جيب زائدي عكسي");
+near(evaluateExpression("atanh(0.5)", { degrees: true }), Math.atanh(0.5),
+  "زائدية عكسية لا تتأثر بالدرجات");
 console.log(`math-board tests: ${passed} passed`);
