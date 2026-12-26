@@ -253,6 +253,7 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
         return [47 + Math.cos(t)*25, 67 + Math.sin(t)*24]; }),
       [[71,9],[71,91]]],
     "s": [[[71,17],[51,9],[33,17],[31,35],[49,49],[67,61],[69,81],[49,91],[29,85]]],
+    "z": [[[25,11],[77,11],[27,89],[79,89]]],
     "y": [[[14,8],[50,52],[86,8]], [[50,52],[40,95]]],
     "س": [[[88,44],[72,44],[70,28],[56,44],[42,44],[40,28],[27,44],[14,44],[17,74],[42,93],[72,90],[88,68]]],
   };
@@ -1365,6 +1366,63 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     const sloppy5 = H.recognizeGlyph([stroke(
       [[74,10],[34,10],[32,40],[58,40],[72,58],[66,84],[44,92],[26,84]])]);
     assert.strictEqual(sloppy5.char, "5", `sloppy 5 read as ${sloppy5.char}`);
+  });
+  /* --- حرف z مرسوم: شريط علوي مسطح وقطر مستقيم وشريط سفلي مسطح
+     (z=2 و2z وx/y/z)؛ قمة 2 المنحنية وقاعدتها المنحنية لا يحققانه --- */
+  check("local recognizer: drawn z glyph, crossed, curved and diagcurve variants", () => {
+    const z = H.recognizeGlyph(drawGlyph("z", 50, 50, 100));
+    assert.strictEqual(z.char, "z", `z read as ${z.char}`);
+    assert.ok(z.confidence > 0.35, `z confidence ${z.confidence}`);
+    const crossed = H.recognizeGlyph([stroke(
+      [[22,12],[80,12],[24,88],[82,88]]), stroke([[38,52],[64,48]])]);
+    assert.strictEqual(crossed.char, "z", `crossed z read as ${crossed.char}`);
+    const curved = H.recognizeGlyph([stroke(
+      [[26,14],[74,10],[50,50],[28,86],[76,90]])]);
+    assert.strictEqual(curved.char, "z", `curved z read as ${curved.char}`);
+    const diag = H.recognizeGlyph([stroke(
+      [[24,12],[76,12],[62,42],[40,66],[26,88],[78,88]])]);
+    assert.strictEqual(diag.char, "z", `diagcurve z read as ${diag.char}`);
+  });
+  check("local recognizer: z in expressions z=2, 2z, z+1, f(z), az, za, z=x", () => {
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("z=2")).text, "z=2");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("2z")).text, "2z");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("z+1")).text, "z+1");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("f(z)")).text, "f(z)");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("az")).text, "az");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("za")).text, "za");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("z=x")).text, "z=x");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("xyz")).text, "xyz");
+    const arabic = H.recognizeMathExpression(drawExpr("z=2"),
+      { arabicIndic: true });
+    assert.strictEqual(arabic.text, "z=٢", `got ${arabic.text}`);
+    const reversed = H.recognizeMathExpression(drawExpr("2z+1").reverse());
+    assert.strictEqual(reversed.text, "2z+1");
+  });
+  check("local recognizer: z exponent z^2, subscript, fraction, absolute", () => {
+    const sq = H.recognizeMathExpression(
+      [...drawGlyph("z", 0, 0, 90), ...drawGlyph("2", 98, 0, 48)]);
+    assert.strictEqual(sq.text, "z^2", `got ${sq.text}`);
+    const sub = H.recognizeMathExpression(
+      [...drawGlyph("z", 0, 0, 90), ...drawGlyph("1", 95, 48, 48)]);
+    assert.strictEqual(sub.text, "z_1", `got ${sub.text}`);
+    const frac = H.recognizeMathExpression(drawFraction("z", "2").strokes);
+    assert.strictEqual(frac.text, "(z)/(2)", `got ${frac.text}`);
+    const abs = H.recognizeMathExpression(drawAbsolute("z").strokes);
+    assert.strictEqual(abs.text, "|z|", `got ${abs.text}`);
+  });
+  check("local recognizer: z logic does not claim 2, 7, 3, 8, s, a, ≥", () => {
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("2")).text, "2");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("22")).text, "22");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("2+2=4")).text, "2+2=4");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("7")).text, "7");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("3")).text, "3");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("8")).text, "8");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("s")).text, "s");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("a")).text, "a");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("x≥2")).text, "x≥2");
+    const angular2 = H.recognizeGlyph([stroke(
+      [[26,28],[48,8],[72,20],[66,44],[28,88],[78,88]])]);
+    assert.strictEqual(angular2.char, "2", `angular 2 read as ${angular2.char}`);
   });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
