@@ -36,6 +36,17 @@ function sciFactorial(n) {
   }
   return sciGamma(n + 1);
 }
+// n!! = n(n-2)...; the elementary double factorial is defined for integers n >= -1.
+function sciDoubleFactorial(n) {
+  if (!Number.isSafeInteger(n) || n < -1)
+    throw new Error("المضروب المزدوج يحتاج عددًا صحيحًا لا يقل عن −1");
+  let r = 1;
+  for (let i = n; i > 1; i -= 2) {
+    r *= i;
+    if (!Number.isFinite(r)) throw new Error("المضروب المزدوج أكبر من حد العرض");
+  }
+  return r;
+}
 function sciGamma(z) { // Lanczos
   const p = [0.9999999999998099, 676.5203681218851, -1259.1392167224028,
     771.3234287776531, -176.6150291621406, 12.507343278686905,
@@ -92,7 +103,7 @@ const R = { // عمليات حقيقية
   lift: v => v, add: (a, b) => a + b, sub: (a, b) => a - b, mul: (a, b) => a * b,
   div: (a, b) => { if (b === 0) throw new Error("القسمة على صفر غير معرّفة"); return a / b; },
   mod: (a, b) => { if (b === 0) throw new Error("القسمة على صفر غير معرّفة"); return a % b; },
-  pow: (a, b) => Math.pow(a, b), neg: a => -a, fact: sciFactorial,
+  pow: (a, b) => Math.pow(a, b), neg: a => -a, fact: sciFactorial, doubleFact: sciDoubleFactorial,
 };
 const C = { // عمليات مركبة {re, im}
   lift: v => (typeof v === "object" && v ? v : { re: Number(v) || 0, im: 0 }),
@@ -117,6 +128,7 @@ const C = { // عمليات مركبة {re, im}
   },
   neg: a => ({ re: -a.re, im: -a.im }),
   fact: () => { throw new Error("المضروب غير متاح في الوضع المركب"); },
+  doubleFact: () => { throw new Error("المضروب المزدوج غير متاح في الوضع المركب"); },
 };
 
 function sciFunctions(mode, complex) {
@@ -208,7 +220,14 @@ function sciEvaluate(input, env = {}) {
   }
   function parsePower() {
     let base = parsePrimary();
-    while (peek() && peek().t === "!") { next(); base = ops.fact(base); }
+    if (peek() && peek().t === "!") {
+      next();
+      if (peek() && peek().t === "!") {
+        next();
+        if (peek() && peek().t === "!") throw new Error("المضروب المتعدد غير مدعوم؛ استخدم ! أو !! أو أقواسًا للمضروب المتداخل");
+        base = ops.doubleFact(base);
+      } else base = ops.fact(base);
+    }
     if (peek() && peek().t === "^") { next(); return ops.pow(base, parseUnary()); }
     return base;
   }
@@ -462,7 +481,7 @@ function parseMatrix(text) {
     throw new Error("مصفوفة غير صالحة: صف في كل سطر وأرقام مفصولة بمسافة");
   const w = rows[0].length;
   if (rows.some(r => r.length !== w)) throw new Error("صفوف المصفوفة غير متساوية الطول");
-  if (rows.length > 4 || w > 4) throw new Error("الحد الأقصى 4×4 في هذه الواجهة");
+  if (rows.length > 8 || w > 8) throw new Error("الحد الأقصى 8×8 في هذه الواجهة");
   return rows;
 }
 function matAdd(A, B, sign = 1) {
@@ -476,6 +495,26 @@ function matMul(A, B) {
     row.reduce((s, v, k) => s + v * B[k][j], 0)));
 }
 function matTranspose(A) { return A[0].map((_, j) => A.map(r => r[j])); }
+function matRank(A) {
+  const rows = A.length, cols = A[0].length;
+  const scale = Math.max(...A.flat().map(Math.abs));
+  if (scale === 0) return 0;
+  const M = A.map(r => r.map(v => v / scale));
+  const tolerance = Number.EPSILON * Math.max(rows, cols) * 8;
+  let rank = 0;
+  for (let col = 0; col < cols && rank < rows; col++) {
+    let piv = rank;
+    for (let i = rank + 1; i < rows; i++) if (Math.abs(M[i][col]) > Math.abs(M[piv][col])) piv = i;
+    if (Math.abs(M[piv][col]) <= tolerance) continue;
+    [M[rank], M[piv]] = [M[piv], M[rank]];
+    for (let i = rank + 1; i < rows; i++) {
+      const f = M[i][col] / M[rank][col];
+      for (let j = col; j < cols; j++) M[i][j] -= f * M[rank][j];
+    }
+    rank++;
+  }
+  return rank;
+}
 function matDet(A) {
   const n = A.length;
   if (n !== A[0].length) throw new Error("المحدد لمصفوفة مربعة فقط");
@@ -572,7 +611,7 @@ function functionTable(expr, start, end, step, env = {}) {
 const SciCalc = { SCI_CONSTANTS, SCI_CONVERSIONS, sciEvaluate, sciFormat, sciFormatComplex,
   sciPolar, toFraction, naturalHtml, parseDataList, statsCalc, regressionCalc, normalCdf,
   solveLinearSystem, solveQuadratic, solveCubic, solveNumeric, numericDerivative,
-  numericIntegral, numericSum, parseMatrix, matAdd, matMul, matTranspose, matDet,
+  numericIntegral, numericSum, parseMatrix, matAdd, matMul, matTranspose, matDet, matRank,
   matInverse, formatMatrix, vecOps, baseConvert, bitwiseOp, functionTable,
   sciFactorial, sciGamma, sciNcr, sciNpr, angleToRad, radToAngle };
 if (typeof module !== "undefined") module.exports = SciCalc;

@@ -9,6 +9,17 @@ const ev = (e, env) => S.sciEvaluate(e, env);
 // حساب أساسي وأولويات وضرب ضمني
 ok(ev("2+3*4") === 14); ok(ev("2(3+4)^2") === 98); ok(ev("-2^2") === -4);
 ok(ev("2^3^2") === 512); ok(ev("5!") === 120); ok(near(ev("0.5!"), Math.sqrt(Math.PI) / 2, 1e-9));
+// Double factorial is NOT nested factorial. Unary minus retains ordinary precedence.
+ok(ev("5!!") === 15); ok(ev("6!!") === 48); ok(ev("0!!") === 1); ok(ev("1!!") === 1);
+ok(ev("(-1)!!") === 1); ok(ev("-1!!") === -1); ok(ev("5! !") === 15);
+ok(ev("(5!)!") === S.sciFactorial(120)); ok(ev("(5!!)!!") === ev("15!!"));
+ok(ev("2^5!!") === 32768); ok(ev("5!!^2") === 225); ok(ev("-5!!") === -15);
+ok(ev("5!!+2") === 17); ok(ev("2(3+2)!!") === 30); ok(Number.isFinite(ev("300!!")));
+for (const [expr, err] of [["(-2)!!", /صحيح/], ["2.5!!", /صحيح/], ["1000!!", /حد العرض/],
+  ["9007199254740992!!", /صحيح/], ["5!!!", /المتعدد/], ["5!!!!", /المتعدد/]]) {
+  assert.throws(() => ev(expr), err); passed++;
+}
+assert.throws(() => ev("5!!", { complex: true }), /المركب/); passed++;
 ok(ev("10%3") === 1); ok(near(ev("sqrt(81)+cbrt(27)"), 12));
 ok(near(ev("log(1000)"), 3)); ok(near(ev("ln(e)"), 1)); ok(near(ev("logb(8,2)"), 3));
 ok(near(ev("root(3,27)"), 3)); ok(ev("ncr(10,3)") === 120); ok(ev("npr(10,3)") === 720);
@@ -80,6 +91,16 @@ const inv = S.matInverse(A);
 ok(near(inv[0][0], -2) && near(inv[0][1], 1) && near(inv[1][1], -0.5));
 ok(S.matTranspose(A)[0].join() === "1,3");
 ok(S.matAdd(A, B)[1][1] === 12);
+const M8 = Array.from({length:8}, (_, i) => Array.from({length:8}, (_,j) => i === j ? i+1 : 0));
+const bigMatrix = S.parseMatrix(M8.map(r => r.join(" ")).join("\n"));
+ok(S.matDet(bigMatrix) === 40320);
+ok(S.matRank(bigMatrix) === 8);
+ok(near(S.matInverse(bigMatrix)[7][7], .125));
+ok(S.matRank([[1,2,3],[2,4,6],[0,1,0]]) === 2);
+ok(S.matRank([[1e-20,0],[0,1e-20]]) === 2);
+ok(S.matRank([[0,0],[0,0]]) === 0);
+assert.throws(() => S.parseMatrix("1 2 3 4 5 6 7 8 9"), /8×8/); passed++;
+
 const v = S.vecOps([1, 2, 3], [4, 5, 6]);
 ok(v.dot === 32 && v.cross.join() === "-3,6,-3" && near(v.normA, Math.sqrt(14)));
 // أنظمة عددية وجدول

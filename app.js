@@ -903,30 +903,46 @@ if (typeof document !== "undefined") {
   keys.forEach(k => {
     const b = document.createElement("button");
     b.textContent = k; b.type = "button";
-    b.onclick = () => { $("calcInput").value += k; $("calcInput").focus(); };
+    b.onclick = () => insertCalcAt($("calcInput"), k);
     $("calcKeys").appendChild(b);
   });
   let lastResult = null, lastResultText = "", calcAngleMode = "deg", calcMode = "comp";
+  let lastDisplayedNumber = null, lastCalcBoardText = "";
+  let calcFracShown = false, calcRevision = 0;
+  function invalidateCalcDisplay() {
+    calcRevision++;
+    lastResultText = ""; lastDisplayedNumber = null; lastCalcBoardText = ""; calcFracShown = false;
+    $("calcResult").textContent = ""; $("calcFloatResult").textContent = "";
+  }
+  function showCalcError(message) {
+    invalidateCalcDisplay();
+    $("calcResult").textContent = `خطأ: ${message}`;
+    $("calcFloatResult").textContent = `خطأ: ${message}`;
+  }
   const calcVars = {};
   try { Object.assign(calcVars, JSON.parse(localStorage.getItem("math-board-calc-vars") || "{}")); } catch {}
   function saveCalcVars() { try { localStorage.setItem("math-board-calc-vars", JSON.stringify(calcVars)); } catch {} }
   const calcHistory = [];
+  function effectiveCalcAngleMode() { return calcMode === "exact" ? "rad" : calcAngleMode; }
   function calcEnv() {
-    return { angleMode: calcAngleMode, complex: calcMode === "cmplx",
+    return { angleMode: effectiveCalcAngleMode(), complex: calcMode === "cmplx",
       ans: lastResult === null ? undefined : lastResult, vars: calcVars };
   }
   function showCalcResult(text, numeric) {
     lastResultText = text;
-    if (typeof numeric === "number" && Number.isFinite(numeric)) lastResult = numeric;
+    lastDisplayedNumber = typeof numeric === "number" && Number.isFinite(numeric) ? numeric : null;
+    if (lastDisplayedNumber !== null) lastResult = lastDisplayedNumber;
+    lastCalcBoardText = `${$("calcInput").value} = ${text}`;
     $("calcResult").textContent = `= ${text}`;
     $("calcFloatResult").textContent = `= ${text}`;
   }
   function calculate() {
     const expr = $("calcInput").value;
+    calcFracShown = false;
     try {
       const SC = window.SciCalc;
       const value = SC ? SC.sciEvaluate(expr, calcEnv())
-        : evaluateExpression(expr, { degrees: calcAngleMode === "deg",
+        : evaluateExpression(expr, { degrees: effectiveCalcAngleMode() === "deg",
             ans: lastResult === null ? undefined : lastResult });
       let text, numeric = null;
       if (typeof value === "object" && value) {
@@ -938,8 +954,7 @@ if (typeof document !== "undefined") {
       if (calcHistory.length > 20) calcHistory.pop();
       renderCalcHistory();
     } catch (err) {
-      $("calcResult").textContent = `خطأ: ${err.message}`;
-      $("calcFloatResult").textContent = `خطأ: ${err.message}`;
+      showCalcError(err.message);
     }
     updateCalcNatural();
   }
@@ -953,31 +968,49 @@ if (typeof document !== "undefined") {
       box.appendChild(d);
     });
   }
-  function setCalcExpr(v) { $("calcInput").value = v; $("calcFloatInput").value = v; }
+  function setCalcExpr(v) {
+    $("calcInput").value = v; $("calcFloatInput").value = v;
+    invalidateCalcDisplay(); updateCalcNatural();
+  }
   function syncCalcMode() {
-    $("calcModeLabel").textContent = calcAngleMode.toUpperCase() +
+    $("calcModeLabel").textContent = effectiveCalcAngleMode().toUpperCase() +
       (calcMode === "comp" ? "" : " · " + calcMode.toUpperCase());
-    $("calcDegrees").checked = calcAngleMode === "deg";
+    $("calcDegrees").checked = effectiveCalcAngleMode() === "deg";
+    $("calcDegrees").disabled = calcMode === "exact";
+    $("calcDegBtn").disabled = calcMode === "exact";
+    $("calcDegBtn").title = calcMode === "exact" ? "الحساب الرمزي الدقيق بالراديان فقط" : "تبديل درجات/راديان/غراد";
   }
   function updateCalcNatural() {
     const box = $("calcNatural");
     if (box && window.SciCalc) box.innerHTML = window.SciCalc.naturalHtml($("calcFloatInput").value);
   }
   $("calcBtn").onclick = calculate;
-  $("calcInput").addEventListener("keydown", e => { if (e.key === "Enter") calculate(); });
+  // Both editable fields are views of one expression, including keyboard and paste.
+  [$("calcInput"), $("calcFloatInput")].forEach(input => {
+    input.addEventListener("input", () => {
+      const other = input.id === "calcInput" ? $("calcFloatInput") : $("calcInput");
+      other.value = input.value; invalidateCalcDisplay(); updateCalcNatural();
+    });
+    input.addEventListener("keydown", e => {
+      if (e.key === "Enter") { e.preventDefault(); calculate(); }
+    });
+  });
   $("calcInsertBtn").onclick = () => {
-    if (lastResult === null) calculate();
-    if (lastResult === null) return;
+    if (!lastCalcBoardText && ["comp", "cmplx"].includes(calcMode)) calculate();
+    if (!lastCalcBoardText) { status("احسب نتيجة صحيحة أولًا ثم أدرجها."); return; }
     pushHistory(); style();
-    ctx.font = "bold 44px system-ui"; ctx.textAlign = "center";
-    ctx.fillText(`${$("calcInput").value} = ${lastResultText || formatNumber(lastResult)}`, canvas.width / 2, 110);
-    ctx.textAlign = "start"; save();
+    ctx.save(); ctx.font = "bold 44px system-ui"; ctx.textAlign = "center";
+    const lines = lastCalcBoardText.split("\n");
+    const lineLimit = Math.max(1, Math.floor((canvas.height - 110) / 52));
+    const visibleLines = lines.length > lineLimit ? [...lines.slice(0, Math.max(0, lineLimit - 1)), "…"] : lines;
+    visibleLines.forEach((line, i) => ctx.fillText(line, canvas.width / 2, 110 + i * 52, canvas.width - 48));
+    ctx.restore(); save();
     status("أُدرج ناتج الحساب أعلى الصفحة.");
   };
   function drawGraph(g, w, h) {
     const expr = $("graphInput").value;
     const xmin = Number($("graphMin").value), xmax = Number($("graphMax").value);
-    const points = sampleFunction(expr, xmin, xmax, 500, calcAngleMode === "deg");
+    const points = sampleFunction(expr, xmin, xmax, 500, effectiveCalcAngleMode() === "deg");
     const ys = points.map(p => p.y).filter(y => y !== null);
     if (!ys.length) throw new Error("الدالة غير معرّفة في هذا المجال");
     let ymin = Math.min(...ys, 0), ymax = Math.max(...ys, 0);
@@ -1313,7 +1346,7 @@ if (typeof document !== "undefined") {
       g.fillStyle = "#f8fafc"; g.font = "bold 30px system-ui"; g.textAlign = "right";
       g.fillText("🧮 آلة علمية", r.x + r.w - 22, r.y + 42);
       g.fillStyle = "#a3e635"; g.font = "bold 24px system-ui"; g.textAlign = "left";
-      g.fillText(calcAngleMode.toUpperCase() + (calcMode === "comp" ? "" : " " + calcMode.toUpperCase()), r.x + 22, r.y + 42);
+      g.fillText(effectiveCalcAngleMode().toUpperCase() + (calcMode === "comp" ? "" : " " + calcMode.toUpperCase()), r.x + 22, r.y + 42);
       g.fillStyle = "#ecfccb"; g.beginPath();
       g.roundRect(r.x + 18, r.y + 62, r.w - 36, 74, 14); g.fill();
       g.fillStyle = "#172554"; g.font = "34px ui-monospace, Consolas, monospace";
@@ -1820,37 +1853,43 @@ if (typeof document !== "undefined") {
     ["0", "d/dx", "0", ""], [".", "Σ", ".", ""], ["a/b", "S⇔D", "a/b", "fn"],
     ["EXP", "ENG", "EXP", "fn"], ["±", "±", "±", "fn"],
   ];
-  function calcInsert(text) {
-    const input = $("calcFloatInput");
+  function insertCalcAt(input, text) {
     const start = input.selectionStart ?? input.value.length;
     const end = input.selectionEnd ?? input.value.length;
-    input.value = input.value.slice(0, start) + text + input.value.slice(end);
-    $("calcInput").value = input.value;
-    input.focus();
-    input.setSelectionRange(start + text.length, start + text.length);
-    updateCalcNatural();
+    setCalcExpr(input.value.slice(0, start) + text + input.value.slice(end));
+    input.focus(); input.setSelectionRange(start + text.length, start + text.length);
+  }
+  function calcInsert(text) { insertCalcAt($("calcFloatInput"), text); }
+  function calcBackspace() {
+    const input = $("calcFloatInput"), value = input.value;
+    const start = input.selectionStart ?? value.length, end = input.selectionEnd ?? value.length;
+    const from = start === end ? Math.max(0, start - 1) : start;
+    setCalcExpr(value.slice(0, from) + value.slice(end));
+    input.focus(); input.setSelectionRange(from, from);
   }
   function calcKeyAction(labelText) {
     const v = $("calcFloatInput").value;
-    const map = { "√": "sqrt(", "x²": "x^2", "x³": "x^3", "x^y": "^", "1/x": "1/(",
-      "n!": "!", "÷": "/", "×": "*", "−": "-", "a/b": ")/(", "EXP": "*10^(",
+    const map = { "√": "sqrt(", "x^y": "^",
+      "n!": "!", "÷": "/", "×": "*", "−": "-", "a/b": "/", "EXP": "*10^(",
       "π": "pi", "Ans": "ans" };
     if (labelText === "=") calculate();
     else if (labelText === "SOLVE") calcSolveNumeric();
-    else if (labelText === "AC") { setCalcExpr(""); $("calcFloatResult").textContent = ""; updateCalcNatural(); }
-    else if (labelText === "⌫") { setCalcExpr(v.slice(0, -1)); $("calcFloatInput").focus(); updateCalcNatural(); }
+    else if (labelText === "AC") setCalcExpr("");
+    else if (labelText === "⌫") calcBackspace();
     else if (labelText === "S⇔D") toggleCalcFraction();
     else if (labelText === "ENG") toggleCalcEng();
     else if (labelText === "∫") calcIntegralPrompt();
     else if (labelText === "d/dx") calcDerivativePrompt();
     else if (labelText === "Σ") calcSumPrompt();
     else if (labelText === "±") { setCalcExpr(v.startsWith("-") ? v.slice(1) : "-" + v); updateCalcNatural(); }
-    else if (labelText === "x^2" || labelText === "x^3") {
-      // تربيع التعبير الحالي كاملًا أو إدراج الأس
-      if (v.trim()) { setCalcExpr(`(${v})${labelText.slice(1)}`); updateCalcNatural(); }
-      else calcInsert(labelText.slice(1));
-    }
-    else calcInsert(map[labelText] || labelText);
+    else if (labelText === "x²" || labelText === "x³") {
+      const power = labelText === "x²" ? 2 : 3;
+      if (v.trim()) { setCalcExpr(`(${v})^${power}`); $("calcFloatInput").focus(); }
+      else status("أدخل تعبيرًا أولًا.");
+    } else if (labelText === "1/x") {
+      if (v.trim()) { setCalcExpr(`1/(${v})`); $("calcFloatInput").focus(); }
+      else calcInsert("1/(");
+    } else calcInsert(map[labelText] || labelText);
     if (calcShift || calcAlpha) { calcShift = calcAlpha = false; renderCalcKeys(); }
   }
   function renderCalcKeys() {
@@ -1869,18 +1908,20 @@ if (typeof document !== "undefined") {
   }
   $("calcShiftBtn").onclick = () => { calcShift = !calcShift; calcAlpha = false; renderCalcKeys(); };
   $("calcAlphaBtn").onclick = () => { calcAlpha = !calcAlpha; calcShift = false; renderCalcKeys(); };
-  let calcFracShown = false;
   function toggleCalcFraction() {
-    if (lastResult === null || !window.SciCalc) { status("احسب أولًا ثم بدّل كسر/عشري"); return; }
+    if (!window.SciCalc) { status("محرك الآلة العلمية غير متاح. أعد تحميل الصفحة."); return; }
+    if (lastDisplayedNumber === null) { status("احسب نتيجة عددية أولًا ثم بدّل كسر/عشري"); return; }
     calcFracShown = !calcFracShown;
-    const f = window.SciCalc.toFraction(lastResult);
-    showCalcResult(calcFracShown ? `${f.text}  (${f.mixed})` : formatNumber(lastResult), lastResult);
+    const value = lastDisplayedNumber;
+    const f = window.SciCalc.toFraction(value);
+    showCalcResult(calcFracShown ? `${f.text}  (${f.mixed})` : formatNumber(value), value);
   }
   $("calcFracBtn").onclick = toggleCalcFraction;
   function toggleCalcEng() {
-    if (lastResult === null) { status("احسب أولًا ثم حوّل لصيغة هندسية"); return; }
-    const exp = Math.floor(Math.log10(Math.abs(lastResult) || 1) / 3) * 3;
-    showCalcResult(`${formatNumber(lastResult / 10 ** exp)}×10^${exp}`, lastResult);
+    if (lastDisplayedNumber === null) { status("احسب نتيجة عددية أولًا ثم حوّل لصيغة هندسية"); return; }
+    const value = lastDisplayedNumber;
+    const exp = Math.floor(Math.log10(Math.abs(value) || 1) / 3) * 3;
+    showCalcResult(`${formatNumber(value / 10 ** exp)}×10^${exp}`, value);
   }
   function calcPromptNumber(msg, def) {
     const raw = prompt(msg, def);
@@ -1895,7 +1936,7 @@ if (typeof document !== "undefined") {
     try {
       const root = window.SciCalc.solveNumeric($("calcFloatInput").value, guess, calcEnv());
       showCalcResult(`x = ${formatNumber(root)}`, root);
-    } catch (err) { $("calcFloatResult").textContent = `خطأ: ${err.message}`; }
+    } catch (err) { showCalcError(err.message); }
   }
   function calcDerivativePrompt() {
     const x = calcPromptNumber("المشتقة العددية عند x =", "0");
@@ -1903,7 +1944,7 @@ if (typeof document !== "undefined") {
     try {
       const v = window.SciCalc.numericDerivative($("calcFloatInput").value, x, calcEnv());
       showCalcResult(`f'(${x}) = ${formatNumber(v)}`, v);
-    } catch (err) { $("calcFloatResult").textContent = `خطأ: ${err.message}`; }
+    } catch (err) { showCalcError(err.message); }
   }
   function calcIntegralPrompt() {
     const a = calcPromptNumber("تكامل محدد من a =", "0"); if (a === null) return;
@@ -1911,7 +1952,7 @@ if (typeof document !== "undefined") {
     try {
       const v = window.SciCalc.numericIntegral($("calcFloatInput").value, a, b, calcEnv());
       showCalcResult(`∫ = ${formatNumber(v)}`, v);
-    } catch (err) { $("calcFloatResult").textContent = `خطأ: ${err.message}`; }
+    } catch (err) { showCalcError(err.message); }
   }
   function calcSumPrompt() {
     const a = calcPromptNumber("مجموع Σ من x =", "1"); if (a === null) return;
@@ -1919,22 +1960,72 @@ if (typeof document !== "undefined") {
     try {
       const v = window.SciCalc.numericSum($("calcFloatInput").value, a, b, calcEnv());
       showCalcResult(`Σ = ${formatNumber(v)}`, v);
-    } catch (err) { $("calcFloatResult").textContent = `خطأ: ${err.message}`; }
+    } catch (err) { showCalcError(err.message); }
   }
+  /* Worker runs the optional exact symbolic engine outside the UI thread. */
+  let exactWorker = null, nextExactId = 0;
+  const exactPending = new Map();
+  function resetExactWorker(message) {
+    if (exactWorker) exactWorker.terminate();
+    exactWorker = null;
+    for (const p of exactPending.values()) { clearTimeout(p.timer); p.reject(new Error(message)); }
+    exactPending.clear();
+  }
+  function ensureExactWorker() {
+    if (exactWorker) return exactWorker;
+    if (typeof Worker !== "function") throw new Error("المتصفح لا يدعم عامل الحساب الرمزي.");
+    exactWorker = new Worker("calculator-exact.js");
+    exactWorker.addEventListener("message", ({ data }) => {
+      const pending = exactPending.get(data.id); if (!pending) return;
+      clearTimeout(pending.timer); exactPending.delete(data.id);
+      if (data.error) pending.reject(new Error(data.error)); else pending.resolve(data.result);
+    });
+    exactWorker.addEventListener("error", () => resetExactWorker("تعذر تشغيل محرك التبسيط الدقيق."));
+    return exactWorker;
+  }
+  function runExact(expression, operation) {
+    const worker = ensureExactWorker();
+    return new Promise((resolve, reject) => {
+      const id = ++nextExactId;
+      const timer = setTimeout(() => resetExactWorker("تجاوز الحساب الوقت المسموح؛ جرّب تعبيرًا أبسط."), 3500);
+      exactPending.set(id, { timer, resolve, reject });
+      worker.postMessage({ id, expression, operation });
+    });
+  }
+  // Preload while the page is connected; no external script or cloud computation.
+  try { ensureExactWorker(); } catch {}
+
   /* لوحات الأوضاع */
   function calcModeOut(text, numeric) {
     const out = $("calcModeOut");
     if (out) out.textContent = text;
-    if (typeof numeric === "number") showCalcResult(formatNumber(numeric), numeric);
-    else if (text) { lastResultText = text; $("calcFloatResult").textContent = text.split("\n")[0]; }
+    if (text.startsWith("خطأ:")) {
+      showCalcError(text.slice(5).trim()); return;
+    }
+    calcFracShown = false;
+    lastResultText = text; lastCalcBoardText = text;
+    lastDisplayedNumber = typeof numeric === "number" && Number.isFinite(numeric) ? numeric : null;
+    if (lastDisplayedNumber !== null) lastResult = lastDisplayedNumber;
+    $("calcFloatResult").textContent = lastDisplayedNumber !== null ? `= ${formatNumber(numeric)}` : text.split("\n")[0];
+    $("calcResult").textContent = $("calcFloatResult").textContent;
   }
   function renderCalcModePanel() {
     const panel = $("calcModePanel"); if (!panel) return;
     const SC = window.SciCalc;
     const ta = (id, val, rows = 3) =>
       `<textarea id="${id}" dir="ltr" rows="${rows}" spellcheck="false">${val}</textarea>`;
+    const EXT = window.SciCalcExtended;
+    if (!SC && !["comp", "ineq", "ratio", "dist", "exact"].includes(calcMode)) {
+      panel.textContent = "لم يُحمّل محرك الآلة العلمية. أعد تحميل الصفحة؛ الحساب الأساسي لا يزال متاحًا.";
+      return;
+    }
+    if (!EXT && ["ineq", "ratio", "dist"].includes(calcMode)) {
+      panel.textContent = "لم يُحمّل محرك الأوضاع الإضافية. أعد تحميل الصفحة.";
+      return;
+    }
     if (calcMode === "comp") {
-      panel.innerHTML = `<p class="mini">وضع الحساب: SHIFT للدوال العكسية، ALPHA للمتغيرات A–Y، وS⇔D للكسر/العشري.</p>`;
+      panel.innerHTML = SC ? `<p class="mini">وضع الحساب: SHIFT للدوال العكسية، ALPHA للمتغيرات A–Y، وS⇔D للكسر/العشري.</p>`
+        : `<p class="mini">الحساب الأساسي متاح؛ محرك الآلة العلمية لم يُحمّل. أعد تحميل الصفحة لتشغيل جميع المزايا.</p>`;
     } else if (calcMode === "cmplx") {
       panel.innerHTML = `<p class="mini">استخدم i في التعبير، مثل (1+2i)(3−4i). الناتج يظهر جبريًا وقطبيًا ∠.</p>
         <div class="row"><button data-cfn="conj(">conj</button><button data-cfn="arg(">arg</button>
@@ -1986,17 +2077,116 @@ if (typeof document !== "undefined") {
         }
         calcModeOut(out);
       } catch (err) { calcModeOut(`خطأ: ${err.message}`); } };
+    } else if (calcMode === "ineq") {
+      panel.innerHTML = `<p class="mini">حل المعادلة المتباينة حتى الدرجة الثانية: ax² + bx + c مقارنة بالصفر. ضع a = 0 للمتباينة الخطية.</p>
+        <div class="calc-param-grid"><label>a<input id="ineqA" dir="ltr" inputmode="decimal" value="1"></label>
+          <label>b<input id="ineqB" dir="ltr" inputmode="decimal" value="-5"></label>
+          <label>c<input id="ineqC" dir="ltr" inputmode="decimal" value="6"></label></div>
+        <label>العلاقة مع الصفر<select id="ineqRel"><option value="&lt;">&lt; 0</option><option value="&lt;=">≤ 0</option>
+          <option value="&gt;">&gt; 0</option><option value="&gt;=">≥ 0</option></select></label>
+        <button type="button" id="ineqSolve" class="primary wide">حل المتباينة</button>
+        <pre id="calcModeOut" dir="ltr" role="status" aria-live="polite"></pre>`;
+      $("ineqSolve").onclick = () => { try {
+        const r = EXT.solveInequality($("ineqA").value, $("ineqB").value, $("ineqC").value, $("ineqRel").value);
+        calcModeOut(`x ∈ ${EXT.inequalityText(r)}` + (r.roots.length ? `\nالجذور: ${r.roots.map(formatNumber).join(", ")}` : ""));
+      } catch (err) { calcModeOut(`خطأ: ${err.message}`); } };
+    } else if (calcMode === "ratio") {
+      panel.innerHTML = `<p class="mini">التناسب a : b = c : d. اترك خانة واحدة فارغة لحلها، أو أدخل الأربع للتحقق من التناسب.</p>
+        <div class="calc-param-grid calc-ratio-grid"><label>a<input id="ratioA" dir="ltr" inputmode="decimal" value="2"></label>
+          <label>b<input id="ratioB" dir="ltr" inputmode="decimal" value="3"></label>
+          <label>c<input id="ratioC" dir="ltr" inputmode="decimal" value="6"></label>
+          <label>d<input id="ratioD" dir="ltr" inputmode="decimal" placeholder="?"></label></div>
+        <div class="row"><button type="button" id="ratioSolve" class="primary">حل / تحقق</button>
+          <button type="button" id="ratioReduce">بسّط a : b</button></div>
+        <pre id="calcModeOut" dir="ltr" role="status" aria-live="polite"></pre>`;
+      $("ratioSolve").onclick = () => { try {
+        const r = EXT.solveRatio(["ratioA","ratioB","ratioC","ratioD"].map(id => $(id).value));
+        const approx = r.kind === "value" && r.exact.includes("/") && Number.isFinite(r.approx)
+          ? ` ≈ ${formatNumber(r.approx)}` : "";
+        calcModeOut(r.text + approx, r.kind === "value" ? r.approx : null);
+      } catch (err) { calcModeOut(`خطأ: ${err.message}`); } };
+      $("ratioReduce").onclick = () => { try {
+        const r = EXT.reduceRatio($("ratioA").value, $("ratioB").value);
+        calcModeOut(r.text, r.approx);
+      } catch (err) { calcModeOut(`خطأ: ${err.message}`); } };
+    } else if (calcMode === "dist") {
+      panel.innerHTML = `<label>التوزيع<select id="distType">
+          <option value="normal">طبيعي (Normal)</option><option value="binomial">ثنائي الحدين (Binomial)</option>
+          <option value="poisson">بواسون (Poisson)</option></select></label>
+        <div id="distNormal" class="calc-param-grid"><label>μ المتوسط<input id="distMean" dir="ltr" inputmode="decimal" value="0"></label>
+          <label>σ الانحراف<input id="distSd" dir="ltr" inputmode="decimal" value="1"></label></div>
+        <div id="distBinomial" class="calc-param-grid" hidden><label>n عدد التجارب<input id="distN" dir="ltr" inputmode="numeric" value="10"></label>
+          <label>p احتمال النجاح<input id="distP" dir="ltr" inputmode="decimal" value="0.5"></label></div>
+        <div id="distPoisson" class="calc-param-grid" hidden><label>λ المعدل<input id="distLambda" dir="ltr" inputmode="decimal" value="3"></label></div>
+        <label>العملية<select id="distOperation"><option value="le">P(X ≤ x)</option><option value="ge">P(X ≥ x)</option>
+          <option value="range">P(x ≤ X ≤ b)</option><option value="pdf">f(x) الكثافة</option></select></label>
+        <div class="calc-param-grid"><label>x<input id="distX" dir="ltr" inputmode="decimal" value="1.96"></label>
+          <label id="distEndWrap" hidden>b<input id="distEnd" dir="ltr" inputmode="decimal" value="2"></label></div>
+        <button type="button" id="distCalc" class="primary wide">احسب الاحتمال</button>
+        <pre id="calcModeOut" dir="ltr" role="status" aria-live="polite"></pre>`;
+      function updateDistFields(resetX) {
+        const kind = $("distType").value, op = $("distOperation"), continuous = kind === "normal";
+        $("distNormal").hidden = !continuous; $("distBinomial").hidden = kind !== "binomial";
+        $("distPoisson").hidden = kind !== "poisson";
+        const exact = op.options[3]; exact.value = continuous ? "pdf" : "pmf";
+        exact.textContent = continuous ? "f(x) الكثافة" : "P(X = x)";
+        $("distEndWrap").hidden = op.value !== "range";
+        if (resetX) { $("distX").value = continuous ? "1.96" : kind === "binomial" ? "5" : "2";
+          $("distEnd").value = continuous ? "2" : kind === "binomial" ? "6" : "3"; }
+        $("distX").inputMode = $("distEnd").inputMode = continuous ? "decimal" : "numeric";
+      }
+      $("distType").onchange = () => updateDistFields(true);
+      $("distOperation").onchange = () => updateDistFields(false);
+      $("distCalc").onclick = () => { try {
+        const kind = $("distType").value, operation = $("distOperation").value;
+        const x = $("distX").value, end = $("distEnd").value;
+        const args = { x, end, operation };
+        const p = kind === "normal" ? EXT.normalProbability({...args, mean:$("distMean").value, sd:$("distSd").value})
+          : kind === "binomial" ? EXT.binomialProbability({...args, n:$("distN").value, p:$("distP").value})
+          : EXT.poissonProbability({...args, lambda:$("distLambda").value});
+        const notation = ({ le: `P(X ≤ ${x})`, ge: `P(X ≥ ${x})`,
+          range: `P(${x} ≤ X ≤ ${end})`, pmf: `P(X = ${x})`, pdf: `f(${x})` })[operation];
+        calcModeOut(`${notation} = ${formatNumber(p)}` + (operation === "pdf" ? "" : `\n${formatNumber(p * 100)} %`), p);
+      } catch (err) { calcModeOut(`خطأ: ${err.message}`); } };
+      updateDistFields(false);
+    } else if (calcMode === "exact") {
+      panel.innerHTML = `<p class="mini">حساب رمزي دقيق محلي: كسور وجذور وπ وتعبيرات x وy. الزوايا هنا بالراديان فقط (RAD)، وlog للأساس 10 وln للأساس الطبيعي e؛ راجع مجال التعريف قبل استخدام ناتج التحليل أو التبسيط.</p>
+        <label>التعبير <input id="exactExpr" dir="ltr" value="sqrt(18)+sqrt(8)" spellcheck="false"></label>
+        <label>العملية<select id="exactOperation"><option value="simplify">تبسيط</option>
+          <option value="expand">توسيع</option><option value="factor">تحليل لعوامل</option>
+          <option value="derivative">مشتقة رمزية بالنسبة إلى x</option></select></label>
+        <button type="button" id="exactCalc" class="primary wide">احسب بدقة</button>
+        <div id="exactPreview" dir="ltr" aria-live="polite" hidden></div>
+        <pre id="calcModeOut" dir="ltr" role="status" aria-live="polite"></pre>`;
+      const exactButton = $("exactCalc");
+      exactButton.onclick = async () => {
+        const revision = ++calcRevision, expression = $("exactExpr").value, operation = $("exactOperation").value;
+        exactButton.disabled = true; $("calcModeOut").textContent = "جارٍ الحساب…";
+        try {
+          const result = await runExact(expression, operation);
+          if (revision !== calcRevision || calcMode !== "exact") return;
+          calcModeOut(result.display);
+          const preview = $("exactPreview");
+          if (window.katex && preview) {
+            try { window.katex.render(result.latex, preview, { throwOnError: false, trust: false });
+              preview.hidden = false; } catch {}
+          }
+        } catch (err) {
+          if (revision === calcRevision && calcMode === "exact") calcModeOut(`خطأ: ${err.message}`);
+        } finally { exactButton.disabled = false; }
+      };
     } else if (calcMode === "matrix") {
-      panel.innerHTML = `<label>المصفوفة A (صف في كل سطر)${ta("matA", "1 2\n3 4", 3)}</label>
+      panel.innerHTML = `<label>المصفوفة A (حتى 8×8، صف في كل سطر)${ta("matA", "1 2\n3 4", 3)}</label>
         <label>المصفوفة B${ta("matB", "5 6\n7 8", 3)}</label>
         <div class="row wrap"><button data-mop="add">A+B</button><button data-mop="sub">A−B</button>
         <button data-mop="mul">A×B</button><button data-mop="det">det A</button>
-        <button data-mop="inv">A⁻¹</button><button data-mop="tr">Aᵀ</button></div>
+        <button data-mop="inv">A⁻¹</button><button data-mop="tr">Aᵀ</button><button data-mop="rank">rank A</button></div>
         <pre id="calcModeOut" dir="ltr"></pre>`;
       panel.querySelectorAll("[data-mop]").forEach(b => b.onclick = () => { try {
-        const A = SC.parseMatrix($("matA").value), B = SC.parseMatrix($("matB").value);
-        const op = b.dataset.mop;
-        if (op === "det") calcModeOut(`det A = ${SC.sciFormat(SC.matDet(A))}`, SC.matDet(A));
+        const op = b.dataset.mop, A = SC.parseMatrix($("matA").value);
+        const B = ["add", "sub", "mul"].includes(op) ? SC.parseMatrix($("matB").value) : null;
+        if (op === "det") { const value = SC.matDet(A); calcModeOut(`det A = ${SC.sciFormat(value)}`, value); }
+        else if (op === "rank") { const value = SC.matRank(A); calcModeOut(`rank A = ${value}`, value); }
         else calcModeOut(SC.formatMatrix(op === "add" ? SC.matAdd(A, B) :
           op === "sub" ? SC.matAdd(A, B, -1) : op === "mul" ? SC.matMul(A, B) :
           op === "inv" ? SC.matInverse(A) : SC.matTranspose(A)));
@@ -2046,9 +2236,14 @@ if (typeof document !== "undefined") {
     }
   }
   $("calcMode").onchange = e => {
-    calcMode = e.target.value; syncCalcMode(); renderCalcModePanel();
+    calcMode = e.target.value; invalidateCalcDisplay(); syncCalcMode(); renderCalcModePanel();
     status(`وضع الآلة: ${e.target.selectedOptions[0].textContent}`);
   };
+  // Changing a mode input invalidates its old result, preventing stale board insertion.
+  ["input", "change"].forEach(type => $("calcModePanel").addEventListener(type, () => {
+    invalidateCalcDisplay(); const out = $("calcModeOut"); if (out) out.textContent = "";
+    const preview = $("exactPreview"); if (preview) { preview.hidden = true; preview.textContent = ""; }
+  }));
   /* ذاكرة وثوابت وتحويلات */
   function calcMemVar() { return $("calcMemVar").value.toLowerCase(); }
   $("calcStoBtn").onclick = () => {
@@ -2099,12 +2294,14 @@ if (typeof document !== "undefined") {
   $("calcOpenBtn").onclick = () => { $("calcFloat").hidden = false; $("calcFloatInput").focus(); };
   $("calcHideBtn").onclick = () => { $("calcFloat").hidden = true; };
   $("calcDegBtn").onclick = () => {
+    if (calcMode === "exact") return;
     calcAngleMode = calcAngleMode === "deg" ? "rad" : calcAngleMode === "rad" ? "grad" : "deg";
-    syncCalcMode();
+    invalidateCalcDisplay(); syncCalcMode();
     status(`الآلة على ${calcAngleMode.toUpperCase()}`);
   };
   $("calcDegrees").addEventListener("change", e => {
-    calcAngleMode = e.target.checked ? "deg" : "rad"; syncCalcMode();
+    if (calcMode === "exact") return;
+    calcAngleMode = e.target.checked ? "deg" : "rad"; invalidateCalcDisplay(); syncCalcMode();
   });
   $("calcInsertBtn2").onclick = () => $("calcInsertBtn").click();
   syncCalcMode();

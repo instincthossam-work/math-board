@@ -124,6 +124,10 @@
             <option value="vector">متجهات</option>
             <option value="table">جدول دالة</option>
             <option value="base">أنظمة عددية</option>
+            <option value="ineq">متباينات</option>
+            <option value="ratio">نسب وتناسب</option>
+            <option value="dist">توزيعات احتمالية</option>
+            <option value="exact">حساب رمزي دقيق</option>
           </select></label>
           <button id="calcShiftBtn" type="button" aria-pressed="false">SHIFT</button>
           <button id="calcAlphaBtn" type="button" aria-pressed="false">ALPHA</button>
@@ -147,7 +151,7 @@
           <button id="calcMMinusBtn" type="button">M−</button>
           <select id="calcConstSel" aria-label="ثابت أو تحويل"><option value="">ثوابت/تحويلات…</option></select>
         </div>
-        <p class="calc-credit">محرك أصلي للمشروع، وmathjs (Apache-2.0) مساعد اختياري للمصفوفات عند توفره.</p>
+        <p class="calc-credit">محرك أصلي، mathjs مساعد اختياري للمصفوفات، وNerdamer (Apache-2.0) للحساب الرمزي الدقيق.</p>
         <div id="calcResize" title="اسحب لتغيير الحجم"></div>
       </section>
       <canvas id="magnifier" width="220" height="220" hidden></canvas>
@@ -417,6 +421,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.12.0/math.min.js"></script>
 <script src="calculator.js"></script>
+<script src="calculator-extended.js"></script>
 <script src="handwriting.js"></script>
 <script src="features.js"></script>
 <script src="app.js"></script>
