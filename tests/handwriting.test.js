@@ -276,6 +276,7 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     "P": [[[30,118],[30,32],[34,56],[53,32],[74,44],[74,68],[56,82],[30,80]]],
     "q": [Array.from({length: 25}, (_, i) => { const t = -Math.PI/2 + i/24*Math.PI*2;
         return [47 + Math.cos(t)*24, 56 + Math.sin(t)*26]; }), [[71,30],[71,118]]],
+    "h": [[[30,8],[30,92]], [[30,58],[42,42],[60,42],[72,56],[72,92]]],
   };
   let seed = 7;
   const jitter = () => { seed = (seed * 1103515245 + 12345) % 2147483648;
@@ -1873,6 +1874,49 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
       assert.strictEqual(H.recognizeMathExpression(drawExpr(e)).text, e,
         `${e} got ${H.recognizeMathExpression(drawExpr(e)).text}`);
     assert.strictEqual(H.recognizeMathExpression(drawAbsolute("g").strokes).text, "|g|");
+    assert.strictEqual(H.recognizeMathExpression(drawAbsolute("x").strokes).text, "|x|");
+    assert.strictEqual(H.recognizeMathExpression(drawAbsolute("o").strokes).text, "|o|");
+  });
+  /* --- حرف h: ساق صاعدة فوق قوس x-height وساق يمنى للأساس --- */
+  check("local recognizer: letter h alone and variants", () => {
+    const r = H.recognizeGlyph(drawGlyph("h", 100, 0, 90));
+    assert.strictEqual(r.char, "h", `h read as ${r.char}`);
+    assert.ok(r.confidence > 0.35, `h confidence ${r.confidence}`);
+    const rev = drawGlyph("h").reverse().map(s => ({ points: [...s.points].reverse() }));
+    assert.strictEqual(H.recognizeGlyph(rev).char, "h");
+    const oneStroke = [stroke([[30,92],[30,8],[30,56],[44,42],[62,44],[72,58],[72,92]])];
+    assert.strictEqual(H.recognizeGlyph(oneStroke).char, "h");
+    const tallArch = [stroke([[30,8],[30,92]]),
+      stroke([[30,50],[44,34],[62,36],[72,52],[72,92]])];
+    assert.strictEqual(H.recognizeGlyph(tallArch).char, "h");
+    const pointed = [stroke([[30,8],[30,92]]),
+      stroke([[30,60],[52,40],[72,58],[72,92]])];
+    assert.strictEqual(H.recognizeGlyph(pointed).char, "h");
+    const loopStem = [stroke([[30,92],[37,32],[45,12],[37,9],[30,36],[30,58],
+      [43,43],[61,44],[72,58],[72,92]])];
+    assert.strictEqual(H.recognizeGlyph(loopStem).char, "h");
+  });
+  check("local recognizer: h in expressions h(x), 2h, hh, bh", () => {
+    for (const e of ["h=1", "2h", "h(x)", "hh", "bh", "hb", "nh", "hn", "kh", "mh"])
+      assert.strictEqual(H.recognizeMathExpression(drawExpr(e)).text, e,
+        `${e} got ${H.recognizeMathExpression(drawExpr(e)).text}`);
+    const sup = H.recognizeMathExpression(
+      [...drawGlyph("h", 0, 0, 90), ...drawGlyph("2", 98, 0, 48)]);
+    assert.strictEqual(sup.text, "h^2", `got ${sup.text}`);
+    const sub = H.recognizeMathExpression(
+      [...drawGlyph("x", 0, 0, 90), ...drawGlyph("h", 95, 48, 48)]);
+    assert.strictEqual(sub.text, "x_h", `got ${sub.text}`);
+    const frac = H.recognizeMathExpression(drawFraction("h", "2").strokes);
+    assert.strictEqual(frac.text, "(h)/(2)", `got ${frac.text}`);
+    const abs = H.recognizeMathExpression(drawAbsolute("h").strokes);
+    assert.strictEqual(abs.text, "|h|", `got ${abs.text}`);
+  });
+  check("local recognizer: b/n/m/k guards, h does not claim them", () => {
+    for (const e of ["b", "bb", "n", "nn", "m", "mm", "k", "r", "f", "t"])
+      assert.strictEqual(H.recognizeMathExpression(drawExpr(e)).text, e,
+        `${e} got ${H.recognizeMathExpression(drawExpr(e)).text}`);
+    assert.strictEqual(H.recognizeMathExpression(drawAbsolute("b").strokes).text, "|b|");
+    assert.strictEqual(H.recognizeMathExpression(drawAbsolute("n").strokes).text, "|n|");
     assert.strictEqual(H.recognizeMathExpression(drawAbsolute("x").strokes).text, "|x|");
     assert.strictEqual(H.recognizeMathExpression(drawAbsolute("o").strokes).text, "|o|");
   });
