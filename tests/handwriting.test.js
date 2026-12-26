@@ -274,6 +274,8 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     "p": [[[30,30],[30,118]], Array.from({length: 25}, (_, i) => { const t = -Math.PI/2 + i/24*Math.PI*2;
         return [53 + Math.cos(t)*24, 56 + Math.sin(t)*26]; })],
     "P": [[[30,118],[30,32],[34,56],[53,32],[74,44],[74,68],[56,82],[30,80]]],
+    "q": [Array.from({length: 25}, (_, i) => { const t = -Math.PI/2 + i/24*Math.PI*2;
+        return [47 + Math.cos(t)*24, 56 + Math.sin(t)*26]; }), [[71,30],[71,118]]],
   };
   let seed = 7;
   const jitter = () => { seed = (seed * 1103515245 + 12345) % 2147483648;
@@ -1827,6 +1829,50 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     for (const e of ["9", "99", "9=9", "x=9", "b", "a", "g", "d", "6", "n"])
       assert.strictEqual(H.recognizeMathExpression(drawExpr(e)).text, e,
         `${e} got ${H.recognizeMathExpression(drawExpr(e)).text}`);
+    assert.strictEqual(H.recognizeMathExpression(drawAbsolute("x").strokes).text, "|x|");
+    assert.strictEqual(H.recognizeMathExpression(drawAbsolute("o").strokes).text, "|o|");
+  });
+  /* --- حرف q: بطن عند x-height وساق يمنى تنزل تحت الأساس مستقيمة --- */
+  check("local recognizer: letter q alone and variants", () => {
+    const r = H.recognizeGlyph(drawGlyph("q", 100, 0, 90));
+    assert.strictEqual(r.char, "q", `q read as ${r.char}`);
+    assert.ok(r.confidence > 0.35, `q confidence ${r.confidence}`);
+    const rev = drawGlyph("q").reverse().map(s => ({ points: [...s.points].reverse() }));
+    assert.strictEqual(H.recognizeGlyph(rev).char, "q");
+    const oneStroke = [stroke([[71,34],[54,29],[33,38],[27,58],[37,78],[57,82],[71,68],[71,118]])];
+    assert.strictEqual(H.recognizeGlyph(oneStroke).char, "q");
+    const stemFirst = [stroke([[71,118],[71,34],[66,56],[50,80],[31,76],[26,56],[36,37],[56,30],[71,40]])];
+    assert.strictEqual(H.recognizeGlyph(stemFirst).char, "q");
+    const hook = [stroke(Array.from({length: 25}, (_, i) => {
+        const t = -Math.PI/2 + i/24*Math.PI*2;
+        return [47 + Math.cos(t)*24, 56 + Math.sin(t)*26]; })),
+      stroke([[71,30],[71,108],[77,119],[86,115]])];
+    assert.strictEqual(H.recognizeGlyph(hook).char, "q");
+    const openBowl = [stroke([[70,36],[44,30],[27,46],[30,70],[50,82],[70,76]]),
+      stroke([[70,32],[70,116]])];
+    assert.strictEqual(H.recognizeGlyph(openBowl).char, "q");
+  });
+  check("local recognizer: q in expressions q(x), 2q, qq, pq", () => {
+    for (const e of ["q=1", "2q", "q(x)", "qq", "9q", "q9", "pq", "qp", "gq", "qg"])
+      assert.strictEqual(H.recognizeMathExpression(drawExpr(e)).text, e,
+        `${e} got ${H.recognizeMathExpression(drawExpr(e)).text}`);
+    const sup = H.recognizeMathExpression(
+      [...drawGlyph("q", 0, 0, 90), ...drawGlyph("2", 98, 0, 48)]);
+    assert.strictEqual(sup.text, "q^2", `got ${sup.text}`);
+    const sub = H.recognizeMathExpression(
+      [...drawGlyph("x", 0, 0, 90), ...drawGlyph("q", 95, 48, 48)]);
+    assert.strictEqual(sub.text, "x_q", `got ${sub.text}`);
+    const frac = H.recognizeMathExpression(drawFraction("q", "2").strokes);
+    assert.strictEqual(frac.text, "(q)/(2)", `got ${frac.text}`);
+    const abs = H.recognizeMathExpression(drawAbsolute("q").strokes);
+    assert.strictEqual(abs.text, "|q|", `got ${abs.text}`);
+  });
+  check("local recognizer: g/9/n/6 guards, q does not claim them", () => {
+    for (const e of ["g", "gg", "9", "99", "9=9", "n", "nn", "6", "66",
+        "a", "d", "b", "p", "pp"])
+      assert.strictEqual(H.recognizeMathExpression(drawExpr(e)).text, e,
+        `${e} got ${H.recognizeMathExpression(drawExpr(e)).text}`);
+    assert.strictEqual(H.recognizeMathExpression(drawAbsolute("g").strokes).text, "|g|");
     assert.strictEqual(H.recognizeMathExpression(drawAbsolute("x").strokes).text, "|x|");
     assert.strictEqual(H.recognizeMathExpression(drawAbsolute("o").strokes).text, "|o|");
   });
