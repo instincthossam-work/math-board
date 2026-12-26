@@ -249,6 +249,9 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     "b": [[[31,9],[30,91]], Array.from({length: 25}, (_, i) => { const t = -Math.PI/2 + i/24*Math.PI*2;
         return [53 + Math.cos(t)*25, 65 + Math.sin(t)*26]; })],
     "r": [[[29,15],[29,91]], [[29,41],[47,21],[63,27],[67,45]]],
+    "d": [Array.from({length: 25}, (_, i) => { const t = -Math.PI/2 + i/24*Math.PI*2;
+        return [47 + Math.cos(t)*25, 67 + Math.sin(t)*24]; }),
+      [[71,9],[71,91]]],
     "y": [[[14,8],[50,52],[86,8]], [[50,52],[40,95]]],
     "س": [[[88,44],[72,44],[70,28],[56,44],[42,44],[40,28],[27,44],[14,44],[17,74],[42,93],[72,90],[88,68]]],
   };
@@ -1246,6 +1249,65 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     assert.strictEqual(H.recognizeMathExpression(drawExpr("2")).text, "2");
     assert.strictEqual(H.recognizeMathExpression(drawExpr("0")).text, "0");
     assert.strictEqual(H.recognizeMathExpression(drawExpr("a")).text, "a");
+  });
+  /* --- حرف d (التفاضل dx): بطن سفلي يسارًا وساق يمنى طويلة فوقه --- */
+  check("local recognizer: drawn d glyph, one-stroke, small and flat belly variants", () => {
+    const d = H.recognizeGlyph(drawGlyph("d", 50, 50, 100));
+    assert.strictEqual(d.char, "d", `d read as ${d.char}`);
+    assert.ok(d.confidence > 0.35, `d confidence ${d.confidence}`);
+    const one = H.recognizeGlyph([stroke(
+      [[70,8],[70,92],[66,68],[48,52],[28,60],[26,78],[42,92],[70,92]])]);
+    assert.strictEqual(one.char, "d", `one-stroke d read as ${one.char}`);
+    const small = H.recognizeGlyph([
+      stroke(Array.from({ length: 25 }, (_, i) => { const t = -Math.PI/2 + i/24*Math.PI*2;
+        return [50 + Math.cos(t)*22, 70 + Math.sin(t)*22]; })),
+      stroke([[68,8],[68,92]])]);
+    assert.strictEqual(small.char, "d", `small-belly d read as ${small.char}`);
+    const flat = H.recognizeGlyph([stroke(
+      [[70,54],[44,50],[24,64],[28,84],[50,92],[70,90]]),
+      stroke([[70,8],[70,92]])]);
+    assert.strictEqual(flat.char, "d", `flat-belly d read as ${flat.char}`);
+  });
+  check("local recognizer: d in expressions dx, d+1, 2d, d=2, f(d), ad", () => {
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("dx")).text, "dx");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("d+1")).text, "d+1");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("2d")).text, "2d");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("d=2")).text, "d=2");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("f(d)")).text, "f(d)");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("ad")).text, "ad");
+    /* ساقا a/π وd ليستا حدّي قيمة مطلقة حول بطن d */
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("da")).text, "da");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("πd")).text, "πd");
+    const arabic = H.recognizeMathExpression(drawExpr("d=2"),
+      { arabicIndic: true });
+    assert.strictEqual(arabic.text, "d=٢", `got ${arabic.text}`);
+    const reversed = H.recognizeMathExpression(drawExpr("d+1").reverse());
+    assert.strictEqual(reversed.text, "d+1");
+  });
+  check("local recognizer: d exponent d^2, subscript, dy/dx fraction, absolute", () => {
+    const sq = H.recognizeMathExpression(
+      [...drawGlyph("d", 0, 0, 90), ...drawGlyph("2", 98, 0, 48)]);
+    assert.strictEqual(sq.text, "d^2", `got ${sq.text}`);
+    const sub = H.recognizeMathExpression(
+      [...drawGlyph("d", 0, 0, 90), ...drawGlyph("1", 95, 48, 48)]);
+    assert.strictEqual(sub.text, "d_1", `got ${sub.text}`);
+    const frac = H.recognizeMathExpression(drawFraction("dy", "dx").strokes);
+    assert.strictEqual(frac.text, "(dy)/(dx)", `got ${frac.text}`);
+    const abs = H.recognizeMathExpression(drawAbsolute("d").strokes);
+    assert.strictEqual(abs.text, "|d|", `got ${abs.text}`);
+  });
+  check("local recognizer: d logic does not claim a, b, 9, 0, 6, e, θ, r, k", () => {
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("a")).text, "a");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("a+1")).text, "a+1");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("b")).text, "b");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("b+1")).text, "b+1");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("9")).text, "9");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("0")).text, "0");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("6")).text, "6");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("e")).text, "e");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("θ")).text, "θ");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("r")).text, "r");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("k")).text, "k");
   });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
