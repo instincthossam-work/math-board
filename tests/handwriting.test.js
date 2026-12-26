@@ -277,6 +277,9 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     "q": [Array.from({length: 25}, (_, i) => { const t = -Math.PI/2 + i/24*Math.PI*2;
         return [47 + Math.cos(t)*24, 56 + Math.sin(t)*26]; }), [[71,30],[71,118]]],
     "h": [[[30,8],[30,92]], [[30,58],[42,42],[60,42],[72,56],[72,92]]],
+    "u": [[[28,14],[28,64],[37,84],[53,90],[67,81],[71,58],[71,14]]],
+    "v": [[[24,14],[50,90],[76,14]]],
+    "w": [[[14,14],[30,90],[50,30],[70,90],[86,14]]],
   };
   let seed = 7;
   const jitter = () => { seed = (seed * 1103515245 + 12345) % 2147483648;
@@ -1916,6 +1919,59 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
       assert.strictEqual(H.recognizeMathExpression(drawExpr(e)).text, e,
         `${e} got ${H.recognizeMathExpression(drawExpr(e)).text}`);
     assert.strictEqual(H.recognizeMathExpression(drawAbsolute("b").strokes).text, "|b|");
+    assert.strictEqual(H.recognizeMathExpression(drawAbsolute("n").strokes).text, "|n|");
+    assert.strictEqual(H.recognizeMathExpression(drawAbsolute("x").strokes).text, "|x|");
+    assert.strictEqual(H.recognizeMathExpression(drawAbsolute("o").strokes).text, "|o|");
+  });
+  /* --- حروف u/v/w: آخر حروف الأبجدية (تعويض u وسرعة v وعرض w) --- */
+  check("local recognizer: letters u/v/w alone and variants", () => {
+    for (const ch of ["u", "v", "w"]) {
+      const r = H.recognizeGlyph(drawGlyph(ch, 100, 0, 90));
+      assert.strictEqual(r.char, ch, `${ch} read as ${r.char}`);
+      assert.ok(r.confidence > 0.35, `${ch} confidence ${r.confidence}`);
+      const rev = drawGlyph(ch).reverse()
+        .map(s => ({ points: [...s.points].reverse() }));
+      assert.strictEqual(H.recognizeGlyph(rev).char, ch);
+    }
+    const uTwo = [stroke([[28,14],[28,60],[38,84],[55,90],[69,74]]),
+      stroke([[71,14],[71,88],[79,84]])];
+    assert.strictEqual(H.recognizeGlyph(uTwo).char, "u");
+    const uPointed = [stroke([[28,14],[30,58],[48,90],[68,58],[70,14]])];
+    assert.strictEqual(H.recognizeGlyph(uPointed).char, "u");
+    const vCurved = [stroke([[24,14],[34,52],[48,88],[62,54],[76,14]])];
+    assert.strictEqual(H.recognizeGlyph(vCurved).char, "v");
+    const vTall = [stroke([[26,20],[50,90],[78,10]])];
+    assert.strictEqual(H.recognizeGlyph(vTall).char, "v");
+    const wRounded = [stroke([[14,14],[22,60],[32,88],[44,76],[50,40],
+      [58,76],[70,88],[80,58],[86,14]])];
+    assert.strictEqual(H.recognizeGlyph(wRounded).char, "w");
+    const wCross = [stroke([[14,14],[32,90],[54,24]]),
+      stroke([[46,24],[68,90],[86,14]])];
+    assert.strictEqual(H.recognizeGlyph(wCross).char, "w");
+  });
+  check("local recognizer: u/v/w in expressions v=5, u+v, uv, ww", () => {
+    for (const e of ["v=5", "u+v", "w=2", "uv", "vw", "uw", "uu", "vv",
+        "ww", "nu", "un", "2v", "u(x)"])
+      assert.strictEqual(H.recognizeMathExpression(drawExpr(e)).text, e,
+        `${e} got ${H.recognizeMathExpression(drawExpr(e)).text}`);
+    const sup = H.recognizeMathExpression(
+      [...drawGlyph("v", 0, 0, 90), ...drawGlyph("2", 98, 0, 48)]);
+    assert.strictEqual(sup.text, "v^2", `got ${sup.text}`);
+    const sub = H.recognizeMathExpression(
+      [...drawGlyph("x", 0, 0, 90), ...drawGlyph("u", 95, 48, 48)]);
+    assert.strictEqual(sub.text, "x_u", `got ${sub.text}`);
+    const frac = H.recognizeMathExpression(drawFraction("u", "2").strokes);
+    assert.strictEqual(frac.text, "(u)/(2)", `got ${frac.text}`);
+    for (const ch of ["u", "v", "w"]) {
+      const abs = H.recognizeMathExpression(drawAbsolute(ch).strokes);
+      assert.strictEqual(abs.text, `|${ch}|`, `got ${abs.text}`);
+    }
+  });
+  check("local recognizer: n/m/y/</>/c/o guards, u/v/w do not claim them", () => {
+    for (const e of ["n", "nn", "m", "mm", "mn", "nm", "y", "yy", "<",
+        ">", "c", "o", "a", "x", "0"])
+      assert.strictEqual(H.recognizeMathExpression(drawExpr(e)).text, e,
+        `${e} got ${H.recognizeMathExpression(drawExpr(e)).text}`);
     assert.strictEqual(H.recognizeMathExpression(drawAbsolute("n").strokes).text, "|n|");
     assert.strictEqual(H.recognizeMathExpression(drawAbsolute("x").strokes).text, "|x|");
     assert.strictEqual(H.recognizeMathExpression(drawAbsolute("o").strokes).text, "|o|");
