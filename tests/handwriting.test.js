@@ -252,6 +252,7 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     "d": [Array.from({length: 25}, (_, i) => { const t = -Math.PI/2 + i/24*Math.PI*2;
         return [47 + Math.cos(t)*25, 67 + Math.sin(t)*24]; }),
       [[71,9],[71,91]]],
+    "s": [[[71,17],[51,9],[33,17],[31,35],[49,49],[67,61],[69,81],[49,91],[29,85]]],
     "y": [[[14,8],[50,52],[86,8]], [[50,52],[40,95]]],
     "س": [[[88,44],[72,44],[70,28],[56,44],[42,44],[40,28],[27,44],[14,44],[17,74],[42,93],[72,90],[88,68]]],
   };
@@ -1308,6 +1309,62 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     assert.strictEqual(H.recognizeMathExpression(drawExpr("θ")).text, "θ");
     assert.strictEqual(H.recognizeMathExpression(drawExpr("r")).text, "r");
     assert.strictEqual(H.recognizeMathExpression(drawExpr("k")).text, "k");
+  });
+  /* --- حرف s مرسوم: منحنى مزدوج أملس بلا قمة مسطحة ولا جانب أيسر عمودي
+     (s=5 و2s+1)؛ قمة 5 المسطحة وجانبها العمودي لا يحققانه --- */
+  check("local recognizer: drawn s glyph, flat, narrow and angular variants", () => {
+    const s = H.recognizeGlyph(drawGlyph("s", 50, 50, 100));
+    assert.strictEqual(s.char, "s", `s read as ${s.char}`);
+    assert.ok(s.confidence > 0.35, `s confidence ${s.confidence}`);
+    const flat = H.recognizeGlyph([stroke(
+      [[70,14],[44,10],[30,26],[40,44],[64,56],[72,76],[52,92],[30,88]])]);
+    assert.strictEqual(flat.char, "s", `flat s read as ${flat.char}`);
+    const narrow = H.recognizeGlyph([stroke(
+      [[66,20],[48,10],[36,22],[38,40],[56,52],[64,70],[54,88],[36,90],[28,80]])]);
+    assert.strictEqual(narrow.char, "s", `narrow s read as ${narrow.char}`);
+    const angular = H.recognizeGlyph([stroke(
+      [[70,16],[38,12],[34,40],[66,58],[68,84],[34,90]])]);
+    assert.strictEqual(angular.char, "s", `angular s read as ${angular.char}`);
+  });
+  check("local recognizer: s in expressions s=5, 2s+1, s+5, 5s, f(s), as, sa", () => {
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("s=5")).text, "s=5");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("2s+1")).text, "2s+1");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("s+5")).text, "s+5");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("5s")).text, "5s");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("f(s)")).text, "f(s)");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("as")).text, "as");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("sa")).text, "sa");
+    const arabic = H.recognizeMathExpression(drawExpr("s=5"),
+      { arabicIndic: true });
+    assert.strictEqual(arabic.text, "s=٥", `got ${arabic.text}`);
+    const reversed = H.recognizeMathExpression(drawExpr("2s+1").reverse());
+    assert.strictEqual(reversed.text, "2s+1");
+  });
+  check("local recognizer: s exponent s^2, subscript, fraction, absolute", () => {
+    const sq = H.recognizeMathExpression(
+      [...drawGlyph("s", 0, 0, 90), ...drawGlyph("2", 98, 0, 48)]);
+    assert.strictEqual(sq.text, "s^2", `got ${sq.text}`);
+    const sub = H.recognizeMathExpression(
+      [...drawGlyph("s", 0, 0, 90), ...drawGlyph("1", 95, 48, 48)]);
+    assert.strictEqual(sub.text, "s_1", `got ${sub.text}`);
+    const frac = H.recognizeMathExpression(drawFraction("s", "2").strokes);
+    assert.strictEqual(frac.text, "(s)/(2)", `got ${frac.text}`);
+    const abs = H.recognizeMathExpression(drawAbsolute("s").strokes);
+    assert.strictEqual(abs.text, "|s|", `got ${abs.text}`);
+  });
+  check("local recognizer: s logic does not claim 5, 3, 2, 8, e, ع, a, d", () => {
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("5")).text, "5");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("55")).text, "55");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("5+5=10")).text, "5+5=10");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("3")).text, "3");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("2")).text, "2");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("8")).text, "8");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("e")).text, "e");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("a")).text, "a");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("d")).text, "d");
+    const sloppy5 = H.recognizeGlyph([stroke(
+      [[74,10],[34,10],[32,40],[58,40],[72,58],[66,84],[44,92],[26,84]])]);
+    assert.strictEqual(sloppy5.char, "5", `sloppy 5 read as ${sloppy5.char}`);
   });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
