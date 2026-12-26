@@ -1033,7 +1033,7 @@ function groupStrokesIntoGlyphs(strokes) {
   return glyphs.sort((a, c) => a.bounds.minX - c.bounds.minX);
 }
 const LOCAL_NOTE = "تعرّف محلي على الأرقام والرموز الرياضية والكسور والأسس " +
-  "والأدلة السفلية والجذور المرسومة وأدلتها (³√) والقيمة المطلقة |x| وعلاقات المتباينات ≤/≥/≠ والمضروب 5! والمتغيرين n وa وحرف الدالة f ومتغير الزمن t وعدد أويلر e وزاوية θ وثابت k وميل m ومقطع b ونصف قطر r وتفاضل d ومتغير s ومتغير z ودالة g ووحدة i التخيلية وحرف j ونسبة x:y وحرفي c وo وحروف l وp وq وh وu وv وw (n! وa^2 وf(t) وe^x وθ=30 وk=3 وy=mx+b وπr^2 وdy/dx وs=5 وz=2 وy=g(x) وi^2=-1 وsin(x) وcos(x) وtan(x) وcot(x) وsec(x) وcsc(x) وsinh(x) وcosh(x) وtanh(x) وasinh(x) وacosh(x) وatanh(x) وsech(x) وcsch(x) وcoth(x) وasech(x) وacsch(x) وacoth(x) وcbrt(x) وlog(x) وlim_(x→0) وlim_(x→∞) وln(x) مع تصحيح قراءات قريبة داخل كلمة الدالة قبل القوس وp(x) وq(x) وh(x) وu+v وv=5 وw=2) فقط، بلا إنترنت؛ الكلمات العربية تحتاج تصحيحًا يدويًا في المعاينة أو معرّف متصفح.";
+  "والأدلة السفلية والجذور المرسومة وأدلتها (³√) والقيمة المطلقة |x| وعلاقات المتباينات ≤/≥/≠ والمضروب 5! والمتغيرين n وa وحرف الدالة f ومتغير الزمن t وعدد أويلر e وزاوية θ وثابت k وميل m ومقطع b ونصف قطر r وتفاضل d ومتغير s ومتغير z ودالة g ووحدة i التخيلية وحرف j ونسبة x:y وحرفي c وo وحروف l وp وq وh وu وv وw (n! وa^2 وf(t) وe^x وθ=30 وk=3 وy=mx+b وπr^2 وdy/dx وs=5 وz=2 وy=g(x) وi^2=-1 وsin(x) وcos(x) وtan(x) وcot(x) وsec(x) وcsc(x) وsinh(x) وcosh(x) وtanh(x) وasinh(x) وacosh(x) وatanh(x) وsech(x) وcsch(x) وcoth(x) وasech(x) وacsch(x) وacoth(x) وcbrt(x) وlog(x) وlim_(x→0) وlim_(x→∞) وx^∞ و∞^2 وln(x) مع تصحيح قراءات قريبة داخل كلمة الدالة قبل القوس وp(x) وq(x) وh(x) وu+v وv=5 وw=2) فقط، بلا إنترنت؛ الكلمات العربية تحتاج تصحيحًا يدويًا في المعاينة أو معرّف متصفح.";
 
 /* ضربات جهة واحدة من خط كسر: بذرة قريبة من الخط ثم توسّع عنقودي بعيدًا عنه
    (يضم أجزاء الرمز الواحد كشرطة + الأفقية وسالب البسط) */
@@ -1504,7 +1504,7 @@ function renderLineTokens(tokens) {
   for (let i = 0; i < sorted.length; i++) {
     const t = sorted[i], prev = sorted[i - 1];
     const baseOk = prev && (prev.fraction || prev.radical || prev.absolute || prev.char === "×" ||
-      /[0-9٠-٩A-Za-zسصعπθ)!]/.test(prev.char || ""));
+      /[0-9٠-٩A-Za-zسصعπθ)!∞]/.test(prev.char || ""));
     /* الدليل بعد متغير/قوس/مركّب/أس فقط: رقم عادي صغير منخفض بعد رقم
        (21) ونقطة عشرية وعلامة ضرب لا تصير دليلًا */
     const subBaseOk = prev && (prev.fraction || prev.radical || prev.absolute || prev.raised ||
@@ -1602,10 +1602,33 @@ function recognizeMathExpression(strokes, options = {}) {
         raised: !lowered && glyphs.length > 1 && g.bounds.height <= 0.72 * maxH &&
           g.bounds.maxY < baseline - 0.3 * maxH &&
           g.bounds.minY <= topRef + (r.char === "-" ? 0.5 : 0.38) * maxH &&
-          /* سالب الأس أضيق بوضوح من سالب العملية العادي */
-          (r.char !== "-" || g.bounds.width <= 0.6 * maxH) &&
+          /* سالب الأس أضيق بوضوح من سالب العملية العادي (نسبته ~0.53
+             من أطول رمز ولو كان الأساس قصيرًا كـe، والعادي ~0.9) */
+          (r.char !== "-" || g.bounds.width <= 0.68 * maxH) &&
           !/[=<>≤≥≠→+×÷/|!:;؛]/.test(r.char || "") };
       tokens.push(token); allGlyphs.push(token);
+    }
+    /* ∞ أساس قصير عريض (ارتفاعها ~نصف صندوقها) فأسّها الصغير المرتفع
+       أطول منها نسبيًا ولا يجتاز حد 0.72؛ يُقاس بموضعه: قاعه فوق خط
+       الأساس بثلث الارتفاع وقمته عند قمة السطر، فالرمز الكامل بعدها
+       على خط الأساس (∞2) لا يُبتلع أسًّا */
+    const byX = [...tokens].sort((a, c) => a.sortX - c.sortX);
+    for (let i = 1; i < byX.length; i++) {
+      const prev = byX[i - 1], t = byX[i];
+      /* القياس على ارتفاع ∞ نفسها لا أطول رمز: رمز كامل بعدها
+         (∞-1) يرفع maxH فيُدّعى سالبه أسًّا لو قيس عليه */
+      const prevH = prev.bounds ? prev.bounds.height : maxH;
+      if (prev.char === "∞" && !prev.raised && !prev.lowered &&
+          !t.raised && !t.lowered && t.bounds &&
+          t.bounds.height <= prevH &&
+          t.bounds.maxY < baseline - 0.3 * prevH &&
+          /* سالب الأس متمركز عموديًا فقمته أخفض من قمة الأس */
+          t.bounds.minY <= topRef + (t.char === "-" ? 0.55 : 0.38) * prevH &&
+          /* سالب أس ∞ أعرض نسبيًا لقصر الأساس؛ سالب العملية الكامل
+             بعدها أعرض بكثير وقمته تحت حد الموضع أصلًا */
+          (t.char !== "-" || t.bounds.width <= 0.95 * prevH) &&
+          !/[=<>≤≥≠→+×÷/|!:;؛]/.test(t.char || ""))
+        t.raised = true;
     }
     lines.push({ tokens, height: line.bounds.height,
       centerY: (line.bounds.minY + line.bounds.maxY) / 2 });

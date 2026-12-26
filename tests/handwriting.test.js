@@ -2192,5 +2192,38 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     assert.strictEqual(read("lim", ["x", "→", "0"], "f(x)"), "lim_(x→0)f(x)");
     assert.strictEqual(read("lim", ["x", "→", "-", "1"], "f(x)"), "lim_(x→-1)f(x)");
   });
+  check("local recognizer: infinity as superscript and exponent base, guards", () => {
+    /* ∞ أس مرتفع بعد أساس عادي (x^∞ وe^-∞) وأساس قصير لأسّها
+       (∞^2 و∞^-1 و∞^∞)؛ الرمز الكامل بعدها على خط الأساس لا يُبتلع */
+    const sup = (base, supKeys, tail = []) => {
+      const out = [], step = 105;
+      [...base].forEach((ch, i) => out.push(...drawGlyph(ch, i * step, 0, 90)));
+      let ox = base.length * step - 7;
+      supKeys.forEach(k => { out.push(...drawGlyph(k, ox, 0, 48)); ox += 56; });
+      [...tail].forEach(ch => { out.push(...drawGlyph(ch, ox + 9, 0, 90)); ox += step; });
+      return out;
+    };
+    const read = (base, supKeys, tail) =>
+      H.recognizeMathExpression(sup(base, supKeys, tail)).text;
+    assert.strictEqual(read("x", ["∞"]), "x^∞");
+    assert.strictEqual(read("e", ["∞"]), "e^∞");
+    assert.strictEqual(read("x", ["-", "∞"]), "x^-∞");
+    assert.strictEqual(read("e", ["-", "∞"]), "e^-∞");
+    assert.strictEqual(read("∞", ["2"]), "∞^2");
+    assert.strictEqual(read("∞", ["x"]), "∞^x");
+    assert.strictEqual(read("∞", ["-", "1"]), "∞^-1");
+    assert.strictEqual(read("∞", ["∞"]), "∞^∞");
+    assert.strictEqual(read("∞", ["-", "∞"]), "∞^-∞");
+    assert.strictEqual(read("x", ["∞"], "+1"), "x^∞+1");
+    assert.strictEqual(read("x", ["∞b"]), "x^∞");
+    /* حرّاس: ∞2 و∞x الكاملان وسالب العملية وأسس عادية و∞ المستقلة */
+    for (const e of ["∞2", "∞x", "∞-1", "x-2", "e-2", "∞", "∞+1", "8", "oo"])
+      assert.strictEqual(H.recognizeMathExpression(drawExpr(e)).text, e,
+        `${e} got ${H.recognizeMathExpression(drawExpr(e)).text}`);
+    assert.strictEqual(read("x", ["2"]), "x^2");
+    assert.strictEqual(read("x", ["n"]), "x^n");
+    assert.strictEqual(read("x", ["-", "2"]), "x^-2");
+    assert.strictEqual(read("x", ["8"]), "x^8");
+  });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
