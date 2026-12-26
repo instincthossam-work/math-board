@@ -1007,7 +1007,7 @@ function groupStrokesIntoGlyphs(strokes) {
   return glyphs.sort((a, c) => a.bounds.minX - c.bounds.minX);
 }
 const LOCAL_NOTE = "تعرّف محلي على الأرقام والرموز الرياضية والكسور والأسس " +
-  "والأدلة السفلية والجذور المرسومة وأدلتها (³√) والقيمة المطلقة |x| وعلاقات المتباينات ≤/≥/≠ والمضروب 5! والمتغيرين n وa وحرف الدالة f ومتغير الزمن t وعدد أويلر e وزاوية θ وثابت k وميل m ومقطع b ونصف قطر r وتفاضل d ومتغير s ومتغير z ودالة g ووحدة i التخيلية وحرف j ونسبة x:y وحرفي c وo وحروف l وp وq وh وu وv وw (n! وa^2 وf(t) وe^x وθ=30 وk=3 وy=mx+b وπr^2 وdy/dx وs=5 وz=2 وy=g(x) وi^2=-1 وsin(x) وcos(x) وcot(x) وlog(x) وlim وln(x) وp(x) وq(x) وh(x) وu+v وv=5 وw=2) فقط، بلا إنترنت؛ الكلمات العربية تحتاج تصحيحًا يدويًا في المعاينة أو معرّف متصفح.";
+  "والأدلة السفلية والجذور المرسومة وأدلتها (³√) والقيمة المطلقة |x| وعلاقات المتباينات ≤/≥/≠ والمضروب 5! والمتغيرين n وa وحرف الدالة f ومتغير الزمن t وعدد أويلر e وزاوية θ وثابت k وميل m ومقطع b ونصف قطر r وتفاضل d ومتغير s ومتغير z ودالة g ووحدة i التخيلية وحرف j ونسبة x:y وحرفي c وo وحروف l وp وq وh وu وv وw (n! وa^2 وf(t) وe^x وθ=30 وk=3 وy=mx+b وπr^2 وdy/dx وs=5 وz=2 وy=g(x) وi^2=-1 وsin(x) وcos(x) وtan(x) وcot(x) وlog(x) وlim وln(x) مع تصحيح قراءات قريبة داخل كلمة الدالة قبل القوس وp(x) وq(x) وh(x) وu+v وv=5 وw=2) فقط، بلا إنترنت؛ الكلمات العربية تحتاج تصحيحًا يدويًا في المعاينة أو معرّف متصفح.";
 
 /* ضربات جهة واحدة من خط كسر: بذرة قريبة من الخط ثم توسّع عنقودي بعيدًا عنه
    (يضم أجزاء الرمز الواحد كشرطة + الأفقية وسالب البسط) */
@@ -1409,6 +1409,59 @@ function renderLineTokens(tokens) {
     if (n1.raised || n1.lowered || n2.raised || n2.lowered) continue;
     const pair = n1.char + n2.char;
     if (pair === "og" || pair === "im" || pair === "n(") t.char = "l";
+  }
+  /* دلالة كلمات الدوال: تسلسل متلاصق يطابق اسم دالة معروفًا مع بدائل
+     قراءة ملتبسة موثقة (s←5، i←1/l، n←m، o←0، t←+، a/g/q←9،
+     l←1، x←×، b←6، c←() ومتبوع بقوس يُصحَّح للاسم؛ بلا قوس أو
+     بمسافات واسعة أو بلا حرف صحيح واحد على الأقل (اثنان للرباعية)
+     تبقى القراءة الحرفية، فلا يتحول حاصل ضرب حروف مفردة لدالة.
+     ‏log وحدها تقبل دليل أساس سفليًا قبل القوس: log_2(x) */
+  const FUNCTION_WORDS = ["asin", "acos", "atan", "sqrt", "sin", "cos",
+    "tan", "cot", "log", "lim", "exp", "abs", "ln"];
+  const FUNCTION_CONFUSIONS = { s: "5٥", i: "1١l|", n: "m", m: "n",
+    o: "0٠", t: "+", a: "9٩", g: "9٩", q: "9٩", l: "1١|", x: "×",
+    b: "6٦", c: "(" };
+  const plainToken = t => t && !t.raised && !t.lowered &&
+    typeof t.char === "string" && t.char.length === 1;
+  const tight = (a, c) => {
+    if (!a.bounds || !c.bounds) return true;
+    const dist = (c.bounds.minX + c.bounds.maxX) / 2 -
+      (a.bounds.minX + a.bounds.maxX) / 2;
+    return dist <= 1.8 * Math.max(a.bounds.height, c.bounds.height, 1);
+  };
+  for (let i = 0; i < sorted.length; i++) {
+    if (!plainToken(sorted[i])) continue;
+    const matches = [];
+    for (const word of FUNCTION_WORDS) {
+      const len = word.length;
+      let exact = 0, confused = 0, ok = true;
+      for (let k = 0; k < len; k++) {
+        const t = sorted[i + k];
+        if (!plainToken(t) || (k && !tight(sorted[i + k - 1], t))) {
+          ok = false; break;
+        }
+        if (t.char === word[k]) exact++;
+        else if ((FUNCTION_CONFUSIONS[word[k]] || "").includes(t.char))
+          confused++;
+        else { ok = false; break; }
+      }
+      if (!ok || exact < (len === 4 ? 2 : 1)) continue;
+      let after = i + len;
+      if (word === "log")
+        while (sorted[after] && sorted[after].lowered) after++;
+      const paren = sorted[after];
+      if (!plainToken(paren) || paren.char !== "(" ||
+          !tight(sorted[after - 1], paren)) continue;
+      matches.push({ word, len, confused });
+    }
+    if (!matches.length) continue;
+    matches.sort((a, c) => c.len - a.len);
+    const best = matches[0];
+    const ambiguous = matches.some(m => m.len === best.len &&
+      m.word !== best.word && m.confused && best.confused);
+    if (best.confused && !ambiguous)
+      for (let k = 0; k < best.len; k++) sorted[i + k].char = best.word[k];
+    i += best.len - 1;
   }
   let out = "", inSup = false;
   for (let i = 0; i < sorted.length; i++) {

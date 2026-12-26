@@ -1976,5 +1976,43 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     assert.strictEqual(H.recognizeMathExpression(drawAbsolute("x").strokes).text, "|x|");
     assert.strictEqual(H.recognizeMathExpression(drawAbsolute("o").strokes).text, "|o|");
   });
+  check("local recognizer: function words sin/cos/tan/log/ln/lim in context", () => {
+    for (const e of ["sin(x)", "cos(2x)", "tan(x)", "cot(x)", "log(10)",
+        "ln(x)", "lim", "asin(x)", "acos(x)", "atan(x)", "sqrt(x)",
+        "exp(x)", "abs(x)", "2sin(x)", "y=sin(x)", "sin(x)+cos(x)"])
+      assert.strictEqual(H.recognizeMathExpression(drawExpr(e)).text, e,
+        `${e} got ${H.recognizeMathExpression(drawExpr(e)).text}`);
+  });
+  check("local recognizer: near-miss function words corrected before ( only", () => {
+    /* قراءات ملتبسة شائعة داخل كلمة دالة متلاصقة متبوعة بقوس تُصحَّح:
+       s←5 وi←l وn←m وo←0 وt←+ وa/g/q←9 وl←1 وx←× وb←6 وc←( */
+    const cases = [["5in(x)", "sin(x)"], ["sln(x)", "sin(x)"],
+      ["sim(x)", "sin(x)"], ["c0s(x)", "cos(x)"], ["co5(x)", "cos(x)"],
+      ["+an(x)", "tan(x)"], ["t9n(x)", "tan(x)"], ["co+(x)", "cot(x)"],
+      ["lo9(x)", "log(x)"], ["l0g(x)", "log(x)"], ["lin(x)", "lim(x)"],
+      ["e×p(x)", "exp(x)"], ["(os(x)", "cos(x)"], ["s9rt(x)", "sqrt(x)"],
+      ["a5in(x)", "asin(x)"], ["a6s(x)", "abs(x)"], ["sqr+(x)", "sqrt(x)"]];
+    for (const [drawn, want] of cases)
+      assert.strictEqual(H.recognizeMathExpression(drawExpr(drawn)).text, want,
+        `${drawn} got ${H.recognizeMathExpression(drawExpr(drawn)).text}`);
+    const arabic = H.recognizeMathExpression(drawExpr("5in(x)"),
+      { arabicIndic: true });
+    assert.strictEqual(arabic.text, "sin(x)", `got ${arabic.text}`);
+    const reversed = H.recognizeMathExpression(drawExpr("5in(x)").reverse());
+    assert.strictEqual(reversed.text, "sin(x)");
+  });
+  check("local recognizer: function-word logic does not claim products/guards", () => {
+    for (const e of ["s×i×n", "si", "in", "co", "5in", "c0s", "sim",
+        "con(x)", "in(x)", "max(x)", "min(x)", "51m(x)", "109(x)",
+        "a(x)", "f(x)", "n(x)", "5(x)", "sinx", "cos2", "s=5", "i=1"])
+      assert.strictEqual(H.recognizeMathExpression(drawExpr(e)).text, e,
+        `${e} got ${H.recognizeMathExpression(drawExpr(e)).text}`);
+    /* بلا قوس لا تصحيح: lo9 وlin تبقيان بقراءتهما الحرفية */
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("lo9")).text, "1o9");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("lin")).text, "1in");
+    /* حروف متباعدة بمسافات واسعة ليست كلمة دالة متلاصقة */
+    const spaced = H.recognizeMathExpression(drawExpr("5in(x)", 90, 175));
+    assert.strictEqual(spaced.text, "5in(x)", `got ${spaced.text}`);
+  });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
