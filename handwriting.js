@@ -85,9 +85,24 @@ function strokeBounds(strokes) {
 function groupStrokesIntoLines(strokes) {
   const items = (strokes || []).map(s => ({ stroke: s, bounds: strokeBounds([s]) }))
     .filter(i => i.bounds).sort((a, b) => a.bounds.minY - b.bounds.minY);
+  /* النقط الصغيرة (نقطة i/÷/!) تُعالج بعد الضربات الكبيرة: بترتيب minY
+     تسبق ساقها/خطها فتفتح سطرًا وحدها وتنفصل عنه باهتزاز بسيط
+     (i وحدها وi=i ومقام كسر)؛ المرجع من أكبر بُعد لأن خط ÷ صفري الارتفاع */
+  const dims = items.map(i => Math.max(i.bounds.width, i.bounds.height))
+    .sort((a, c) => a - c);
+  const tallD = dims.filter(d => d > 0.15 * (dims[dims.length - 1] || 1));
+  const refPool = tallD.length ? tallD : dims;
+  const refD = Math.max(refPool[Math.floor(refPool.length * 0.75)] || 1, 1);
+  const isTinyLine = i =>
+    i.bounds.width < 0.22 * refD && i.bounds.height < 0.22 * refD;
+  const ordered = items.filter(i => !isTinyLine(i))
+    .concat(items.filter(isTinyLine));
   const lines = [];
-  for (const item of items) {
-    const line = lines.find(l => {
+  for (const item of ordered) {
+    /* أقرب سطر مطابق بتباعد المركزين: نقطة i في سطر ثانٍ كانت تلتحق
+       بالسطر فوقها لأنه أول مطابق فيتحول x إلى t وتفقد i نقطتها */
+    let line = null, lineScore = Infinity;
+    for (const l of lines) {
       const overlap = Math.min(l.bounds.maxY, item.bounds.maxY) - Math.max(l.bounds.minY, item.bounds.minY);
       const centerGap = Math.abs((l.bounds.minY + l.bounds.maxY) / 2 -
         (item.bounds.minY + item.bounds.maxY) / 2);
@@ -95,9 +110,18 @@ function groupStrokesIntoLines(strokes) {
       /* نقطة صغيرة محاذية أفقيًا لضربة في السطر (نقطة ! أو ÷) لا تفتح
          سطرًا وحدها ولو ابتعدت عن خطها قليلًا */
       const icx = (item.bounds.minX + item.bounds.maxX) / 2;
-      const dotMerge = item.bounds.height < 0.22 * typical &&
-        item.bounds.width < 0.22 * typical && centerGap < 1.7 * typical &&
-        icx >= l.bounds.minX - 0.3 * typical && icx <= l.bounds.maxX + 0.3 * typical;
+      /* سطر خط ÷ وحده ارتفاعه صفر: مقياس النقطة من عرض الخط مقيدًا
+         بحجم النقطة حتى لا يبتلع سطر طويل نقطة سطر تحته */
+      const dotTypical = Math.max(typical, Math.min(0.5 * l.bounds.width,
+        12 * Math.max(item.bounds.width, item.bounds.height, 1)));
+      /* فجوة الحافة لا تباعد المركزين: مركز سطر ÷ يصعد بعد ضم نقطته
+         العلوية فتبدو السفلية بعيدة عنه وهي ملاصقة لحافة السطر */
+      const dotEdgeGap = Math.max(0, Math.max(l.bounds.minY, item.bounds.minY) -
+        Math.min(l.bounds.maxY, item.bounds.maxY));
+      const dotMerge = item.bounds.height < 0.22 * dotTypical &&
+        item.bounds.width < 0.35 * dotTypical && dotEdgeGap < dotTypical &&
+        icx >= l.bounds.minX - 0.3 * dotTypical &&
+        icx <= l.bounds.maxX + 0.3 * dotTypical;
       /* سطران كلٌّ منهما شرطة أفقية واحدة محاذية للأخرى عرضًا وموضعًا:
          شرطتا = وحدهما بلا جيران يرسّخان السطر، لا سطرا نص منفصلان */
       const isLineBar = b => b.height <= Math.max(6, 0.18 * b.width);
@@ -118,10 +142,11 @@ function groupStrokesIntoLines(strokes) {
         item.bounds.minY > l.bounds.minY &&
         icx >= l.bounds.minX - 0.1 * typical &&
         icx <= l.bounds.maxX + 0.1 * typical;
-      return barMerge || stemMerge ||
+      const match = barMerge || stemMerge ||
         overlap > 0.3 * Math.min(l.bounds.height || 1, item.bounds.height || 1) ||
         centerGap < typical || dotMerge;
-    });
+      if (match && centerGap < lineScore) { line = l; lineScore = centerGap; }
+    }
     if (line) { line.strokes.push(item.stroke); line.bounds = strokeBounds(line.strokes); }
     else lines.push({ strokes: [item.stroke], bounds: item.bounds });
   }
@@ -445,6 +470,7 @@ const GLYPH_TEMPLATES = [
   ["!", [[[0.5, 0.06], [0.5, 0.68]], [[0.47, 0.88], [0.53, 0.94]]]],
   ["!", [[[0.45, 0.06], [0.53, 0.7]], [[0.48, 0.88], [0.54, 0.94]]]],
   ["!", [[[0.3, 0.26], [0.53, 0.06], [0.54, 0.68]], [[0.5, 0.88], [0.56, 0.94]]]],
+  ["!", [[[0.5, 0.06], [0.5, 0.68]], arcPts(0.5, 0.9, 0.07, 0.07, 0, Math.PI * 2, 12)]],
   ["√", [[[0.05, 0.55], [0.26, 0.56], [0.41, 0.9], [0.62, 0.1], [0.96, 0.1]]]],
   ["%", [arcPts(0.25, 0.25, 0.17, 0.17, 0, Math.PI * 2, 12),
          [[0.8, 0.08], [0.2, 0.92]], arcPts(0.75, 0.75, 0.17, 0.17, 0, Math.PI * 2, 12)]],
@@ -607,6 +633,33 @@ const GLYPH_TEMPLATES = [
   ["g", [arcPts(0.45, 0.42, 0.25, 0.27, -Math.PI / 2, Math.PI * 1.5),
          [[0.68, 0.18], [0.7, 0.62], [0.62, 0.86], [0.42, 0.96],
           [0.24, 0.88]]]],
+  /* i: نقطة فوق ساق قصيرة (وحدة تخيلية وsin)؛ النقطة فارقها عن 1 و|،
+     وموضعها فوق الساق فارقها عن !؛ نقطة دائرية وعوارض وخطاف وقصيرة
+     وطويلة ومائلة ونقطة قريبة. بلا نقطة لا تُميَّز عن 1 */
+  ["i", [[[0.5, 0.4], [0.5, 0.92]], [[0.47, 0.12], [0.53, 0.18]]]],
+  ["i", [[[0.5, 0.4], [0.5, 0.92]], arcPts(0.5, 0.15, 0.07, 0.07, 0, Math.PI * 2, 12)]],
+  ["i", [[[0.5, 0.4], [0.5, 0.92]], arcPts(0.5, 0.15, 0.1, 0.1, 0, Math.PI * 2, 12)]],
+  ["i", [[[0.3, 0.4], [0.7, 0.4], [0.5, 0.42], [0.5, 0.9], [0.3, 0.92], [0.7, 0.92]],
+         [[0.47, 0.12], [0.53, 0.18]]]],
+  ["i", [[[0.38, 0.46], [0.5, 0.4], [0.5, 0.86], [0.4, 0.94]],
+         [[0.47, 0.12], [0.53, 0.18]]]],
+  ["i", [[[0.5, 0.55], [0.5, 0.92]], [[0.47, 0.3], [0.53, 0.36]]]],
+  ["i", [[[0.5, 0.3], [0.5, 0.92]], [[0.47, 0.08], [0.53, 0.14]]]],
+  ["i", [[[0.56, 0.4], [0.44, 0.92]], [[0.58, 0.12], [0.64, 0.18]]]],
+  ["i", [[[0.5, 0.4], [0.5, 0.92]], [[0.47, 0.26], [0.53, 0.32]]]],
+  /* j حارسة: ساق تنزل تحت خط الأساس بخطاف يساري؛ بلا قوالبها كانت
+     تُسرق i كاملة لأن النقطة والساق وحدهما لا يكفيان للتمييز */
+  ["j", [[[0.55, 0.4], [0.55, 0.95], [0.42, 1.12], [0.28, 1.08]],
+         [[0.52, 0.12], [0.58, 0.18]]]],
+  ["j", [[[0.55, 0.42], [0.52, 0.9], [0.4, 1.1], [0.26, 1.04], [0.24, 0.94]],
+         arcPts(0.55, 0.15, 0.07, 0.07, 0, Math.PI * 2, 12)]],
+  ["j", [[[0.34, 0.4], [0.72, 0.4], [0.54, 0.42], [0.54, 0.94], [0.42, 1.12],
+          [0.28, 1.08]], [[0.5, 0.12], [0.56, 0.18]]]],
+  /* ترقيم حارس: نقطتا : (نسبة x:y) وفاصلة منقوطة بفاصلة سفلية؛
+     بلا قوالبها كانت تُقرأ i/j داخل التعبير */
+  [":", [[[0.47, 0.28], [0.53, 0.34]], [[0.47, 0.66], [0.53, 0.72]]]],
+  [";", [[[0.47, 0.28], [0.53, 0.34]], [[0.54, 0.64], [0.46, 0.8], [0.38, 0.86]]]],
+  ["؛", [[[0.47, 0.28], [0.53, 0.34]], [[0.56, 0.62], [0.48, 0.78], [0.38, 0.82]]]],
   ["y", [[[0.14, 0.08], [0.5, 0.52], [0.86, 0.08]], [[0.5, 0.52], [0.4, 0.95]]]],
   ["x", [[[0.24, 0.08], [0.42, 0.34], [0.58, 0.64], [0.76, 0.92]],
          [[0.76, 0.08], [0.58, 0.36], [0.4, 0.66], [0.24, 0.92]]]],
@@ -740,7 +793,13 @@ function groupStrokesIntoGlyphs(strokes) {
   const refH = Math.max(refPool[Math.floor(refPool.length * 0.75)] || 1, 1);
   /* النقط الصغيرة (نقطة ! ونقطتا ÷) تُعالج بعد الضربات الكبيرة: لو سبق
      مركزها مركز خطها باهتزاز بسيط انفصلت عنه وصارت نقطة عشرية وهمية */
-  const isTiny = i => i.bounds.width < 0.22 * refH && i.bounds.height < 0.22 * refH;
+  /* ÷ وحدها: مرجع الارتفاع ينهار لارتفاع نقطتيها (خطها صفري) فلا
+     تُعدّان صغيرتين؛ الصِّغَر نسبة لأعرض ضربة حين ينهار المرجع */
+  const maxW = Math.max(...items.map(i => i.bounds.width), 1);
+  const isTiny = i =>
+    (i.bounds.width < 0.22 * refH && i.bounds.height < 0.22 * refH) ||
+    (maxW > 4 * refH && i.bounds.width < 0.14 * maxW &&
+     i.bounds.height < 0.14 * maxW);
   const ordered = items.filter(i => !isTiny(i)).concat(items.filter(isTiny));
   const glyphs = [];
   for (const item of ordered) {
@@ -764,9 +823,12 @@ function groupStrokesIntoGlyphs(strokes) {
       /* سقف عرض الرمز 2.2 لا 1.6: y عرضها 1.64× مرجع ضربتيها القصيرتين
          فكانت تتفكك وحدها وفي بسط كسر؛ الجيران المتلاصقون لا يتداخلون
          أفقيًا بهذا القدر فلا يلتصقون بهذا السقف وحده */
-      if (!barPair && combinedW > 2.2 * refH) return false;
-      if (tiny) return icx >= gb.minX - 0.12 * refH && icx <= gb.maxX + 0.12 * refH &&
-        vGap < 0.85 * refH; // نقطتا ÷ قد تتباعدان عن الخط
+      if (!tiny && !barPair && combinedW > 2.2 * refH) return false;
+      /* نقطة فوق/تحت الرمز كليًا (i/!/÷) تُسمح إزاحتها أفقيًا أكثر؛
+         العشرية داخل نطاق الرقم عموديًا فتبقى بحدّها الضيق ولا تلتصق */
+      if (tiny) { const tol = (ib.maxY < gb.minY || ib.minY > gb.maxY) ? 0.22 : 0.12;
+        return icx >= gb.minX - tol * refH && icx <= gb.maxX + tol * refH &&
+          vGap < 0.85 * (refH < 0.25 * gb.width ? gb.width : refH); }
       /* ضربات متقاطعة (+/4): مركز إحداهما داخل نطاق الأخرى ولو كانت رفيعة */
       const gcx = (gb.minX + gb.maxX) / 2;
       const centersCross = vGap < 0.2 * refH &&
@@ -795,7 +857,7 @@ function groupStrokesIntoGlyphs(strokes) {
   return glyphs.sort((a, c) => a.bounds.minX - c.bounds.minX);
 }
 const LOCAL_NOTE = "تعرّف محلي على الأرقام والرموز الرياضية والكسور والأسس " +
-  "والأدلة السفلية والجذور المرسومة وأدلتها (³√) والقيمة المطلقة |x| وعلاقات المتباينات ≤/≥/≠ والمضروب 5! والمتغيرين n وa وحرف الدالة f ومتغير الزمن t وعدد أويلر e وزاوية θ وثابت k وميل m ومقطع b ونصف قطر r وتفاضل d ومتغير s ومتغير z ودالة g (n! وa^2 وf(t) وe^x وθ=30 وk=3 وy=mx+b وπr^2 وdy/dx وs=5 وz=2 وy=g(x)) فقط، بلا إنترنت؛ الكلمات العربية تحتاج تصحيحًا يدويًا في المعاينة أو معرّف متصفح.";
+  "والأدلة السفلية والجذور المرسومة وأدلتها (³√) والقيمة المطلقة |x| وعلاقات المتباينات ≤/≥/≠ والمضروب 5! والمتغيرين n وa وحرف الدالة f ومتغير الزمن t وعدد أويلر e وزاوية θ وثابت k وميل m ومقطع b ونصف قطر r وتفاضل d ومتغير s ومتغير z ودالة g ووحدة i التخيلية وحرف j ونسبة x:y (n! وa^2 وf(t) وe^x وθ=30 وk=3 وy=mx+b وπr^2 وdy/dx وs=5 وz=2 وy=g(x) وi^2=-1 وsin(x)) فقط، بلا إنترنت؛ الكلمات العربية تحتاج تصحيحًا يدويًا في المعاينة أو معرّف متصفح.";
 
 /* ضربات جهة واحدة من خط كسر: بذرة قريبة من الخط ثم توسّع عنقودي بعيدًا عنه
    (يضم أجزاء الرمز الواحد كشرطة + الأفقية وسالب البسط) */
@@ -818,7 +880,12 @@ function fractionSideStrokes(items, bar, claimed, above) {
     for (const i of side) {
       if (picked.includes(i)) continue;
       const gap = above ? frontier - i.bounds.maxY : i.bounds.minY - frontier;
-      if (gap <= Math.max(1.05 * i.bounds.height, 0.18 * bb.width, 6)) {
+      /* نقطة مقام i أقرب لخط الكسر من ساقها وفجوتها أكبر من حدّ
+         ضربة صغيرة؛ جهة نقطة وحدها يرفضها sideOk فلا تصنع كسر ÷ */
+      const tinySide = i.bounds.width < 0.11 * bb.width &&
+        i.bounds.height < 0.11 * bb.width;
+      if (gap <= Math.max(1.05 * i.bounds.height,
+          (tinySide ? 0.35 : 0.18) * bb.width, 6)) {
         picked.push(i); progressed = true;
       }
     }
@@ -1275,7 +1342,7 @@ function recognizeMathExpression(strokes, options = {}) {
           g.bounds.minY <= topRef + (r.char === "-" ? 0.5 : 0.38) * maxH &&
           /* سالب الأس أضيق بوضوح من سالب العملية العادي */
           (r.char !== "-" || g.bounds.width <= 0.6 * maxH) &&
-          !/[=<>≤≥≠+×÷/|!]/.test(r.char || "") };
+          !/[=<>≤≥≠+×÷/|!:;؛]/.test(r.char || "") };
       tokens.push(token); allGlyphs.push(token);
     }
     lines.push({ tokens, height: line.bounds.height,

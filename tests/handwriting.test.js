@@ -258,6 +258,12 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
         return [46 + Math.cos(t)*26, 44 + Math.sin(t)*28]; }),
       [[70,20],[70,78],[56,94],[32,92],[26,80]]],
     "y": [[[14,8],[50,52],[86,8]], [[50,52],[40,95]]],
+    "i": [[[50,40],[50,92]], [[47,12],[53,18]]],
+    "j": [[[55,40],[55,95],[42,112],[28,108]], [[52,12],[58,18]]],
+    "l": [[[50,8],[50,92]]],
+    ":": [[[47,28],[53,34]], [[47,66],[53,72]]],
+    ";": [[[47,28],[53,34]], [[54,64],[46,80],[38,86]]],
+    "؛": [[[47,28],[53,34]], [[56,62],[48,78],[38,82]]],
     "س": [[[88,44],[72,44],[70,28],[56,44],[42,44],[40,28],[27,44],[14,44],[17,74],[42,93],[72,90],[88,68]]],
   };
   let seed = 7;
@@ -1501,6 +1507,106 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     assert.strictEqual(H.recognizeMathExpression(drawExpr("5--3")).text, "5--3");
     assert.strictEqual(H.recognizeMathExpression(drawExpr("t-1")).text, "t-1");
     assert.strictEqual(H.recognizeMathExpression(drawExpr("11")).text, "11");
+  });
+
+  /* --- حرف i مرسوم (الوحدة التخيلية وsin): نقطة فوق ساق قصيرة؛
+     النقطة هي الفارق عن 1 و|، وموضعها فوق الساق فارقها عن !،
+     وساق j النازلة تحت الأساس بخطاف لا تُسرق i --- */
+  check("local recognizer: drawn i glyph, circle-dot, serif, hook, short, tall, slant", () => {
+    const i = H.recognizeGlyph(drawGlyph("i", 50, 50, 100));
+    assert.strictEqual(i.char, "i", `i read as ${i.char}`);
+    assert.ok(i.confidence > 0.35, `i confidence ${i.confidence}`);
+    const circle = H.recognizeGlyph([stroke([[50,40],[50,92]]),
+      stroke(Array.from({length: 13}, (_, k) => { const t = k/12*Math.PI*2;
+        return [50 + Math.cos(t)*8, 15 + Math.sin(t)*8]; }))]);
+    assert.strictEqual(circle.char, "i", `circle-dot i read as ${circle.char}`);
+    const serif = H.recognizeGlyph([
+      stroke([[30,40],[70,40],[50,42],[50,90],[30,92],[70,92]]),
+      stroke([[47,12],[53,18]])]);
+    assert.strictEqual(serif.char, "i", `serif i read as ${serif.char}`);
+    const hook = H.recognizeGlyph([stroke([[38,46],[50,40],[50,86],[40,94]]),
+      stroke([[47,12],[53,18]])]);
+    assert.strictEqual(hook.char, "i", `hook i read as ${hook.char}`);
+    const short = H.recognizeGlyph([stroke([[50,55],[50,92]]),
+      stroke([[47,30],[53,36]])]);
+    assert.strictEqual(short.char, "i", `short i read as ${short.char}`);
+    const slant = H.recognizeGlyph([stroke([[56,40],[44,92]]),
+      stroke([[58,12],[64,18]])]);
+    assert.strictEqual(slant.char, "i", `slant i read as ${slant.char}`);
+  });
+  check("local recognizer: i in expressions i=1, 2i, sin(x), i=i, ai, ia", () => {
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("i")).text, "i");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("i=1")).text, "i=1");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("i=n")).text, "i=n");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("2i")).text, "2i");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("sin")).text, "sin");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("sin(x)")).text, "sin(x)");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("i=i")).text, "i=i");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("ii")).text, "ii");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("ai")).text, "ai");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("ia")).text, "ia");
+    const arabic = H.recognizeMathExpression(drawExpr("i=9"),
+      { arabicIndic: true });
+    assert.strictEqual(arabic.text, "i=٩", `got ${arabic.text}`);
+    const reversed = H.recognizeMathExpression(drawExpr("i=1").reverse());
+    assert.strictEqual(reversed.text, "i=1");
+  });
+  check("local recognizer: i exponent i^2=-1, e^i, subscript, fraction, absolute", () => {
+    const sq = H.recognizeMathExpression(
+      [...drawGlyph("i", 0, 0, 90), ...drawGlyph("2", 80, 0, 48)]);
+    assert.strictEqual(sq.text, "i^2", `got ${sq.text}`);
+    const ei = H.recognizeMathExpression(
+      [...drawGlyph("e", 0, 0, 90), ...drawGlyph("i", 98, 0, 48)]);
+    assert.strictEqual(ei.text, "e^i", `got ${ei.text}`);
+    const sub = H.recognizeMathExpression(
+      [...drawGlyph("x", 0, 0, 90), ...drawGlyph("i", 95, 48, 48)]);
+    assert.strictEqual(sub.text, "x_i", `got ${sub.text}`);
+    const fracDen = H.recognizeMathExpression(drawFraction("1", "i").strokes);
+    assert.strictEqual(fracDen.text, "(1)/(i)", `got ${fracDen.text}`);
+    const fracNum = H.recognizeMathExpression(drawFraction("i", "2").strokes);
+    assert.strictEqual(fracNum.text, "(i)/(2)", `got ${fracNum.text}`);
+    const abs = H.recognizeMathExpression(drawAbsolute("i").strokes);
+    assert.strictEqual(abs.text, "|i|", `got ${abs.text}`);
+  });
+  /* نقطة i/÷ تسبق ساقها/خطها بترتيب minY فكانت تفتح سطرًا وحدها:
+     i وحدها و÷ وحدها وi في سطر ثانٍ تحت سطر آخر */
+  check("local recognizer: dot lines i alone, ÷ alone, second line, dot offset", () => {
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("÷")).text, "÷");
+    const two = [...drawExpr("x+1"),
+      ...drawExpr("i=1").map(s => stroke(s.points.map(p => [p.x, p.y + 110])))];
+    assert.strictEqual(H.recognizeMathExpression(two).text, "x+1 i=1");
+    const offset = [stroke([[45,36],[45,83]]), stroke([[55,11],[61,16]]),
+      ...drawGlyph("=", 105, 0, 90), ...drawGlyph("1", 210, 0, 90)];
+    assert.strictEqual(H.recognizeMathExpression(offset).text, "i=1");
+  });
+  check("local recognizer: j and punctuation guards, not stolen by i", () => {
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("j")).text, "j");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("j=1")).text, "j=1");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("2j")).text, "2j");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("ij")).text, "ij");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("x:y")).text, "x:y");
+    /* ; و؛ شكلهما واحد تقريبًا فيُقبل أيٌّ منهما؛ المهم ألا تُقرأ i/j */
+    assert.ok(["x;y", "x؛y"].includes(
+      H.recognizeMathExpression(drawExpr("x;y")).text));
+    assert.ok(["x;y", "x؛y"].includes(
+      H.recognizeMathExpression(drawExpr("x؛y")).text));
+  });
+  check("local recognizer: i logic does not claim 1, !, decimal, ÷ in expression", () => {
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("1")).text, "1");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("11")).text, "11");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("1=1")).text, "1=1");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("!")).text, "!");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("5!")).text, "5!");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("n!")).text, "n!");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("3.14")).text, "3.14");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("0.5")).text, "0.5");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("6÷2")).text, "6÷2");
+    /* l مستقيمة بلا نقطة لا تُميَّز عن 1، لكنها لا تصير i */
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("l")).text, "1");
+    const bangCircle = H.recognizeGlyph([stroke([[50,6],[50,68]]),
+      stroke(Array.from({length: 13}, (_, k) => { const t = k/12*Math.PI*2;
+        return [50 + Math.cos(t)*7, 90 + Math.sin(t)*7]; }))]);
+    assert.strictEqual(bangCircle.char, "!", `circle-dot ! read as ${bangCircle.char}`);
   });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
