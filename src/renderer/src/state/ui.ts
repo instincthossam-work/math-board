@@ -9,7 +9,7 @@ export type DrawerId = 'background' | 'resources' | null
 
 export type DialogState =
   | { kind: 'settings'; tab?: string }
-  | { kind: 'math'; editId?: Id; at?: { x: number; y: number } }
+  | { kind: 'math'; editId?: Id; at?: { x: number; y: number }; initialLatex?: string; sourcePageId?: Id }
   | { kind: 'export'; format: 'pdf' | 'png' | 'jpeg' | 'png-all' }
   | { kind: 'pageSetup' }
   | { kind: 'shortcuts' }

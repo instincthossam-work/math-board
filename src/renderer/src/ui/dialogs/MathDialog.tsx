@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { MATH_SYMBOL_GROUPS, MATH_TEMPLATES, renderMath } from '../../core/math'
-import { useT } from '../../i18n'
+import { useLocale, useT } from '../../i18n'
 import type { Id, MathObject } from '../../core/model'
 import { currentPage, onPage, useDoc } from '../../state/doc'
 import { addObjects, centeredRect, makeMathObject } from '../../state/ops'
@@ -8,12 +8,13 @@ import { useSettings } from '../../state/settings'
 import { useUi } from '../../state/ui'
 import { Button, ColorRow, cx, Dialog } from '../primitives'
 
-export function MathDialog({ editId, at }: { editId?: Id; at?: { x: number; y: number } }) {
+export function MathDialog({ editId, at, initialLatex, sourcePageId }: { editId?: Id; at?: { x: number; y: number }; initialLatex?: string; sourcePageId?: Id }) {
   const tr = useT()
+  const locale = useLocale()
   const existing = useDoc((s) => (editId ? (currentPage(s).objects.find((o) => o.id === editId) as MathObject | undefined) : undefined))
   const defaults = useSettings((s) => s.settings.drawing.math)
   const palette = useSettings((s) => s.settings.palette)
-  const [latex, setLatex] = useState(existing?.latex ?? '')
+  const [latex, setLatex] = useState(existing?.latex ?? initialLatex ?? '')
   const [color, setColor] = useState(existing?.color ?? defaults.color)
   const [size, setSize] = useState(existing?.fontSize ?? defaults.fontSize)
   const [group, setGroup] = useState(0)
@@ -67,6 +68,11 @@ export function MathDialog({ editId, at }: { editId?: Id; at?: { x: number; y: n
   const submit = () => {
     if (!latex.trim() || preview.error) return
     const s = useDoc.getState()
+    if (sourcePageId && s.pageId !== sourcePageId) {
+      useUi.getState().toast(locale === 'ar' ? 'تغيّرت الصفحة. أعد تحديد الحبر.' : 'Page changed. Select the ink again.', 'error')
+      close()
+      return
+    }
     if (existing) {
       const updated = makeMathObject(latex, color, size, existing.x, existing.y, existing.id)
       s.commit(
@@ -120,6 +126,7 @@ export function MathDialog({ editId, at }: { editId?: Id; at?: { x: number; y: n
         </>
       }
     >
+      {initialLatex !== undefined && <p className="dialog__text">{locale === 'ar' ? 'اقتراح رياضي محلي تقريبي؛ راجع كل رمز. سيُدرج كمعادلة قابلة للتحرير دون حذف حبرك.' : 'Approximate local math suggestion; check every symbol. Insert adds an editable equation without deleting your ink.'}</p>}
       <div className="math-palette">
         <div className="chip-row" role="tablist">
           {MATH_SYMBOL_GROUPS.map((x, i) => (
