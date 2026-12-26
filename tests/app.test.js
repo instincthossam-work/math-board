@@ -127,4 +127,10 @@ eq(evaluateExpression("atanh(0)"), 0);
 near(evaluateExpression("asinh(1)"), Math.asinh(1), "جيب زائدي عكسي");
 near(evaluateExpression("atanh(0.5)", { degrees: true }), Math.atanh(0.5),
   "زائدية عكسية لا تتأثر بالدرجات");
+/* مقلوبات زائدية: بلا تحويل درجات، متسقة مع الخط والحاسبة */
+eq(evaluateExpression("sech(0)"), 1);
+near(evaluateExpression("csch(1)"), 1 / Math.sinh(1), "قاطع تمام زائدي");
+near(evaluateExpression("coth(1)"), 1 / Math.tanh(1), "ظل تمام زائدي");
+near(evaluateExpression("sech(1)", { degrees: true }), 1 / Math.cosh(1),
+  "مقلوب زائدي لا يتأثر بالدرجات");
 console.log(`math-board tests: ${passed} passed`);

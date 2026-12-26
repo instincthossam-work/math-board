@@ -29,6 +29,10 @@ ok(near(ev("csc(30)", { angleMode: "deg" }), 2));
 ok(near(ev("asinh(0)+acosh(1)+atanh(0)"), 0));
 ok(near(ev("asinh(1)"), Math.asinh(1)));
 ok(near(ev("atanh(0.5)", { angleMode: "deg" }), Math.atanh(0.5)));
+ok(near(ev("sech(0)"), 1));
+ok(near(ev("csch(1)"), 1 / Math.sinh(1)));
+ok(near(ev("coth(1)"), 1 / Math.tanh(1)));
+ok(near(ev("sech(1)", { angleMode: "deg" }), 1 / Math.cosh(1)));
 // متغيرات وAns وثوابت
 ok(ev("A+B", { vars: { a: 3, b: 4 } }) === 7);
 ok(ev("ans*2", { ans: 21 }) === 42);

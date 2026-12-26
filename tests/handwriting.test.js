@@ -2037,9 +2037,9 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     assert.strictEqual(reversed.text, "cbrt(x)");
   });
   check("local recognizer: extended function words keep guards", () => {
-    /* بلا قوس لا تصحيح، وsech/csch ليستا في القائمة فتبقيان حرفيتين */
+    /* بلا قوس لا تصحيح */
     for (const e of ["sec", "csc", "sinh", "cosh", "tanh", "cbrt",
-        "5ec", "c6rt", "sech(x)", "csch(x)", "secx", "sinhx"])
+        "5ec", "c6rt", "secx", "sinhx"])
       assert.strictEqual(H.recognizeMathExpression(drawExpr(e)).text, e,
         `${e} got ${H.recognizeMathExpression(drawExpr(e)).text}`);
     const spaced = H.recognizeMathExpression(drawExpr("5inh(x)", 90, 175));
@@ -2067,12 +2067,34 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     assert.strictEqual(reversed.text, "asinh(x)");
   });
   check("local recognizer: inverse hyperbolic words keep guards", () => {
-    for (const e of ["asinh", "acosh", "atanh", "asinhx", "9sinh",
-        "sech(x)", "csch(x)"])
+    for (const e of ["asinh", "acosh", "atanh", "asinhx", "9sinh"])
       assert.strictEqual(H.recognizeMathExpression(drawExpr(e)).text, e,
         `${e} got ${H.recognizeMathExpression(drawExpr(e)).text}`);
     const spaced = H.recognizeMathExpression(drawExpr("9sinh(x)", 90, 175));
     assert.strictEqual(spaced.text, "9sinh(x)", `got ${spaced.text}`);
+  });
+  check("local recognizer: sech/csch/coth words + near-miss, guards", () => {
+    /* مقلوبات زائدية تكمل تناظر cot/sec/csc؛ الأطول أولًا فلا يبتلع
+       sec داخل sech ولا csc داخل csch ولا cot داخل coth */
+    for (const e of ["sech(x)", "csch(x)", "coth(x)", "sech(0)",
+        "2sech(x)", "y=coth(x)", "sech(x)+csch(x)",
+        "sec(x)", "csc(x)", "cot(x)"])
+      assert.strictEqual(H.recognizeMathExpression(drawExpr(e)).text, e,
+        `${e} got ${H.recognizeMathExpression(drawExpr(e)).text}`);
+    const cases = [["5ech(x)", "sech(x)"], ["se(h(x)", "sech(x)"],
+      ["(sch(x)", "csch(x)"], ["c5ch(x)", "csch(x)"], ["cs(h(x)", "csch(x)"],
+      ["c0th(x)", "coth(x)"], ["co+h(x)", "coth(x)"], ["(oth(x)", "coth(x)"]];
+    for (const [drawn, want] of cases)
+      assert.strictEqual(H.recognizeMathExpression(drawExpr(drawn)).text, want,
+        `${drawn} got ${H.recognizeMathExpression(drawExpr(drawn)).text}`);
+    const reversed = H.recognizeMathExpression(drawExpr("5ech(x)").reverse());
+    assert.strictEqual(reversed.text, "sech(x)");
+    /* حرّاس: بلا قوس أو بمسافات واسعة تبقى حرفية */
+    for (const e of ["sech", "csch", "coth", "sechx", "cothx"])
+      assert.strictEqual(H.recognizeMathExpression(drawExpr(e)).text, e,
+        `${e} got ${H.recognizeMathExpression(drawExpr(e)).text}`);
+    const spaced = H.recognizeMathExpression(drawExpr("5ech(x)", 90, 175));
+    assert.strictEqual(spaced.text, "5ech(x)", `got ${spaced.text}`);
   });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });

@@ -128,6 +128,8 @@ function sciFunctions(mode, complex) {
     asin: v => Ai(Math.asin(v)), acos: v => Ai(Math.acos(v)), atan: v => Ai(Math.atan(v)),
     sinh: Math.sinh, cosh: Math.cosh, tanh: Math.tanh,
     asinh: Math.asinh, acosh: Math.acosh, atanh: Math.atanh,
+    sech: v => 1 / Math.cosh(v), csch: v => 1 / Math.sinh(v),
+    coth: v => 1 / Math.tanh(v),
     sqrt: v => { if (v < 0) throw new Error("جذر عدد سالب: استخدم الوضع المركب"); return Math.sqrt(v); },
     cbrt: Math.cbrt, log: v => { if (v <= 0) throw new Error("لوغاريتم عدد غير موجب"); return Math.log10(v); },
     log2: v => { if (v <= 0) throw new Error("لوغاريتم عدد غير موجب"); return Math.log2(v); },
