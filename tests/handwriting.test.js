@@ -2225,5 +2225,53 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     assert.strictEqual(read("x", ["-", "2"]), "x^-2");
     assert.strictEqual(read("x", ["8"]), "x^8");
   });
+  await checkAsync("arabic word: isolated letters RTL + dictionary, math guards", async () => {
+    /* حروف عربية منفصلة بأشكالها المعزولة، أول حرف أقصى اليمين */
+    const arcT = (cx, cy, rx, ry) => Array.from({ length: 21 }, (_, i) => {
+      const a = -Math.PI / 2 + i / 20 * Math.PI * 2;
+      return [cx + Math.cos(a) * rx, cy + Math.sin(a) * ry]; });
+    const BOWL = [[86,46],[72,74],[42,84],[16,68],[14,44]];
+    const JEEM = [[82,28],[48,22],[30,42],[74,48],[72,78],[42,94],[16,80]];
+    const HEH = [arcT(50,52,26,30), [[42,44],[58,44],[56,62],[44,62]]];
+    const AR = {
+      "ا": [[[56,6],[52,50],[50,92]]],
+      "ب": [BOWL, [[48,96],[53,100]]],
+      "ت": [BOWL, [[38,22],[42,26]], [[62,22],[66,26]]],
+      "ث": [BOWL, [[50,12],[54,16]], [[36,28],[40,32]], [[64,28],[68,32]]],
+      "ج": [JEEM, [[46,64],[51,68]]],
+      "ح": [[[84,30],[50,24],[32,44],[72,50],[70,76],[44,92],[18,78]]],
+      "ذ": [[[72,24],[42,34],[28,62],[36,84],[86,84]], [[50,10],[55,14]]],
+      "ر": [[[76,38],[58,72],[32,94],[14,84]]],
+      "ز": [[[76,38],[58,72],[32,94],[14,84]], [[52,16],[57,20]]],
+      "ص": [[[72,34],[44,29],[30,45],[46,59],[73,55],[86,71],[60,93],[24,90],[12,74]]],
+      "ع": [[[71,25],[45,20],[35,39],[55,51],[75,57],[69,80],[45,93],[19,83]]],
+      "ل": [[[56,6],[50,68],[34,90],[74,90],[86,64]]],
+      "م": [arcT(58,30,16,14), [[52,42],[48,82],[34,94],[18,86]]],
+      "و": [arcT(62,32,15,13), [[64,44],[78,68],[52,90],[22,80]]],
+      "ي": [BOWL, [[38,94],[42,98]], [[62,94],[66,98]]],
+      "ة": [...HEH, [[38,10],[42,14]], [[62,10],[66,14]]],
+    };
+    const drawWord = word => {
+      const chars = [...word], out = [];
+      chars.forEach((ch, i) => {
+        const ox = (chars.length - 1 - i) * 105;
+        for (const pts of AR[ch])
+          out.push(stroke(pts.map(([x, y]) => [ox + x * 0.9, y * 0.9])));
+      });
+      return out;
+    };
+    for (const w of ["مجموع", "حاصل", "زاوية", "مثلث", "جذر", "حل"])
+      assert.strictEqual(H.recognizeArabicWord(drawWord(w)).text, w,
+        `${w} got ${H.recognizeArabicWord(drawWord(w)).text}`);
+    const r = await H.recognizeHandwriting(drawWord("مجموع"), { recognizer: null });
+    assert.strictEqual(r.text, "مجموع"); assert.strictEqual(r.engine, "local-arabic-letters");
+    assert.strictEqual(r.isMock, false);
+    /* حرّاس: تعبيرات رياضية لا تسرقها قراءة الكلمة العربية */
+    for (const e of ["3+5=8", "sin(x)", "y=mx+b", "f(x)"]) {
+      const g = await H.recognizeHandwriting(drawExpr(e), { recognizer: null });
+      assert.strictEqual(g.text, e, `${e} got ${g.text}`);
+      assert.strictEqual(g.engine, "local-template");
+    }
+  });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });

@@ -911,20 +911,32 @@ function glyphVariants(strokes) {
         ? { points: [...normalizeStroke(s.points || s)].reverse() } : s)));
   return out;
 }
-function recognizeGlyph(strokes, options = {}) {
+function matchGlyphTemplates(strokes, templates, options = {}) {
   const b = strokeBounds(strokes || []);
   const minSize = options.minSize != null ? options.minSize : 18;
   if (!b || Math.hypot(b.width, b.height) < minSize)
     return { char: "", confidence: 0, alternatives: [], tooSmall: true };
-  const variants = glyphVariants(strokes);
+  /* chamfer: مسافة أقرب جار بين مجموعتي نقاط، لا تتأثر بترتيب الضربات
+     ولا اتجاهها — لازمة لحروف عربية بنقاط (4-5 ضربات) حيث تنفجر
+     تبديلات glyphVariants؛ مسار الرياضيات يبقى بالمطابقة المرتبة */
+  const variants = options.chamfer
+    ? [glyphPointSet(strokes)].filter(Boolean) : glyphVariants(strokes);
   const strokeCount = (strokes || []).length;
   const bestByChar = new Map();
-  for (const tpl of normalizedTemplates()) {
+  for (const tpl of templates) {
     let best = Infinity;
     for (const v of variants) {
       let sum = 0;
-      for (let i = 0; i < v.length; i++)
-        sum += Math.hypot(v[i].x - tpl.points[i].x, v[i].y - tpl.points[i].y);
+      if (options.chamfer) {
+        const near = (a, c) => Math.min(...c.map(q =>
+          Math.hypot(a.x - q.x, a.y - q.y)));
+        sum = (v.reduce((acc, q) => acc + near(q, tpl.points), 0) / v.length +
+          tpl.points.reduce((acc, q) => acc + near(q, v), 0) /
+          tpl.points.length) / 2 * v.length;
+      } else {
+        for (let i = 0; i < v.length; i++)
+          sum += Math.hypot(v[i].x - tpl.points[i].x, v[i].y - tpl.points[i].y);
+      }
       best = Math.min(best, sum / v.length);
     }
     best += 0.03 * Math.abs(strokeCount - tpl.strokeCount);
@@ -941,6 +953,9 @@ function recognizeGlyph(strokes, options = {}) {
     alternatives: ranked.slice(1, 4).map(r => ({ char: mapChar(r.char),
       confidence: 1 / (1 + (r.distance / 0.075) ** 2) })),
     distance: d0, bounds: b };
+}
+function recognizeGlyph(strokes, options = {}) {
+  return matchGlyphTemplates(strokes, normalizedTemplates(), options);
 }
 /* تجميع ضربات الرمز الواحد: تداخل أفقي أو نقطة فوق/تحت الرمز (÷)؛
    النقطة العشرية بين رقمين لا تلتصق بهما لأن مركزها خارج نطاقهما */
@@ -1032,8 +1047,192 @@ function groupStrokesIntoGlyphs(strokes) {
   }
   return glyphs.sort((a, c) => a.bounds.minX - c.bounds.minX);
 }
+/* ---------- تعرّف محلي على الحروف العربية المنفصلة ----------
+   شريحة أولى صريحة الحدود: حروف عربية مرسومة منفصلة بأشكالها المعزولة
+   (حرفًا حرفًا كما في الشرح على السبورة)، تُجمَّع ضربات كل حرف مع نقاطه
+   وتُرتَّب من اليمين لليسار وتُطابَق بقوالب أصلية، مع تصحيح قاموسي
+   لكلمات رياضية شائعة عند قرب وحيد. ليست قراءة كتابة متصلة (متصلة
+   الحروف) ولا جملًا: الكلمة المتصلة تحتاج معرّف متصفح أو تصحيحًا يدويًا.
+   قوالب منفصلة عن GLYPH_TEMPLATES فلا تسرق قراءات رياضية/لاتينية. */
+function dotPts(x, y) { return [[x, y], [x + 0.045, y + 0.04]]; }
+const AR_BOWL = [[0.88, 0.44], [0.74, 0.72], [0.44, 0.82], [0.18, 0.66], [0.12, 0.42]];
+const AR_BOWL2 = [[0.86, 0.4], [0.78, 0.7], [0.5, 0.86], [0.2, 0.72], [0.14, 0.42]];
+const AR_JEEM = [[0.88, 0.26], [0.52, 0.2], [0.3, 0.42], [0.78, 0.48],
+  [0.74, 0.8], [0.44, 0.96], [0.14, 0.8]];
+const AR_DAL = [[0.74, 0.26], [0.44, 0.34], [0.3, 0.6], [0.38, 0.84], [0.88, 0.84]];
+const AR_RA = [[0.78, 0.36], [0.6, 0.7], [0.34, 0.94], [0.14, 0.82]];
+const AR_SEEN = [[0.88, 0.44], [0.72, 0.44], [0.7, 0.28], [0.56, 0.44],
+  [0.42, 0.44], [0.4, 0.28], [0.27, 0.44], [0.14, 0.44], [0.17, 0.74],
+  [0.42, 0.93], [0.72, 0.9], [0.88, 0.68]];
+const AR_SAD = [[0.72, 0.34], [0.44, 0.29], [0.3, 0.45], [0.46, 0.59],
+  [0.73, 0.55], [0.86, 0.71], [0.6, 0.93], [0.24, 0.9], [0.12, 0.74]];
+const AR_AIN = [[0.72, 0.24], [0.44, 0.19], [0.34, 0.38], [0.56, 0.5],
+  [0.76, 0.56], [0.7, 0.81], [0.44, 0.94], [0.18, 0.84]];
+const AR_TA = [[[0.5, 0.04], [0.5, 0.58]],
+  [[0.88, 0.56], [0.74, 0.84], [0.32, 0.84], [0.14, 0.56], [0.88, 0.56]]];
+const AR_HEH = [arcPts(0.5, 0.52, 0.27, 0.31, -Math.PI / 2, Math.PI * 1.5, 20),
+  [[0.42, 0.44], [0.58, 0.44], [0.56, 0.62], [0.44, 0.62]]];
+const ARABIC_LETTER_TEMPLATES = [
+  ["ا", [[[0.56, 0.04], [0.52, 0.5], [0.5, 0.94]]]],
+  ["ا", [[[0.62, 0.08], [0.5, 0.2], [0.48, 0.92]]]],
+  /* عائلة الصحن: ب/ت/ث/ي بالنقاط، ن بصحن أعمق ونقطة داخله */
+  ["ب", [AR_BOWL, dotPts(0.46, 0.94)]],
+  ["ب", [AR_BOWL2, dotPts(0.48, 0.95)]],
+  ["ت", [AR_BOWL, dotPts(0.36, 0.2), dotPts(0.6, 0.2)]],
+  ["ث", [AR_BOWL, dotPts(0.48, 0.08), dotPts(0.34, 0.24), dotPts(0.62, 0.24)]],
+  ["ن", [[[0.88, 0.32], [0.84, 0.68], [0.58, 0.92], [0.28, 0.88], [0.14, 0.52]],
+         dotPts(0.46, 0.46)]],
+  ["ي", [AR_BOWL, dotPts(0.36, 0.92), dotPts(0.6, 0.92)]],
+  /* عائلات النقطة الواحدة فوق/داخل الجسم */
+  ["ج", [AR_JEEM, dotPts(0.44, 0.62)]],
+  ["ح", [AR_JEEM]],
+  ["ح", [[[0.86, 0.32], [0.52, 0.26], [0.34, 0.46], [0.74, 0.52],
+          [0.7, 0.76], [0.46, 0.92], [0.2, 0.78]]]],
+  ["خ", [AR_JEEM, dotPts(0.46, 0.04)]],
+  ["د", [AR_DAL]],
+  ["ذ", [AR_DAL, dotPts(0.48, 0.06)]],
+  ["ر", [AR_RA]],
+  ["ر", [[[0.8, 0.34], [0.64, 0.66], [0.4, 0.92], [0.16, 0.88]]]],
+  ["ز", [AR_RA, dotPts(0.5, 0.12)]],
+  ["س", [AR_SEEN]],
+  ["ش", [AR_SEEN, dotPts(0.48, 0.04), dotPts(0.32, 0.16), dotPts(0.64, 0.16)]],
+  ["ص", [AR_SAD]],
+  ["ض", [AR_SAD, dotPts(0.5, 0.08)]],
+  ["ط", AR_TA],
+  ["ظ", [...AR_TA, dotPts(0.7, 0.2)]],
+  ["ع", [AR_AIN]],
+  ["غ", [AR_AIN, dotPts(0.5, 0.02)]],
+  /* ف/ق: حلقة علوية، ف بصحن ضحل ونقطة، ق بصحن عميق ونقطتين */
+  ["ف", [arcPts(0.58, 0.34, 0.16, 0.14, -Math.PI / 2, Math.PI * 1.5, 16),
+         [[0.74, 0.44], [0.68, 0.72], [0.42, 0.84], [0.18, 0.68], [0.12, 0.44]],
+         dotPts(0.54, 0.08)]],
+  ["ق", [arcPts(0.56, 0.3, 0.14, 0.12, -Math.PI / 2, Math.PI * 1.5, 16),
+         [[0.84, 0.4], [0.8, 0.74], [0.56, 0.96], [0.28, 0.9], [0.14, 0.56]],
+         dotPts(0.38, 0.06), dotPts(0.64, 0.06)]],
+  ["ق", [[[0.7, 0.3], [0.56, 0.18], [0.42, 0.3], [0.52, 0.42], [0.78, 0.46],
+          [0.74, 0.78], [0.5, 0.94], [0.24, 0.82], [0.16, 0.56]],
+         dotPts(0.38, 0.06), dotPts(0.64, 0.06)]],
+  ["ك", [[[0.36, 0.04], [0.34, 0.92], [0.88, 0.92]],
+         [[0.68, 0.32], [0.46, 0.54], [0.72, 0.7]]]],
+  ["ل", [[[0.56, 0.04], [0.5, 0.68], [0.34, 0.92], [0.74, 0.92], [0.88, 0.62]]]],
+  ["ل", [[[0.6, 0.06], [0.52, 0.6], [0.4, 0.88], [0.72, 0.88], [0.84, 0.6]]]],
+  /* م: رأس حلقي وذيل نازل وسطي؛ و: حلقة وذيل ينساب يسارًا */
+  ["م", [arcPts(0.58, 0.28, 0.17, 0.15, -Math.PI / 2, Math.PI * 1.5, 16),
+         [[0.54, 0.42], [0.5, 0.78], [0.42, 0.97], [0.24, 0.92]]]],
+  ["م", [[[0.74, 0.28], [0.58, 0.14], [0.42, 0.28], [0.5, 0.42], [0.66, 0.38],
+          [0.54, 0.54], [0.5, 0.94], [0.32, 0.96]]]],
+  ["ه", AR_HEH],
+  ["و", [arcPts(0.64, 0.3, 0.15, 0.13, -Math.PI / 2, Math.PI * 1.5, 16),
+         [[0.66, 0.42], [0.86, 0.62], [0.64, 0.9], [0.26, 0.86], [0.12, 0.66]]]],
+  ["ة", [...AR_HEH, dotPts(0.36, 0.08), dotPts(0.6, 0.08)]],
+  ["ة", [arcPts(0.5, 0.56, 0.24, 0.28, -Math.PI / 2, Math.PI * 1.5, 20),
+         [[0.44, 0.5], [0.56, 0.5], [0.54, 0.64], [0.46, 0.64]],
+         dotPts(0.38, 0.12), dotPts(0.6, 0.12)]],
+];
+/* كلمات رياضية شائعة للتصحيح القاموسي عند قرب وحيد فقط */
+const ARABIC_MATH_WORDS = [
+  "مجموع", "حاصل", "جذر", "زاوية", "مساحة", "محيط", "مثلث", "قطر", "نصف",
+  "كسر", "بسط", "مقام", "نسبة", "قاعدة", "ارتفاع", "حجم", "سرعة", "وتر",
+  "حل", "معادلة", "دالة", "منحنى", "إجابة", "يساوي", "زائد", "ناقص", "ضرب",
+  "قسمة", "مستقيم", "دائرة", "مستطيل", "مربع", "مضلع", "متوازي", "متعامد",
+  "منصف", "كثافة", "تسارع", "احتمال", "متوسط", "وسيط", "منوال", "انحراف",
+  "تباين", "فرق", "تناسب", "لوغاريتم", "جيب", "ظل", "راديان", "درجة", "ميل",
+  "مقطع", "محور", "نقطة", "قطعة", "شعاع", "قوس", "مماس", "قاطع", "مركز",
+  "قائمة", "حادة", "منفرجة", "مستقيمة", "برهان", "نظرية", "مثال", "تدريب",
+  "درس", "شرح", "خطوة", "نتيجة", "بالتالي", "إذن", "أوجد", "احسب", "أثبت",
+  "ارسم", "حدد", "قارن",
+];
+let arabicTemplateCache = null;
+function normalizedArabicTemplates() {
+  if (!arabicTemplateCache)
+    arabicTemplateCache = ARABIC_LETTER_TEMPLATES.map(([char, strokes]) =>
+      ({ char, strokeCount: strokes.length, points: glyphPointSet(strokes) }));
+  return arabicTemplateCache;
+}
+function editDistance(a, b) {
+  const dp = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) dp[0][j] = j;
+  for (let i = 1; i <= a.length; i++)
+    for (let j = 1; j <= b.length; j++)
+      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1,
+        dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return dp[a.length][b.length];
+}
+/* كلمة عربية واحدة مرسومة حرفًا حرفًا منفصلًا: تجميع كل حرف مع نقاطه،
+   ترتيب RTL، مطابقة قوالب عربية فقط، وتصحيح قاموسي عند قرب وحيد */
+/* تجميع ضربات الحرف العربي الواحد: رأس م وذيلها ونقاط الحرف تتداخل
+   أفقيًا مع جسمه، بينما فجوة الحرفين المتجاورين أوسع بوضوح؛ تجميع
+   الرياضيات العام يفصل رأس م عن ذيلها فلا يُستعمل هنا */
+function clusterArabicStrokes(strokes) {
+  const items = (strokes || []).map(s => ({ stroke: s, bounds: strokeBounds([s]) }))
+    .filter(i => i.bounds);
+  if (!items.length) return [];
+  const heights = items.map(i => i.bounds.height)
+    .filter(h => h > 8).sort((a, c) => a - c);
+  const total = strokeBounds(strokes || []);
+  const refH = Math.max(heights.length
+    ? heights[Math.floor(heights.length * 0.75)] : 1,
+    total ? total.height * 0.75 : 1, 1);
+  const parent = items.map((_, i) => i);
+  const find = i => parent[i] === i ? i : (parent[i] = find(parent[i]));
+  for (let i = 0; i < items.length; i++)
+    for (let j = i + 1; j < items.length; j++) {
+      const a = items[i].bounds, c = items[j].bounds;
+      const xGap = Math.max(0, Math.max(a.minX, c.minX) -
+        Math.min(a.maxX, c.maxX));
+      const yGap = Math.max(0, Math.max(a.minY, c.minY) -
+        Math.min(a.maxY, c.maxY));
+      if (xGap < 0.2 * refH && yGap < 0.55 * refH) {
+        const ri = find(i), rj = find(j);
+        if (ri !== rj) parent[rj] = ri;
+      }
+    }
+  const groups = new Map();
+  items.forEach((item, i) => {
+    const r = find(i);
+    if (!groups.has(r)) groups.set(r, []);
+    groups.get(r).push(item.stroke);
+  });
+  return [...groups.values()].map(group =>
+    ({ strokes: group, bounds: strokeBounds(group) }));
+}
+function recognizeArabicWord(strokes, options = {}) {
+  const glyphs = clusterArabicStrokes(strokes || [])
+    .sort((a, c) => (c.bounds.minX + c.bounds.maxX) -
+      (a.bounds.minX + a.bounds.maxX));
+  const letters = glyphs.map(g =>
+    matchGlyphTemplates(g.strokes, normalizedArabicTemplates(),
+      { minSize: options.minSize, chamfer: true }));
+  const rawText = letters.map(l => l.char || "؟").join("");
+  const distance = letters.length
+    ? letters.reduce((a, l) => a + (l.distance || 0), 0) / letters.length : 0;
+  const confidence = letters.length
+    ? letters.reduce((a, l) => a + l.confidence, 0) / letters.length : 0;
+  let text = rawText, correctedFrom = null;
+  const alternatives = [];
+  if (rawText && !rawText.includes("؟")) {
+    const norm = normalizeArabicWord(rawText);
+    const ranked = ARABIC_MATH_WORDS
+      .map(w => ({ w, d: editDistance(norm, normalizeArabicWord(w)) }))
+      .sort((a, c) => a.d - c.d);
+    const best = ranked[0], second = ranked[1];
+    /* تصحيح فقط عند تطابق مطبّع أو قرب وحيد بمسافة حرف واحد */
+    if (best && (best.d === 0 ||
+        (best.d === 1 && rawText.length >= 3 && (!second || second.d > 1)))) {
+      if (best.w !== rawText) correctedFrom = rawText;
+      text = best.w;
+    }
+    for (const r of ranked)
+      if (r.w !== text && r.d <= 2 && alternatives.length < 3)
+        alternatives.push(r.w);
+  }
+  return { text, rawText, correctedFrom, glyphs: letters, confidence,
+    distance, alternatives, engine: "local-arabic-letters", isMock: false,
+    note: "تعرّف محلي على كلمة عربية مرسومة حرفًا حرفًا منفصلًا فقط؛ " +
+      "الكتابة المتصلة تحتاج معرّف متصفح أو تصحيحًا يدويًا في المعاينة." };
+}
 const LOCAL_NOTE = "تعرّف محلي على الأرقام والرموز الرياضية والكسور والأسس " +
-  "والأدلة السفلية والجذور المرسومة وأدلتها (³√) والقيمة المطلقة |x| وعلاقات المتباينات ≤/≥/≠ والمضروب 5! والمتغيرين n وa وحرف الدالة f ومتغير الزمن t وعدد أويلر e وزاوية θ وثابت k وميل m ومقطع b ونصف قطر r وتفاضل d ومتغير s ومتغير z ودالة g ووحدة i التخيلية وحرف j ونسبة x:y وحرفي c وo وحروف l وp وq وh وu وv وw (n! وa^2 وf(t) وe^x وθ=30 وk=3 وy=mx+b وπr^2 وdy/dx وs=5 وz=2 وy=g(x) وi^2=-1 وsin(x) وcos(x) وtan(x) وcot(x) وsec(x) وcsc(x) وsinh(x) وcosh(x) وtanh(x) وasinh(x) وacosh(x) وatanh(x) وsech(x) وcsch(x) وcoth(x) وasech(x) وacsch(x) وacoth(x) وcbrt(x) وlog(x) وlim_(x→0) وlim_(x→∞) وx^∞ و∞^2 وln(x) مع تصحيح قراءات قريبة داخل كلمة الدالة قبل القوس وp(x) وq(x) وh(x) وu+v وv=5 وw=2) فقط، بلا إنترنت؛ الكلمات العربية تحتاج تصحيحًا يدويًا في المعاينة أو معرّف متصفح.";
+  "والأدلة السفلية والجذور المرسومة وأدلتها (³√) والقيمة المطلقة |x| وعلاقات المتباينات ≤/≥/≠ والمضروب 5! والمتغيرين n وa وحرف الدالة f ومتغير الزمن t وعدد أويلر e وزاوية θ وثابت k وميل m ومقطع b ونصف قطر r وتفاضل d ومتغير s ومتغير z ودالة g ووحدة i التخيلية وحرف j ونسبة x:y وحرفي c وo وحروف l وp وq وh وu وv وw (n! وa^2 وf(t) وe^x وθ=30 وk=3 وy=mx+b وπr^2 وdy/dx وs=5 وz=2 وy=g(x) وi^2=-1 وsin(x) وcos(x) وtan(x) وcot(x) وsec(x) وcsc(x) وsinh(x) وcosh(x) وtanh(x) وasinh(x) وacosh(x) وatanh(x) وsech(x) وcsch(x) وcoth(x) وasech(x) وacsch(x) وacoth(x) وcbrt(x) وlog(x) وlim_(x→0) وlim_(x→∞) وx^∞ و∞^2 وln(x) مع تصحيح قراءات قريبة داخل كلمة الدالة قبل القوس وp(x) وq(x) وh(x) وu+v وv=5 وw=2) وكلمة عربية واحدة مرسومة حرفًا حرفًا منفصلًا (مجموع/حاصل/زاوية) فقط، بلا إنترنت؛ الكتابة العربية المتصلة تحتاج تصحيحًا يدويًا في المعاينة أو معرّف متصفح.";
 
 /* ضربات جهة واحدة من خط كسر: بذرة قريبة من الخط ثم توسّع عنقودي بعيدًا عنه
    (يضم أجزاء الرمز الواحد كشرطة + الأفقية وسالب البسط) */
@@ -1733,6 +1932,20 @@ async function recognizeHandwriting(strokes, options = {}) {
   /* بلا معرّف متصفح: التعرّف المحلي على الأرقام/الرموز قبل البديل التجريبي */
   if (options.local !== false) {
     const local = recognizeMathExpression(strokes, options);
+    /* كلمة عربية مرسومة حرفًا حرفًا منفصلًا: تُقبل فقط بمسافة قالب
+       صغيرة بوضوح وأصغر من مسافة قراءة الرياضيات، فلا تسرق تعبيرًا
+       رياضيًا (مسافتها العربية عليه أكبر بكثير) ولا حرفًا مفردًا */
+    if (options.arabicWords !== false) {
+      const arabic = recognizeArabicWord(strokes, options);
+      const mathDistances = local.glyphs
+        .map(g => g.distance).filter(d => d != null);
+      const mathDistance = mathDistances.length
+        ? mathDistances.reduce((a, d) => a + d, 0) / mathDistances.length
+        : Infinity;
+      if (arabic.glyphs.length >= 2 && !arabic.rawText.includes("؟") &&
+          arabic.distance <= 0.052 && arabic.distance < mathDistance)
+        return nativeError ? { ...arabic, nativeError } : arabic;
+    }
     if (local.text && local.confidence >= 0.22)
       return nativeError ? { ...local, nativeError } : local;
     const mock = await createMockRecognizer().recognize(strokes);
@@ -1773,6 +1986,7 @@ const Handwriting = { normalizeStroke, resampleStroke, smoothStroke, strokeBound
   predictWords, normalizeArabicWord, NEXT_WORD_PHRASES,
   simplifyRdp, detectStrokeShape, snapStrokeToShape, createMockRecognizer, createNativeRecognizer, recognizeHandwriting,
   recognizeGlyph, groupStrokesIntoGlyphs, recognizeMathExpression, createLocalRecognizer, GLYPH_TEMPLATES,
+  recognizeArabicWord, ARABIC_LETTER_TEMPLATES, ARABIC_MATH_WORDS,
   detectFractions, detectRadicals, detectAbsolutes,
   HandwritingSession, PREDICTION_DICTIONARY };
 
