@@ -265,6 +265,10 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     ";": [[[47,28],[53,34]], [[54,64],[46,80],[38,86]]],
     "؛": [[[47,28],[53,34]], [[56,62],[48,78],[38,82]]],
     "س": [[[88,44],[72,44],[70,28],[56,44],[42,44],[40,28],[27,44],[14,44],[17,74],[42,93],[72,90],[88,68]]],
+    "c": [Array.from({length: 25}, (_, i) => { const a = -0.82 - i/24*(2*Math.PI - 1.64);
+        return [52 + Math.cos(a)*29, 52 + Math.sin(a)*33]; })],
+    "o": [Array.from({length: 25}, (_, i) => { const a = -Math.PI/2 + i/24*Math.PI*2;
+        return [50 + Math.cos(a)*31, 52 + Math.sin(a)*33]; })],
   };
   let seed = 7;
   const jitter = () => { seed = (seed * 1103515245 + 12345) % 2147483648;
@@ -1607,6 +1611,109 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
       stroke(Array.from({length: 13}, (_, k) => { const t = k/12*Math.PI*2;
         return [50 + Math.cos(t)*7, 90 + Math.sin(t)*7]; }))]);
     assert.strictEqual(bangCircle.char, "!", `circle-dot ! read as ${bangCircle.char}`);
+  });
+
+  /* --- حرفا c وo (يفتحان cos/cot مع s/t الموجودتين): c قوس مفتوح يمينًا
+     أعرض من القوس ( وأقصر منه، وo حلقة مستديرة أعرض من الصفر البيضاوي؛
+     حرّاس أقواس أوسع وصفر أدوَر تحمي الرمزين القائمين --- */
+  check("local recognizer: drawn c glyph, flat, wide-open, narrow-open, reversed", () => {
+    const c = H.recognizeGlyph(drawGlyph("c", 50, 50, 100));
+    assert.strictEqual(c.char, "c", `c read as ${c.char}`);
+    assert.ok(c.confidence > 0.35, `c confidence ${c.confidence}`);
+    const flat = H.recognizeGlyph([stroke(
+      [[74,30],[58,17],[38,20],[25,38],[25,66],[38,85],[58,87],[74,74]])]);
+    assert.strictEqual(flat.char, "c", `flat c read as ${flat.char}`);
+    const arcShape = (rx, ry, a0, a1) => [stroke(Array.from({length: 25}, (_, i) => {
+      const a = a0 + i/24*(a1 - a0); return [52 + Math.cos(a)*rx, 52 + Math.sin(a)*ry]; }))];
+    const wide = H.recognizeGlyph(arcShape(31, 32, -0.55, -(2*Math.PI - 0.55)));
+    assert.strictEqual(wide.char, "c", `wide-open c read as ${wide.char}`);
+    const narrow = H.recognizeGlyph(arcShape(25, 35, -1.1, -(2*Math.PI - 1.1)));
+    assert.strictEqual(narrow.char, "c", `narrow-open c read as ${narrow.char}`);
+    const reversed = H.recognizeGlyph(arcShape(29, 33, 0.82, 2*Math.PI - 0.82));
+    assert.strictEqual(reversed.char, "c", `reversed c read as ${reversed.char}`);
+  });
+  check("local recognizer: drawn o glyph, start-right, oval, round", () => {
+    const o = H.recognizeGlyph(drawGlyph("o", 50, 50, 100));
+    assert.strictEqual(o.char, "o", `o read as ${o.char}`);
+    assert.ok(o.confidence > 0.35, `o confidence ${o.confidence}`);
+    const loop = (rx, ry, a0) => [stroke(Array.from({length: 25}, (_, i) => {
+      const a = a0 + i/24*Math.PI*2; return [50 + Math.cos(a)*rx, 52 + Math.sin(a)*ry]; }))];
+    const right = H.recognizeGlyph(loop(31, 33, 0));
+    assert.strictEqual(right.char, "o", `start-right o read as ${right.char}`);
+    const oval = H.recognizeGlyph(loop(28, 33, -Math.PI/2));
+    assert.strictEqual(oval.char, "o", `oval o read as ${oval.char}`);
+    const round = H.recognizeGlyph(loop(33, 33, -Math.PI/2));
+    assert.strictEqual(round.char, "o", `round o read as ${round.char}`);
+  });
+  check("local recognizer: c/o in expressions cos(x), cot(x), co, oc, ac, os", () => {
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("c")).text, "c");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("o")).text, "o");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("cos")).text, "cos");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("cos(x)")).text, "cos(x)");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("cot")).text, "cot");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("cot(x)")).text, "cot(x)");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("co")).text, "co");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("oc")).text, "oc");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("c=1")).text, "c=1");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("2c")).text, "2c");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("ac")).text, "ac");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("ec")).text, "ec");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("sc")).text, "sc");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("os")).text, "os");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("ao")).text, "ao");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("eo")).text, "eo");
+    const arabic = H.recognizeMathExpression(drawExpr("c=9"),
+      { arabicIndic: true });
+    assert.strictEqual(arabic.text, "c=٩", `got ${arabic.text}`);
+    const reversed = H.recognizeMathExpression(drawExpr("cos(x)").reverse());
+    assert.strictEqual(reversed.text, "cos(x)");
+  });
+  check("local recognizer: cos^2(x), c^2, subscript, fraction, absolute", () => {
+    const cosSq = H.recognizeMathExpression([...drawExpr("cos"),
+      ...drawGlyph("2", 315, 0, 48), ...drawGlyph("(", 380, 0, 90),
+      ...drawGlyph("x", 485, 0, 90), ...drawGlyph(")", 590, 0, 90)]);
+    assert.strictEqual(cosSq.text, "cos^2(x)", `got ${cosSq.text}`);
+    const sq = H.recognizeMathExpression(
+      [...drawGlyph("c", 0, 0, 90), ...drawGlyph("2", 98, 0, 48)]);
+    assert.strictEqual(sq.text, "c^2", `got ${sq.text}`);
+    const sub = H.recognizeMathExpression(
+      [...drawGlyph("x", 0, 0, 90), ...drawGlyph("c", 95, 48, 48)]);
+    assert.strictEqual(sub.text, "x_c", `got ${sub.text}`);
+    const fracNum = H.recognizeMathExpression(drawFraction("c", "2").strokes);
+    assert.strictEqual(fracNum.text, "(c)/(2)", `got ${fracNum.text}`);
+    const abs = H.recognizeMathExpression(drawAbsolute("o").strokes);
+    assert.strictEqual(abs.text, "|o|", `got ${abs.text}`);
+  });
+  check("local recognizer: paren guards, wide paren not stolen by c", () => {
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("(x)")).text, "(x)");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("(x+1)")).text, "(x+1)");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("f(x)")).text, "f(x)");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("g(x)")).text, "g(x)");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("sin(x)")).text, "sin(x)");
+    /* قوس أعرض من القالب الأصلي (نسبة عرض/ارتفاع ~0.52) يبقى قوسًا */
+    const wideParen = H.recognizeGlyph([stroke(Array.from({length: 25}, (_, i) => {
+      const a = Math.PI*0.58 + i/24*Math.PI*0.84;
+      return [66 + Math.cos(a)*33, 50 + Math.sin(a)*47]; }))]);
+    assert.strictEqual(wideParen.char, "(", `wide paren read as ${wideParen.char}`);
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("<")).text, "<");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("س")).text, "س");
+  });
+  check("local recognizer: zero guards, o does not claim 0 in numbers", () => {
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("0")).text, "0");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("10")).text, "10");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("100")).text, "100");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("x=0")).text, "x=0");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("θ=30")).text, "θ=30");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("20+30")).text, "20+30");
+    /* صفر يبدأ من اليمين يبقى صفرًا لا o */
+    const zeroRight = H.recognizeGlyph([stroke(Array.from({length: 25}, (_, i) => {
+      const a = i/24*Math.PI*2; return [50 + Math.cos(a)*30, 50 + Math.sin(a)*44]; }))]);
+    assert.strictEqual(zeroRight.char, "0", `start-right 0 read as ${zeroRight.char}`);
+    for (const e of ["a", "e", "i", "s", "n"])
+      assert.strictEqual(H.recognizeMathExpression(drawExpr(e)).text, e);
+    /* l ما زالت غائبة: log تُقرأ 1og وlim تُقرأ 1im */
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("log")).text, "1og");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("lim")).text, "1im");
   });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
