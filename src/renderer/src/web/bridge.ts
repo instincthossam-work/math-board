@@ -156,13 +156,17 @@ export function createWebBridge(): TeachBoardApi {
         groups.set(cmd.category, list); box.append(list)
       }
       const key = 'command.' + cmd.id
-      const label = t(key) === key ? cmd.label : t(key)
+      const labelKey = cmd.id === 'file.save' ? 'web.saveLocal' : cmd.id === 'file.saveAs' ? 'web.saveLocalAs' : key
+      const label = t(labelKey) === labelKey ? cmd.label : t(labelKey)
       const disabled = cmd.id === 'edit.undo' ? !menuState.canUndo : cmd.id === 'edit.redo' ? !menuState.canRedo :
         ['edit.cut','edit.copy','edit.duplicate','edit.delete','edit.bringToFront','edit.bringForward','edit.sendBackward','edit.sendToBack','edit.saveToLibrary'].includes(cmd.id) && !menuState.hasSelection
       const button = makeButton(label, () => { closeMenu(); send(cmd.id) }, disabled)
       const shortcut = menuState.accelerators[cmd.id]
       if(shortcut){const k = document.createElement('small'); k.textContent = shortcut.replace('CmdOrCtrl',navigator.platform.includes('Mac')?'⌘':'Ctrl'); button.append(k)}
       list.append(button)
+      if (cmd.id === 'file.saveAs') {
+        list.append(makeButton(t('web.downloadEditable'), () => { closeMenu(); send('file.downloadEditable') }))
+      }
       if (cmd.id === 'file.open') {
         const recent = document.createElement('details')
         const summary = document.createElement('summary')
@@ -227,7 +231,7 @@ export function createWebBridge(): TeachBoardApi {
   }
   const api: TeachBoardApi = {
     platform: /Mac/.test(navigator.platform) ? 'darwin' : /Win/.test(navigator.platform) ? 'win32' : 'linux',
-    appName: APP.appName, appVersion: APP.version, isE2E: false,
+    appName: APP.appName, appVersion: APP.version, isE2E: false, isWeb: true,
     async openDocument(path) {
       if (path) {
         const file = dropped.get(path)

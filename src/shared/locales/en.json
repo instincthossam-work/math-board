@@ -1029,5 +1029,12 @@
   "widget.stop": "Stop",
   "widget.stopwatch": "Stopwatch",
   "widget.timer": "Timer",
-  "widget.timesUp": "Time’s up!"
+  "widget.timesUp": "Time’s up!",
+  "web.saveLocal": "Save in this browser",
+  "web.saveLocalAs": "Save as local copy + download…",
+  "web.downloadEditable": "Download editable lesson (.tboard)",
+  "web.savedLocal": "Saved “{name}” in this browser",
+  "web.saveLocalFailed": "Could not save in this browser: {error}. Download an editable lesson from the File menu to keep a copy.",
+  "web.downloadStarted": "Editable lesson download started: {name}",
+  "web.downloadFailed": "Could not download editable lesson: {error}"
 }

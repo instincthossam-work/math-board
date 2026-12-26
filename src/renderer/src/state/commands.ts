@@ -4,7 +4,7 @@ import { api } from '../platform'
 import { finishTextEdit } from '../tools/textTools'
 import { copySelection, paste } from './clipboard'
 import { currentPage, useDoc } from './doc'
-import { exportAsImage, importPdfFile, newDocument, openDocument, printDocument, saveDocument } from './files'
+import { downloadEditableLesson, exportAsImage, importPdfFile, newDocument, openDocument, printDocument, saveDocument } from './files'
 import {
   addPage,
   addSection,
@@ -132,6 +132,12 @@ export function runCommand(id: string, arg?: string): void {
     case 'file.saveAs':
       if (ui.textEdit) finishTextEdit()
       void saveDocument(true)
+      break
+    case 'file.downloadEditable':
+      if (api.isWeb) {
+        if (ui.textEdit) finishTextEdit()
+        void downloadEditableLesson()
+      }
       break
     case 'file.importPdf':
       void importPdfFile()

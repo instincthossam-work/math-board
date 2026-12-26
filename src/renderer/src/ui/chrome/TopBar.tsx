@@ -89,7 +89,7 @@ export function TopBar() {
   const tips = {
     undo: useCommandTip('edit.undo'),
     redo: useCommandTip('edit.redo'),
-    save: useCommandTip('file.save'),
+    save: useCommandTip('file.save', api.isWeb ? t('web.saveLocal') : undefined),
     open: useCommandTip('file.open'),
     present: useCommandTip('view.present', t('chrome.present')),
     pages: useCommandTip('view.togglePages', t('chrome.pagesPanel')),

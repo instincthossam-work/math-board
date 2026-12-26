@@ -88,11 +88,28 @@ async function runSave(saveAs: boolean): Promise<boolean> {
     if (now.doc === s.doc) useDoc.setState({ doc: docToSave, savedDoc: docToSave, filePath: path })
     else useDoc.setState({ savedDoc: docToSave, filePath: path })
     api.clearRecovery(docToSave.id).catch(() => undefined)
-    toast(t('msg.saved', { name: baseName(path) }), 'success')
+    toast(t(api.isWeb ? 'web.savedLocal' : 'msg.saved', { name: baseName(path) }), 'success')
     return true
   } catch (err) {
-    toast(t('msg.couldNotSave', { error: errorMessage(err) }), 'error')
+    toast(t(api.isWeb ? 'web.saveLocalFailed' : 'msg.couldNotSave', { error: errorMessage(err) }), 'error')
     return false
+  }
+}
+
+/** Independent editable backup. Do not read/write IndexedDB or mark the lesson locally saved. */
+export async function downloadEditableLesson(): Promise<void> {
+  const start = useDoc.getState()
+  if (start.txBase) start.end('Edit')
+  const snapshot = { ...useDoc.getState().doc, modifiedAt: new Date().toISOString() }
+  try {
+    // The preview thumbnail is optional. Serialize the entire document and its
+    // embedded assets directly, even when browser storage is unavailable.
+    const bytes = serializeLesson(snapshot, { appName: APP_NAME, appVersion: APP_VERSION })
+    const name = `${safeFileName(snapshot.title)}.${DOC_EXTENSION}`
+    const path = await api.saveExport({ bytes, defaultName: name, filters: [{ name: 'TeachBoard lesson', extensions: [DOC_EXTENSION] }] })
+    if (path) toast(t('web.downloadStarted', { name }), 'success')
+  } catch (err) {
+    toast(t('web.downloadFailed', { error: errorMessage(err) }), 'error')
   }
 }
 

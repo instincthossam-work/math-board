@@ -14,11 +14,11 @@ python3 -m http.server 4173 --directory dist-web
 
 Open http://localhost:4173/ (not the legacy root `index.html`). Serve the entire `dist-web` tree, with correct MIME types for JS/MJS and CSS, on HTTPS in production. This is a separate browser-only build graph: no Electron, native postinstall or optional native canvas dependencies. The lock has registry provenance and integrity for every dependency. PDF.js uses its same-version legacy browser/worker build with bundled local standard fonts/CMaps for Chromium compatibility; optional WASM evaluation is disabled and no WASM/native executables are emitted. Browser recording captures the board's own canvas and explicitly opted teaching overlays, not OS screen capture.
 
-Browser Save persists a full editable native `.tboard` lesson using IndexedDB. First Save/Save As also downloads a portable native file; later Save updates the browser copy. Open a downloaded file or the browser's local recent lessons. Unsaved New/Open offers Save / Don't Save / Cancel; recovery stores private unsaved lesson packages, not flattened images. Browser resources and preferences persist locally. No external services or backend are required. The original Electron preload is unchanged, and native builds continue to use it.
+Browser Save persists a full editable native `.tboard` lesson using IndexedDB. First Save/Save As also downloads a portable native file; later Save updates only the browser copy, not an existing file in Downloads. Use File → **Download editable lesson (.tboard)** to download the current editable document independently of local storage, including when storage is full or unavailable. This does not mark an unsuccessful local Save as successful. Open a downloaded file or the browser's local recent lessons. Unsaved New/Open offers Save / Don't Save / Cancel; recovery stores private unsaved lesson packages, not flattened images. Browser resources and preferences persist locally. No external services or backend are required. The original Electron preload is unchanged, and native builds continue to use it.
 
-## Verified
+## Verified baseline (`32ee51f`)
 
-- Exact original renderer built with browser-only, no-script JS dependency lock; no original Electron build/run. 332 deployed files, 14 MiB; `web-build/verified-dist.sha256` describes the tested bytes. No external fetches during runtime acceptance.
+- Exact original renderer built with browser-only, no-script JS dependency lock; no original Electron build/run. 332 deployed files, 14 MiB; The current `web-build/verified-dist.sha256` describes candidate build bytes; see the final section for the candidate-specific verification scope. No external fetches during runtime acceptance.
 - Actual Chromium UI: original native vector drawing, pixel-equivalent undo/redo, saved native object identity and rawPoints refinement/restore, editable shapes/text, .tboard download and actual browser file-picker re-open, two sections/three pages, 3-way unsaved confirmation, IndexedDB snapshot and recovery after reload.
 - Actual scientific tool: DEG sin(30) = 0.5, S⇔D = 1/2, matrix multiplication, exact symbol result 5·√2 through local worker, board insertion. Six independent calculator tests pass.
 - Actual renderer layout at 360×800, 390×844, 768×1024, 1024×768, 1366×768, 1912×897, 1920×1080: original 16 default dock tools, reachable fit/controls, no root overflow, mobile page overlay retains stage width. 79 separate fit geometry scenarios pass.
@@ -39,3 +39,12 @@ node tests/standalone/responsive-geometry.test.mjs
 ```
 
 This is a working browser product branch, not an assertion of commercial release readiness. Remaining release checks: real pen/tablet hardware, microphone/camera opt-in and capture/export on target browsers, very large documents/storage quota, large/complex PDF and native packaging test matrix, presentation-capture semantics and all original native E2E. The user's existing production preview is untouched.
+
+## Portable backup candidate
+
+The browser-only backup command is separate from local Save/Save As, retains the current editable document and its referenced assets, and does not change the local saved state or Electron preload. The actual serializer/renderer save/bridge contract test passed with a simulated IndexedDB quota error; the independent download contains both equations on a two-page lesson and retains the dirty state. Browser-only build completed with the existing locked dependencies and no lifecycle scripts. Native UI and actual Chromium end-to-end regression for this candidate are pending (local Chromium binary unavailable). The existing live review has not been replaced.
+
+```sh
+node tests/standalone/browser-backup-contract.test.mjs
+PLAYWRIGHT_CHROMIUM_EXECUTABLE=/path/to/chromium python3 tests/standalone/browser-editable-backup-smoke.py
+```

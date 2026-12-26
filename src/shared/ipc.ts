@@ -65,6 +65,8 @@ export interface TeachBoardApi {
   appName: string
   appVersion: string
   isE2E: boolean
+  /** Browser-only bridge; native preload does not set this flag. */
+  isWeb?: boolean
 
   // Documents
   openDocument(path?: string): Promise<OpenedFile | null>

@@ -1029,5 +1029,12 @@
   "widget.stop": "إيقاف",
   "widget.stopwatch": "ساعة الإيقاف",
   "widget.timer": "المؤقّت",
-  "widget.timesUp": "انتهى الوقت!"
+  "widget.timesUp": "انتهى الوقت!",
+  "web.saveLocal": "حفظ في هذا المتصفح",
+  "web.saveLocalAs": "حفظ نسخة محلية وتنزيلها…",
+  "web.downloadEditable": "تنزيل درس قابل للتعديل (.tboard)",
+  "web.savedLocal": "تم حفظ «{name}» في هذا المتصفح",
+  "web.saveLocalFailed": "تعذّر الحفظ في هذا المتصفح: {error}. نزّل درسًا قابلًا للتعديل من قائمة الملف للاحتفاظ بنسخة.",
+  "web.downloadStarted": "بدأ تنزيل الدرس القابل للتعديل: {name}",
+  "web.downloadFailed": "تعذّر تنزيل الدرس القابل للتعديل: {error}"
 }
