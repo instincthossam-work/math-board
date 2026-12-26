@@ -280,6 +280,8 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     "u": [[[28,14],[28,64],[37,84],[53,90],[67,81],[71,58],[71,14]]],
     "v": [[[24,14],[50,90],[76,14]]],
     "w": [[[14,14],[30,90],[50,30],[70,90],[86,14]]],
+    "→": [[[12,50],[86,50],[62,26]], [[86,50],[62,74]]],
+    "→b": [[[10,50],[88,50]], [[64,24],[88,50],[64,76]]],
   };
   let seed = 7;
   const jitter = () => { seed = (seed * 1103515245 + 12345) % 2147483648;
@@ -2122,6 +2124,39 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
         `${e} got ${H.recognizeMathExpression(drawExpr(e)).text}`);
     const spaced = H.recognizeMathExpression(drawExpr("a5ech(x)", 90, 175));
     assert.strictEqual(spaced.text, "a5ech(x)", `got ${spaced.text}`);
+  });
+  check("local recognizer: lim subscript with arrow, guards", () => {
+    /* lim بدليل سفلي: سهم → قالب جديد، والدليل يُقوَّس عند وجود السهم؛
+       تصحيح كلمة lim الملتبسة مشروط بسهم داخل الدليل أو قوس بعده */
+    const limSub = (head, sub, tail) => {
+      const out = [], step = 105;
+      [...head].forEach((ch, i) => out.push(...drawGlyph(ch, i * step, 0, 90)));
+      const subOx = head.length * step - 32;
+      sub.forEach((k, i) => out.push(...drawGlyph(k, subOx + i * 56, 48, 48)));
+      const tailOx = subOx + sub.length * 56 + 9;
+      [...tail].forEach((ch, i) => out.push(...drawGlyph(ch, tailOx + i * step, 0, 90)));
+      return out;
+    };
+    const read = (head, sub, tail) =>
+      H.recognizeMathExpression(limSub(head, sub, tail)).text;
+    assert.strictEqual(read("lim", ["x", "→", "0"], "f(x)"), "lim_(x→0)f(x)");
+    assert.strictEqual(read("lim", ["x", "→", "2"], "(x+1)"), "lim_(x→2)(x+1)");
+    assert.strictEqual(read("lim", ["t", "→", "0"], "f(t)"), "lim_(t→0)f(t)");
+    assert.strictEqual(read("lim", ["x", "→b", "0"], "f(x)"), "lim_(x→0)f(x)");
+    assert.strictEqual(read("lim", ["x", "→", "-", "1"], "f(x)"), "lim_(x→-1)f(x)");
+    assert.strictEqual(read("lim", ["x", "→", "0"], ""), "lim_(x→0)");
+    /* قراءات ملتبسة داخل lim تُصحَّح بوجود السهم فقط */
+    assert.strictEqual(read("lin", ["x", "→", "0"], "f(x)"), "lim_(x→0)f(x)");
+    assert.strictEqual(read("l1m", ["x", "→", "0"], "f(x)"), "lim_(x→0)f(x)");
+    /* سهم مستقل بين متغيرين، وحرّاس > و- و≥ لا تتحول لسهم */
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("x→0")).text, "x→0");
+    for (const e of ["x>0", "x-0", "x≥0", "lim", "lim(x)"])
+      assert.strictEqual(H.recognizeMathExpression(drawExpr(e)).text, e,
+        `${e} got ${H.recognizeMathExpression(drawExpr(e)).text}`);
+    /* بلا سهم ولا قوس: lin بدليل رقمي لا تُصحَّح، وlim_2 حرفية */
+    assert.ok(!read("lin", ["2"], "f(x)").startsWith("lim"),
+      `lin_2 got ${read("lin", ["2"], "f(x)")}`);
+    assert.strictEqual(read("lim", ["2"], "f(x)"), "lim_2f(x)");
   });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });

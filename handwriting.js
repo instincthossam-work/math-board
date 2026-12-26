@@ -465,6 +465,12 @@ const GLYPH_TEMPLATES = [
          [[0.7, 0.06], [0.3, 0.94]]]],
   ["≠", [[[0.12, 0.32], [0.88, 0.32]], [[0.12, 0.62], [0.88, 0.62]],
          [[0.3, 0.06], [0.7, 0.94]]]],
+  /* سهم →: عمود أفقي ورأس شيفرون يمينًا، بضربة عمود+ذراع وضربة ذراع
+     أو عمود وشيفرون كامل أو رأس صغير؛ شرطة - بلا رأس وشيفرون > بلا
+     عمود و≥ بخط تحت الشيفرون لا تحققانه */
+  ["→", [[[0.12, 0.5], [0.86, 0.5], [0.62, 0.26]], [[0.86, 0.5], [0.62, 0.74]]]],
+  ["→", [[[0.1, 0.5], [0.88, 0.5]], [[0.64, 0.24], [0.88, 0.5], [0.64, 0.76]]]],
+  ["→", [[[0.14, 0.52], [0.84, 0.48], [0.66, 0.32]], [[0.84, 0.48], [0.68, 0.66]]]],
   /* مضروب: خط عمودي (مستقيم أو مائل أو بخطاف كالواحد) فوق نقطة؛
      النقطة هي الفارق عن 1 و|، ونقطة i فوق الخط لا تحققه */
   ["!", [[[0.5, 0.06], [0.5, 0.68]], [[0.47, 0.88], [0.53, 0.94]]]],
@@ -1007,7 +1013,7 @@ function groupStrokesIntoGlyphs(strokes) {
   return glyphs.sort((a, c) => a.bounds.minX - c.bounds.minX);
 }
 const LOCAL_NOTE = "تعرّف محلي على الأرقام والرموز الرياضية والكسور والأسس " +
-  "والأدلة السفلية والجذور المرسومة وأدلتها (³√) والقيمة المطلقة |x| وعلاقات المتباينات ≤/≥/≠ والمضروب 5! والمتغيرين n وa وحرف الدالة f ومتغير الزمن t وعدد أويلر e وزاوية θ وثابت k وميل m ومقطع b ونصف قطر r وتفاضل d ومتغير s ومتغير z ودالة g ووحدة i التخيلية وحرف j ونسبة x:y وحرفي c وo وحروف l وp وq وh وu وv وw (n! وa^2 وf(t) وe^x وθ=30 وk=3 وy=mx+b وπr^2 وdy/dx وs=5 وz=2 وy=g(x) وi^2=-1 وsin(x) وcos(x) وtan(x) وcot(x) وsec(x) وcsc(x) وsinh(x) وcosh(x) وtanh(x) وasinh(x) وacosh(x) وatanh(x) وsech(x) وcsch(x) وcoth(x) وasech(x) وacsch(x) وacoth(x) وcbrt(x) وlog(x) وlim وln(x) مع تصحيح قراءات قريبة داخل كلمة الدالة قبل القوس وp(x) وq(x) وh(x) وu+v وv=5 وw=2) فقط، بلا إنترنت؛ الكلمات العربية تحتاج تصحيحًا يدويًا في المعاينة أو معرّف متصفح.";
+  "والأدلة السفلية والجذور المرسومة وأدلتها (³√) والقيمة المطلقة |x| وعلاقات المتباينات ≤/≥/≠ والمضروب 5! والمتغيرين n وa وحرف الدالة f ومتغير الزمن t وعدد أويلر e وزاوية θ وثابت k وميل m ومقطع b ونصف قطر r وتفاضل d ومتغير s ومتغير z ودالة g ووحدة i التخيلية وحرف j ونسبة x:y وحرفي c وo وحروف l وp وq وh وu وv وw (n! وa^2 وf(t) وe^x وθ=30 وk=3 وy=mx+b وπr^2 وdy/dx وs=5 وz=2 وy=g(x) وi^2=-1 وsin(x) وcos(x) وtan(x) وcot(x) وsec(x) وcsc(x) وsinh(x) وcosh(x) وtanh(x) وasinh(x) وacosh(x) وatanh(x) وsech(x) وcsch(x) وcoth(x) وasech(x) وacsch(x) وacoth(x) وcbrt(x) وlog(x) وlim_(x→0) وln(x) مع تصحيح قراءات قريبة داخل كلمة الدالة قبل القوس وp(x) وq(x) وh(x) وu+v وv=5 وw=2) فقط، بلا إنترنت؛ الكلمات العربية تحتاج تصحيحًا يدويًا في المعاينة أو معرّف متصفح.";
 
 /* ضربات جهة واحدة من خط كسر: بذرة قريبة من الخط ثم توسّع عنقودي بعيدًا عنه
    (يضم أجزاء الرمز الواحد كشرطة + الأفقية وسالب البسط) */
@@ -1415,7 +1421,9 @@ function renderLineTokens(tokens) {
      l←1، x←×، b←6، c←() ومتبوع بقوس يُصحَّح للاسم؛ بلا قوس أو
      بمسافات واسعة أو بلا حرف صحيح واحد على الأقل (اثنان للرباعية والخماسية)
      تبقى القراءة الحرفية، فلا يتحول حاصل ضرب حروف مفردة لدالة.
-     ‏log وحدها تقبل دليل أساس سفليًا قبل القوس: log_2(x) */
+     ‏log تقبل دليل أساس سفليًا قبل القوس: log_2(x)، وlim تقبل دليلًا
+     سفليًا فيه سهم قبل التعبير أو وحده: lim_(x→0)f(x)؛ بلا سهم ولا
+     قوس تبقى القراءة الملتبسة حرفية */
   /* الأطول أولًا فلا يبتلع asin داخل asinh ولا sin داخل sinh
      ولا cos داخل cosh ولا sec داخل sech ولا cot داخل coth
      ولا sech داخل asech ولا csch داخل acsch ولا coth داخل acoth؛
@@ -1454,11 +1462,13 @@ function renderLineTokens(tokens) {
       }
       if (!ok || exact < (len >= 4 ? 2 : 1)) continue;
       let after = i + len;
-      if (word === "log")
+      if (word === "log" || word === "lim")
         while (sorted[after] && sorted[after].lowered) after++;
       const paren = sorted[after];
-      if (!plainToken(paren) || paren.char !== "(" ||
-          !tight(sorted[after - 1], paren)) continue;
+      const limArrow = word === "lim" && after > i + len &&
+        sorted.slice(i + len, after).some(t => t.char === "→");
+      if (!limArrow && (!plainToken(paren) || paren.char !== "(" ||
+          !tight(sorted[after - 1], paren))) continue;
       matches.push({ word, len, confused });
     }
     if (!matches.length) continue;
@@ -1486,7 +1496,7 @@ function renderLineTokens(tokens) {
       }
       i--;
       if (prev.char === "×") out = out.slice(0, -1) + "x";
-      out += /[+\-]/.test(seq) ? `_(${seq})` : `_${seq}`;
+      out += /[+\-→]/.test(seq) ? `_(${seq})` : `_${seq}`;
       inSup = false;
     } else if (t.raised && (inSup || baseOk)) {
       if (!inSup) {
@@ -1548,19 +1558,22 @@ function recognizeMathExpression(strokes, options = {}) {
       let r;
       if (g.bounds.height < 0.2 * refH && g.bounds.width < 0.25 * refH && glyphs.length > 1)
         r = { char: ".", confidence: 0.85, alternatives: [] };
-      else if (g.bounds.height < 0.22 * refH && g.bounds.width > 0.3 * refH && glyphs.length > 1)
+      else if (g.bounds.height < 0.22 * refH && g.bounds.width > 0.3 * refH &&
+          glyphs.length > 1 && g.strokes.length === 1)
         r = { char: "-", confidence: 0.85, alternatives: [] };
       else r = recognizeGlyph(g.strokes,
         { ...options, minSize: Math.min(18, refH * 0.25) });
       /* دليل سفلي: أصغر من الأساس بوضوح، قمته تحت منتصف الأساس تقريبًا
          وقاعه عند خط الأساس أو تحته بقليل؛ النقطة العشرية (.) وعلامات
-         =<>×÷/ لا تصير دليلًا، وسالب الدليل أضيق وأخفض من سالب العملية */
+         =<>×÷/ لا تصير دليلًا، وسالب الدليل أضيق وأخفض من سالب العملية،
+         وسهم الدليل متمركز عموديًا فقاعه أعلى من قاع الحروف الصغيرة */
       const lowered = glyphs.length > 1 && g.bounds.height <= 0.72 * maxH &&
         g.bounds.minY >= topRef + (r.char === "-" ? 0.5 : 0.38) * maxH &&
-        g.bounds.maxY >= baseline - (r.char === "-" ? 0.35 : 0.08) * maxH &&
+        g.bounds.maxY >= baseline -
+          (r.char === "-" || r.char === "→" ? 0.35 : 0.08) * maxH &&
         g.bounds.maxY <= baseline + 0.5 * maxH &&
         (r.char !== "-" || g.bounds.width <= 0.6 * maxH) &&
-        /[0-9٠-٩A-Za-zسصعπθ+\-]/.test(r.char || "");
+        /[0-9٠-٩A-Za-zسصعπθ+\-→]/.test(r.char || "");
       const token = { ...r, bounds: g.bounds, strokeCount: g.strokes.length,
         sortX: g.bounds.minX, lowered,
         /* أس مرتفع: أصغر من الأساس بوضوح وقاعه فوق خط الأساس بثلث الارتفاع؛
@@ -1570,7 +1583,7 @@ function recognizeMathExpression(strokes, options = {}) {
           g.bounds.minY <= topRef + (r.char === "-" ? 0.5 : 0.38) * maxH &&
           /* سالب الأس أضيق بوضوح من سالب العملية العادي */
           (r.char !== "-" || g.bounds.width <= 0.6 * maxH) &&
-          !/[=<>≤≥≠+×÷/|!:;؛]/.test(r.char || "") };
+          !/[=<>≤≥≠→+×÷/|!:;؛]/.test(r.char || "") };
       tokens.push(token); allGlyphs.push(token);
     }
     lines.push({ tokens, height: line.bounds.height,
@@ -1606,7 +1619,7 @@ function recognizeMathExpression(strokes, options = {}) {
       else if (after && after.bounds.height <= 0.62 * token.bounds.height &&
           after.bounds.minY >= token.centerY - 0.05 * token.bounds.height &&
           after.bounds.maxY <= token.bounds.maxY + 0.3 * token.bounds.height &&
-          /[0-9٠-٩A-Za-zسصعπθ+\-]/.test(after.char || ""))
+          /[0-9٠-٩A-Za-zسصعπθ+\-→]/.test(after.char || ""))
         after.lowered = true;
     }
     else lines.push({ tokens: [token], centerY: token.centerY,
