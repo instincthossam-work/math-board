@@ -282,6 +282,10 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     "w": [[[14,14],[30,90],[50,30],[70,90],[86,14]]],
     "→": [[[12,50],[86,50],[62,26]], [[86,50],[62,74]]],
     "→b": [[[10,50],[88,50]], [[64,24],[88,50],[64,76]]],
+    "∞": [Array.from({length: 33}, (_, i) => { const t = Math.PI/2 + i/32*Math.PI*2;
+      return [50 + Math.cos(t)*42, 50 + Math.sin(t)*Math.cos(t)*52]; })],
+    "∞b": [Array.from({length: 33}, (_, i) => { const t = i/32*Math.PI*2;
+      return [50 + Math.cos(t)*38, 50 + Math.sin(t)*Math.cos(t)*62]; })],
   };
   let seed = 7;
   const jitter = () => { seed = (seed * 1103515245 + 12345) % 2147483648;
@@ -2157,6 +2161,36 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     assert.ok(!read("lin", ["2"], "f(x)").startsWith("lim"),
       `lin_2 got ${read("lin", ["2"], "f(x)")}`);
     assert.strictEqual(read("lim", ["2"], "f(x)"), "lim_2f(x)");
+  });
+  check("local recognizer: infinity in lim subscript, guards", () => {
+    /* ∞ حلقتان أفقيتان بضربة واحدة تعبر المركز؛ تكمل دليل الحد
+       lim_(x→∞) وسالبها، ومستقلة بعد سهم أو قبل عملية */
+    const limSub = (head, sub, tail) => {
+      const out = [], step = 105;
+      [...head].forEach((ch, i) => out.push(...drawGlyph(ch, i * step, 0, 90)));
+      const subOx = head.length * step - 32;
+      sub.forEach((k, i) => out.push(...drawGlyph(k, subOx + i * 56, 48, 48)));
+      const tailOx = subOx + sub.length * 56 + 9;
+      [...tail].forEach((ch, i) => out.push(...drawGlyph(ch, tailOx + i * step, 0, 90)));
+      return out;
+    };
+    const read = (head, sub, tail) =>
+      H.recognizeMathExpression(limSub(head, sub, tail)).text;
+    assert.strictEqual(read("lim", ["x", "→", "∞"], "f(x)"), "lim_(x→∞)f(x)");
+    assert.strictEqual(read("lim", ["x", "→", "-", "∞"], "f(x)"), "lim_(x→-∞)f(x)");
+    assert.strictEqual(read("lim", ["n", "→", "∞"], "f(n)"), "lim_(n→∞)f(n)");
+    assert.strictEqual(read("lim", ["x", "→", "∞b"], "f(x)"), "lim_(x→∞)f(x)");
+    assert.strictEqual(read("lim", ["x", "→", "∞"], ""), "lim_(x→∞)");
+    assert.strictEqual(read("lin", ["x", "→", "∞"], "f(x)"), "lim_(x→∞)f(x)");
+    for (const e of ["∞", "x→∞", "∞+1"])
+      assert.strictEqual(H.recognizeMathExpression(drawExpr(e)).text, e,
+        `${e} got ${H.recognizeMathExpression(drawExpr(e)).text}`);
+    /* حرّاس: 8 العمودية ودائرتا oo وx لا تصير ∞، ودليلا 0 و-1 يبقيان */
+    for (const e of ["8", "88", "oo", "o", "x", "x→0"])
+      assert.strictEqual(H.recognizeMathExpression(drawExpr(e)).text, e,
+        `${e} got ${H.recognizeMathExpression(drawExpr(e)).text}`);
+    assert.strictEqual(read("lim", ["x", "→", "0"], "f(x)"), "lim_(x→0)f(x)");
+    assert.strictEqual(read("lim", ["x", "→", "-", "1"], "f(x)"), "lim_(x→-1)f(x)");
   });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
