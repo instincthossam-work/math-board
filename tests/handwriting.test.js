@@ -2014,5 +2014,38 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     const spaced = H.recognizeMathExpression(drawExpr("5in(x)", 90, 175));
     assert.strictEqual(spaced.text, "5in(x)", `got ${spaced.text}`);
   });
+  check("local recognizer: sec/csc/sinh/cosh/tanh/cbrt words + near-miss", () => {
+    for (const e of ["sec(x)", "csc(x)", "sinh(x)", "cosh(x)", "tanh(x)",
+        "cbrt(x)", "sec(30)", "cbrt(27)", "2sinh(x)", "y=cosh(x)",
+        "sinh(x)+cosh(x)"])
+      assert.strictEqual(H.recognizeMathExpression(drawExpr(e)).text, e,
+        `${e} got ${H.recognizeMathExpression(drawExpr(e)).text}`);
+    /* نفس بدائل الالتباس الموثقة: s←5 وi←l وn←m وo←0 وt←+ وa←9 وb←6 وc←( */
+    const cases = [["5ec(x)", "sec(x)"], ["se((x)", "sec(x)"],
+      ["c5c(x)", "csc(x)"], ["(sc(x)", "csc(x)"],
+      ["5inh(x)", "sinh(x)"], ["slnh(x)", "sinh(x)"], ["simh(x)", "sinh(x)"],
+      ["c0sh(x)", "cosh(x)"], ["co5h(x)", "cosh(x)"], ["(osh(x)", "cosh(x)"],
+      ["+anh(x)", "tanh(x)"], ["t9nh(x)", "tanh(x)"], ["tamh(x)", "tanh(x)"],
+      ["c6rt(x)", "cbrt(x)"], ["cbr+(x)", "cbrt(x)"], ["(brt(x)", "cbrt(x)"]];
+    for (const [drawn, want] of cases)
+      assert.strictEqual(H.recognizeMathExpression(drawExpr(drawn)).text, want,
+        `${drawn} got ${H.recognizeMathExpression(drawExpr(drawn)).text}`);
+    const arabic = H.recognizeMathExpression(drawExpr("5ec(x)"),
+      { arabicIndic: true });
+    assert.strictEqual(arabic.text, "sec(x)", `got ${arabic.text}`);
+    const reversed = H.recognizeMathExpression(drawExpr("c6rt(x)").reverse());
+    assert.strictEqual(reversed.text, "cbrt(x)");
+  });
+  check("local recognizer: extended function words keep guards", () => {
+    /* بلا قوس لا تصحيح، وsech/csch ليستا في القائمة فتبقيان حرفيتين */
+    for (const e of ["sec", "csc", "sinh", "cosh", "tanh", "cbrt",
+        "5ec", "c6rt", "sech(x)", "csch(x)", "secx", "sinhx"])
+      assert.strictEqual(H.recognizeMathExpression(drawExpr(e)).text, e,
+        `${e} got ${H.recognizeMathExpression(drawExpr(e)).text}`);
+    const spaced = H.recognizeMathExpression(drawExpr("5inh(x)", 90, 175));
+    assert.strictEqual(spaced.text, "5inh(x)", `got ${spaced.text}`);
+    const spaced2 = H.recognizeMathExpression(drawExpr("c6rt(x)", 90, 175));
+    assert.strictEqual(spaced2.text, "c6rt(x)", `got ${spaced2.text}`);
+  });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });

@@ -110,4 +110,14 @@ throws(() => evaluateExpression("3.5!"), "مضروب غير صحيح مرفوض"
 eq(evaluateExpression("ans*2", { ans: 21 }), 42);
 throws(() => evaluateExpression("ans+1"), "Ans بلا نتيجة سابقة مرفوض");
 near(evaluateExpression("sin(90)", { degrees: true }), 1, "جيب 90 درجة");
+/* دوال مقلوبة وزائدية متسقة مع كلمات الخط اليدوي والحاسبة */
+near(evaluateExpression("cot(45)", { degrees: true }), 1, "ظل تمام 45 درجة");
+near(evaluateExpression("sec(60)", { degrees: true }), 2, "قاطع 60 درجة");
+near(evaluateExpression("csc(30)", { degrees: true }), 2, "قاطع تمام 30 درجة");
+near(evaluateExpression("sec(0)"), 1, "قاطع صفر راديان");
+near(evaluateExpression("sinh(0)"), 0, "جيب زائدي صفر");
+near(evaluateExpression("cosh(0)"), 1, "جيب تمام زائدي صفر");
+near(evaluateExpression("tanh(1)"), Math.tanh(1), "ظل زائدي");
+eq(evaluateExpression("cbrt(27)"), 3);
+eq(evaluateExpression("cbrt(-8)"), -2);
 console.log(`math-board tests: ${passed} passed`);

@@ -123,6 +123,8 @@ function sciFunctions(mode, complex) {
   const A = v => angleToRad(v, mode), Ai = v => radToAngle(v, mode);
   if (!complex) return {
     sin: v => Math.sin(A(v)), cos: v => Math.cos(A(v)), tan: v => Math.tan(A(v)),
+    cot: v => 1 / Math.tan(A(v)), sec: v => 1 / Math.cos(A(v)),
+    csc: v => 1 / Math.sin(A(v)),
     asin: v => Ai(Math.asin(v)), acos: v => Ai(Math.acos(v)), atan: v => Ai(Math.atan(v)),
     sinh: Math.sinh, cosh: Math.cosh, tanh: Math.tanh,
     asinh: Math.asinh, acosh: Math.acosh, atanh: Math.atanh,

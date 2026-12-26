@@ -23,6 +23,9 @@ ok(near(ev("sin(100)", { angleMode: "grad" }), 1));
 ok(near(ev("asin(1)", { angleMode: "deg" }), 90));
 ok(near(ev("atan(1)", { angleMode: "grad" }), 50));
 ok(near(ev("sinh(0)+cosh(0)"), 1));
+ok(near(ev("cot(45)", { angleMode: "deg" }), 1));
+ok(near(ev("sec(60)", { angleMode: "deg" }), 2));
+ok(near(ev("csc(30)", { angleMode: "deg" }), 2));
 // متغيرات وAns وثوابت
 ok(ev("A+B", { vars: { a: 3, b: 4 } }) === 7);
 ok(ev("ans*2", { ans: 21 }) === 42);
