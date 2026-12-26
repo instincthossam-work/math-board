@@ -923,8 +923,9 @@ if (typeof document !== "undefined") {
   try { Object.assign(calcVars, JSON.parse(localStorage.getItem("math-board-calc-vars") || "{}")); } catch {}
   function saveCalcVars() { try { localStorage.setItem("math-board-calc-vars", JSON.stringify(calcVars)); } catch {} }
   const calcHistory = [];
+  function effectiveCalcAngleMode() { return calcMode === "exact" ? "rad" : calcAngleMode; }
   function calcEnv() {
-    return { angleMode: calcAngleMode, complex: calcMode === "cmplx",
+    return { angleMode: effectiveCalcAngleMode(), complex: calcMode === "cmplx",
       ans: lastResult === null ? undefined : lastResult, vars: calcVars };
   }
   function showCalcResult(text, numeric) {
@@ -941,7 +942,7 @@ if (typeof document !== "undefined") {
     try {
       const SC = window.SciCalc;
       const value = SC ? SC.sciEvaluate(expr, calcEnv())
-        : evaluateExpression(expr, { degrees: calcAngleMode === "deg",
+        : evaluateExpression(expr, { degrees: effectiveCalcAngleMode() === "deg",
             ans: lastResult === null ? undefined : lastResult });
       let text, numeric = null;
       if (typeof value === "object" && value) {
@@ -972,9 +973,12 @@ if (typeof document !== "undefined") {
     invalidateCalcDisplay(); updateCalcNatural();
   }
   function syncCalcMode() {
-    $("calcModeLabel").textContent = calcAngleMode.toUpperCase() +
+    $("calcModeLabel").textContent = effectiveCalcAngleMode().toUpperCase() +
       (calcMode === "comp" ? "" : " · " + calcMode.toUpperCase());
-    $("calcDegrees").checked = calcAngleMode === "deg";
+    $("calcDegrees").checked = effectiveCalcAngleMode() === "deg";
+    $("calcDegrees").disabled = calcMode === "exact";
+    $("calcDegBtn").disabled = calcMode === "exact";
+    $("calcDegBtn").title = calcMode === "exact" ? "الحساب الرمزي الدقيق بالراديان فقط" : "تبديل درجات/راديان/غراد";
   }
   function updateCalcNatural() {
     const box = $("calcNatural");
@@ -1006,7 +1010,7 @@ if (typeof document !== "undefined") {
   function drawGraph(g, w, h) {
     const expr = $("graphInput").value;
     const xmin = Number($("graphMin").value), xmax = Number($("graphMax").value);
-    const points = sampleFunction(expr, xmin, xmax, 500, calcAngleMode === "deg");
+    const points = sampleFunction(expr, xmin, xmax, 500, effectiveCalcAngleMode() === "deg");
     const ys = points.map(p => p.y).filter(y => y !== null);
     if (!ys.length) throw new Error("الدالة غير معرّفة في هذا المجال");
     let ymin = Math.min(...ys, 0), ymax = Math.max(...ys, 0);
@@ -1342,7 +1346,7 @@ if (typeof document !== "undefined") {
       g.fillStyle = "#f8fafc"; g.font = "bold 30px system-ui"; g.textAlign = "right";
       g.fillText("🧮 آلة علمية", r.x + r.w - 22, r.y + 42);
       g.fillStyle = "#a3e635"; g.font = "bold 24px system-ui"; g.textAlign = "left";
-      g.fillText(calcAngleMode.toUpperCase() + (calcMode === "comp" ? "" : " " + calcMode.toUpperCase()), r.x + 22, r.y + 42);
+      g.fillText(effectiveCalcAngleMode().toUpperCase() + (calcMode === "comp" ? "" : " " + calcMode.toUpperCase()), r.x + 22, r.y + 42);
       g.fillStyle = "#ecfccb"; g.beginPath();
       g.roundRect(r.x + 18, r.y + 62, r.w - 36, 74, 14); g.fill();
       g.fillStyle = "#172554"; g.font = "34px ui-monospace, Consolas, monospace";
@@ -2146,7 +2150,7 @@ if (typeof document !== "undefined") {
       } catch (err) { calcModeOut(`خطأ: ${err.message}`); } };
       updateDistFields(false);
     } else if (calcMode === "exact") {
-      panel.innerHTML = `<p class="mini">حساب رمزي دقيق محلي: كسور وجذور وπ وتعبيرات x وy. الزوايا هنا بالراديان؛ راجع مجال التعريف قبل استخدام ناتج التحليل أو التبسيط.</p>
+      panel.innerHTML = `<p class="mini">حساب رمزي دقيق محلي: كسور وجذور وπ وتعبيرات x وy. الزوايا هنا بالراديان فقط (RAD)، وlog للأساس 10 وln للأساس الطبيعي e؛ راجع مجال التعريف قبل استخدام ناتج التحليل أو التبسيط.</p>
         <label>التعبير <input id="exactExpr" dir="ltr" value="sqrt(18)+sqrt(8)" spellcheck="false"></label>
         <label>العملية<select id="exactOperation"><option value="simplify">تبسيط</option>
           <option value="expand">توسيع</option><option value="factor">تحليل لعوامل</option>
@@ -2290,11 +2294,13 @@ if (typeof document !== "undefined") {
   $("calcOpenBtn").onclick = () => { $("calcFloat").hidden = false; $("calcFloatInput").focus(); };
   $("calcHideBtn").onclick = () => { $("calcFloat").hidden = true; };
   $("calcDegBtn").onclick = () => {
+    if (calcMode === "exact") return;
     calcAngleMode = calcAngleMode === "deg" ? "rad" : calcAngleMode === "rad" ? "grad" : "deg";
     invalidateCalcDisplay(); syncCalcMode();
     status(`الآلة على ${calcAngleMode.toUpperCase()}`);
   };
   $("calcDegrees").addEventListener("change", e => {
+    if (calcMode === "exact") return;
     calcAngleMode = e.target.checked ? "deg" : "rad"; invalidateCalcDisplay(); syncCalcMode();
   });
   $("calcInsertBtn2").onclick = () => $("calcInsertBtn").click();

@@ -119,8 +119,29 @@ function eq(got,want,msg){assert.equal(got,want,msg);}
     assert.match(await read(),/0\.24609375/);
     await page.locator("#distType").selectOption("poisson"); await page.locator("#distCalc").click();
     assert.match(await read(),/0\.224041/);
-    await mode("exact"); await page.locator("#exactCalc").click();
+    await mode("exact");
+    eq(await page.locator("#calcModeLabel").innerText(),"RAD · EXACT");
+    assert.ok(await page.locator("#calcDegBtn").isDisabled());
+    assert.ok((await page.locator("#calcModePanel").innerText()).includes("الراديان فقط"));
+    await page.locator("#exactCalc").click();
     await page.waitForFunction(()=>document.querySelector("#calcModeOut")?.textContent === "5·√2");
+    for (const [expr,expected] of [["log(1000)","3"],["ln(e)","1"],["log(1+99)","2"],["ln(log(100))","ln(2)"],["sin(pi/6)","1/2"]]) {
+      await page.locator("#exactExpr").fill(expr);await page.locator("#exactCalc").click();
+      await page.waitForFunction(value=>document.querySelector("#calcModeOut")?.textContent===value,expected);
+    }
+    await page.locator("#exactExpr").fill("log(x)");await page.locator("#exactOperation").selectOption("derivative");
+    await page.locator("#exactCalc").click();
+    await page.waitForFunction(()=>document.querySelector("#calcModeOut")?.textContent.includes("ln(10)"));
+    const derivativeDisplay=await read();
+    await page.locator("#exactExpr").fill(derivativeDisplay);await page.locator("#exactOperation").selectOption("simplify");
+    await page.locator("#exactCalc").click();
+    await page.waitForFunction(()=>document.querySelector("#calcModeOut")?.textContent.includes("ln(10)"));
+    await mode("comp");eq(await page.locator("#calcModeLabel").innerText(),"DEG");assert.ok(await page.locator("#calcDegBtn").isEnabled());
+    await page.locator("#calcDegBtn").click();await page.locator("#calcDegBtn").click();
+    eq(await page.locator("#calcModeLabel").innerText(),"GRAD");
+    await mode("exact");eq(await page.locator("#calcModeLabel").innerText(),"RAD · EXACT");
+    await page.locator("#calcFloatInput").fill("sin(pi/6)");await page.locator("#calcFloatInput").press("Enter");
+    eq(await val(),"= 0.5","numeric entry agrees with exact RAD badge");
     await page.locator("#exactExpr").fill("5!!"); await page.locator("#exactCalc").click();
     await page.waitForFunction(()=>document.querySelector("#calcModeOut")?.textContent.includes("وضع الحساب"));
     await page.locator("#exactExpr").fill("pi/3+pi/6"); await page.locator("#exactCalc").click();
@@ -130,6 +151,7 @@ function eq(got,want,msg){assert.equal(got,want,msg);}
     await page.waitForFunction(()=>document.querySelector("#calcModeOut")?.textContent.includes("3·x^2"));
     await page.locator("#calcInsertBtn2").click();
     assert.notEqual(await page.locator("#board").evaluate(c=>c.toDataURL()),before,"valid symbolic result inserts on board");
+    await mode("comp");eq(await page.locator("#calcModeLabel").innerText(),"GRAD");
     eq(errors.length,0,`page errors: ${errors.join("; ")}`);
     console.log("Chromium calculator smoke passed: offline local scripts, synchronized inputs, 11 mode actions, stale-error guard, exact Worker, insertion");
     // Separate fresh context verifies degraded core state remains truthful instead of undefined errors.
