@@ -254,6 +254,9 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
       [[71,9],[71,91]]],
     "s": [[[71,17],[51,9],[33,17],[31,35],[49,49],[67,61],[69,81],[49,91],[29,85]]],
     "z": [[[25,11],[77,11],[27,89],[79,89]]],
+    "g": [Array.from({length: 25}, (_, i) => { const t = -Math.PI/2 + i/24*Math.PI*2;
+        return [46 + Math.cos(t)*26, 44 + Math.sin(t)*28]; }),
+      [[70,20],[70,78],[56,94],[32,92],[26,80]]],
     "y": [[[14,8],[50,52],[86,8]], [[50,52],[40,95]]],
     "س": [[[88,44],[72,44],[70,28],[56,44],[42,44],[40,28],[27,44],[14,44],[17,74],[42,93],[72,90],[88,68]]],
   };
@@ -1423,6 +1426,81 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     const angular2 = H.recognizeGlyph([stroke(
       [[26,28],[48,8],[72,20],[66,44],[28,88],[78,88]])]);
     assert.strictEqual(angular2.char, "2", `angular 2 read as ${angular2.char}`);
+  });
+  /* --- حرف g مرسوم (دالة g(x) وجاذبية): حلقة علوية وساق يمنى تنزل تحت
+     خط الأساس بخطاف يساري، بضربة أو ضربتين أو حلقتين؛ حلقة a بساقها
+     القصيرة وذيل 9 وحلقة d بساقها الصاعدة لا تحققانه --- */
+  check("local recognizer: drawn g glyph, one-stroke, double-loop, hook variants", () => {
+    const g = H.recognizeGlyph(drawGlyph("g", 50, 50, 100));
+    assert.strictEqual(g.char, "g", `g read as ${g.char}`);
+    assert.ok(g.confidence > 0.35, `g confidence ${g.confidence}`);
+    const one = H.recognizeGlyph([stroke(
+      [[70,26],[52,16],[30,26],[26,48],[40,66],[60,64],[70,50],[70,80],[54,95],[30,90]])]);
+    assert.strictEqual(one.char, "g", `one-stroke g read as ${one.char}`);
+    const dbl = H.recognizeGlyph([
+      stroke(Array.from({length: 25}, (_, i) => { const t = -Math.PI/2 + i/24*Math.PI*2;
+        return [48 + Math.cos(t)*24, 34 + Math.sin(t)*22]; })),
+      stroke([[70,18],[70,72],[56,90],[32,88],[26,74],[44,66],[68,70]])]);
+    assert.strictEqual(dbl.char, "g", `double-loop g read as ${dbl.char}`);
+    const hook = H.recognizeGlyph([
+      stroke(Array.from({length: 25}, (_, i) => { const t = -Math.PI/2 + i/24*Math.PI*2;
+        return [45 + Math.cos(t)*25, 42 + Math.sin(t)*27]; })),
+      stroke([[68,18],[70,62],[62,86],[42,96],[24,88]])]);
+    assert.strictEqual(hook.char, "g", `hook g read as ${hook.char}`);
+  });
+  check("local recognizer: g in expressions g(x), y=g, 2g, ag, ga, g=9", () => {
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("g(x)")).text, "g(x)");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("y=g")).text, "y=g");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("g=g")).text, "g=g");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("2g")).text, "2g");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("g+1")).text, "g+1");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("f(g)")).text, "f(g)");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("ag")).text, "ag");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("ga")).text, "ga");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("g=9")).text, "g=9");
+    const arabic = H.recognizeMathExpression(drawExpr("g=9"),
+      { arabicIndic: true });
+    assert.strictEqual(arabic.text, "g=٩", `got ${arabic.text}`);
+    const reversed = H.recognizeMathExpression(drawExpr("y=g").reverse());
+    assert.strictEqual(reversed.text, "y=g");
+  });
+  check("local recognizer: g exponent g^2, subscript, fraction, absolute", () => {
+    const sq = H.recognizeMathExpression(
+      [...drawGlyph("g", 0, 0, 90), ...drawGlyph("2", 98, 0, 48)]);
+    assert.strictEqual(sq.text, "g^2", `got ${sq.text}`);
+    const sub = H.recognizeMathExpression(
+      [...drawGlyph("g", 0, 0, 90), ...drawGlyph("1", 95, 48, 48)]);
+    assert.strictEqual(sub.text, "g_1", `got ${sub.text}`);
+    const frac = H.recognizeMathExpression(drawFraction("y", "g").strokes);
+    assert.strictEqual(frac.text, "(y)/(g)", `got ${frac.text}`);
+    const abs = H.recognizeMathExpression(drawAbsolute("g").strokes);
+    assert.strictEqual(abs.text, "|g|", `got ${abs.text}`);
+  });
+  /* تجميع شرطتي =: مرجع الارتفاع كان ينخفض بضربات صفرية الارتفاع وجيران
+     متعددي الضربات قصار (y=s وy=y) فتنفصل الشرطتان، وy وحدها تتفكك */
+  check("local recognizer: equals bars group with short neighbours and alone", () => {
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("=")).text, "=");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("y=s")).text, "y=s");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("s=y")).text, "s=y");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("y=y")).text, "y=y");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("y=r")).text, "y=r");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("y")).text, "y");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("yy")).text, "yy");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("2+2=4")).text, "2+2=4");
+  });
+  check("local recognizer: g/equals logic does not claim a, 9, d, b, ≤, ≠, ÷, -", () => {
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("a")).text, "a");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("9")).text, "9");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("d")).text, "d");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("b")).text, "b");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("x≤5")).text, "x≤5");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("x≥5")).text, "x≥5");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("x≠3")).text, "x≠3");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("6÷2")).text, "6÷2");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("5-3")).text, "5-3");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("5--3")).text, "5--3");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("t-1")).text, "t-1");
+    assert.strictEqual(H.recognizeMathExpression(drawExpr("11")).text, "11");
   });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
