@@ -67,6 +67,8 @@ const FUNCTIONS = {
   asinh: v => Math.asinh(v), acosh: v => Math.acosh(v), atanh: v => Math.atanh(v),
   sech: v => 1 / Math.cosh(v), csch: v => 1 / Math.sinh(v),
   coth: v => 1 / Math.tanh(v),
+  asech: v => Math.acosh(1 / v), acsch: v => Math.asinh(1 / v),
+  acoth: v => Math.atanh(1 / v),
   asin: (v, d) => d ? Math.asin(v) * 180 / Math.PI : Math.asin(v),
   acos: (v, d) => d ? Math.acos(v) * 180 / Math.PI : Math.acos(v),
   atan: (v, d) => d ? Math.atan(v) * 180 / Math.PI : Math.atan(v),
@@ -559,7 +561,7 @@ if (typeof document !== "undefined") {
     $("hwStatus").textContent = r.isMock
       ? "ما قدرناش نتعرف على الكتابة: المتصفح ما فيهوش معرّف عربي، والتعرّف المحلي للأرقام والرموز الرياضية بس — اكتب النص الصحيح في المعاينة ثم اختر الاستبدال أو التجميل."
       : r.engine === "local-template"
-        ? `اتعرفنا محليًا على الأرقام والرموز والكسور والأسس والأدلة السفلية والجذور المرسومة وأدلتها (³√) والقيمة المطلقة |x| وعلاقات المتباينات ≤/≥/≠ والمضروب 5! والمتغيرين n وa وحرف الدالة f ومتغير الزمن t وعدد أويلر e وزاوية θ وثابت k وميل m ومقطع b ونصف قطر r وتفاضل d ومتغير s ومتغير z ودالة g ووحدة i التخيلية وحرف j ونسبة x:y وحرفي c وo وحروف l وp وq وh وu وv وw (n! وa^2 وf(t) وe^x وθ=30 وk=3 وy=mx+b وπr^2 وdy/dx وs=5 وz=2 وy=g(x) وi^2=-1 وsin(x) وcos(x) وtan(x) وcot(x) وsec(x) وcsc(x) وsinh(x) وcosh(x) وtanh(x) وasinh(x) وacosh(x) وatanh(x) وsech(x) وcsch(x) وcoth(x) وcbrt(x) وlog(x) وlim وln(x) مع تصحيح قراءات قريبة داخل كلمة الدالة قبل القوس وp(x) وq(x) وh(x) وu+v وv=5 وw=2) بثقة تقريبية ${Math.round((r.confidence || 0) * 100)}٪ من غير إنترنت — راجع وصحح قبل الاستبدال، والكلمات العربية لسه محتاجة كتابة يدوية في المعاينة.`
+        ? `اتعرفنا محليًا على الأرقام والرموز والكسور والأسس والأدلة السفلية والجذور المرسومة وأدلتها (³√) والقيمة المطلقة |x| وعلاقات المتباينات ≤/≥/≠ والمضروب 5! والمتغيرين n وa وحرف الدالة f ومتغير الزمن t وعدد أويلر e وزاوية θ وثابت k وميل m ومقطع b ونصف قطر r وتفاضل d ومتغير s ومتغير z ودالة g ووحدة i التخيلية وحرف j ونسبة x:y وحرفي c وo وحروف l وp وq وh وu وv وw (n! وa^2 وf(t) وe^x وθ=30 وk=3 وy=mx+b وπr^2 وdy/dx وs=5 وz=2 وy=g(x) وi^2=-1 وsin(x) وcos(x) وtan(x) وcot(x) وsec(x) وcsc(x) وsinh(x) وcosh(x) وtanh(x) وasinh(x) وacosh(x) وatanh(x) وsech(x) وcsch(x) وcoth(x) وasech(x) وacsch(x) وacoth(x) وcbrt(x) وlog(x) وlim وln(x) مع تصحيح قراءات قريبة داخل كلمة الدالة قبل القوس وp(x) وq(x) وh(x) وu+v وv=5 وw=2) بثقة تقريبية ${Math.round((r.confidence || 0) * 100)}٪ من غير إنترنت — راجع وصحح قبل الاستبدال، والكلمات العربية لسه محتاجة كتابة يدوية في المعاينة.`
         : `اتعرفنا على النص بثقة تقريبية ${Math.round((r.confidence || 0) * 100)}٪ — راجعه وصححه قبل الاستبدال.`;
     hwShowPredictions(); hwShowQuick();
   }

@@ -2096,5 +2096,32 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     const spaced = H.recognizeMathExpression(drawExpr("5ech(x)", 90, 175));
     assert.strictEqual(spaced.text, "5ech(x)", `got ${spaced.text}`);
   });
+  check("local recognizer: asech/acsch/acoth words + near-miss, guards", () => {
+    /* مقلوبات زائدية عكسية تكمل تناظر asinh/acosh/atanh مع sech/csch/coth؛
+       الأطول أولًا فلا يبتلع sech داخل asech ولا csch داخل acsch
+       ولا coth داخل acoth ولا asinh/acosh/atanh المجاورة */
+    for (const e of ["asech(x)", "acsch(x)", "acoth(x)", "asech(1)",
+        "2acoth(x)", "y=asech(x)", "asech(x)+acsch(x)",
+        "sech(x)", "csch(x)", "coth(x)",
+        "asinh(x)", "acosh(x)", "atanh(x)"])
+      assert.strictEqual(H.recognizeMathExpression(drawExpr(e)).text, e,
+        `${e} got ${H.recognizeMathExpression(drawExpr(e)).text}`);
+    const cases = [["a5ech(x)", "asech(x)"], ["ase(h(x)", "asech(x)"],
+      ["9sech(x)", "asech(x)"], ["a(sch(x)", "acsch(x)"],
+      ["ac5ch(x)", "acsch(x)"], ["acs(h(x)", "acsch(x)"],
+      ["ac0th(x)", "acoth(x)"], ["aco+h(x)", "acoth(x)"],
+      ["a(oth(x)", "acoth(x)"]];
+    for (const [drawn, want] of cases)
+      assert.strictEqual(H.recognizeMathExpression(drawExpr(drawn)).text, want,
+        `${drawn} got ${H.recognizeMathExpression(drawExpr(drawn)).text}`);
+    const reversed = H.recognizeMathExpression(drawExpr("a5ech(x)").reverse());
+    assert.strictEqual(reversed.text, "asech(x)");
+    /* حرّاس: بلا قوس أو بمسافات واسعة تبقى حرفية */
+    for (const e of ["asech", "acsch", "acoth", "asechx", "acothx"])
+      assert.strictEqual(H.recognizeMathExpression(drawExpr(e)).text, e,
+        `${e} got ${H.recognizeMathExpression(drawExpr(e)).text}`);
+    const spaced = H.recognizeMathExpression(drawExpr("a5ech(x)", 90, 175));
+    assert.strictEqual(spaced.text, "a5ech(x)", `got ${spaced.text}`);
+  });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });

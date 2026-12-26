@@ -133,4 +133,10 @@ near(evaluateExpression("csch(1)"), 1 / Math.sinh(1), "قاطع تمام زائ�
 near(evaluateExpression("coth(1)"), 1 / Math.tanh(1), "ظل تمام زائدي");
 near(evaluateExpression("sech(1)", { degrees: true }), 1 / Math.cosh(1),
   "مقلوب زائدي لا يتأثر بالدرجات");
+/* مقلوبات زائدية عكسية: بلا تحويل درجات، متسقة مع الخط والحاسبة */
+eq(evaluateExpression("asech(1)"), 0);
+near(evaluateExpression("acsch(1)"), Math.asinh(1), "قاطع تمام زائدي عكسي");
+near(evaluateExpression("acoth(2)"), Math.atanh(0.5), "ظل تمام زائدي عكسي");
+near(evaluateExpression("asech(0.5)", { degrees: true }), Math.acosh(2),
+  "مقلوب زائدي عكسي لا يتأثر بالدرجات");
 console.log(`math-board tests: ${passed} passed`);
