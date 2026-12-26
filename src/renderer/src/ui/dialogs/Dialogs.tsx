@@ -506,7 +506,7 @@ export function Dialogs() {
     case 'shortcuts':
       return <ShortcutsDialog />
     case 'math':
-      return <MathDialog editId={dialog.editId} at={dialog.at} />
+      return <MathDialog editId={dialog.editId} at={dialog.at} initialLatex={dialog.initialLatex} sourcePageId={dialog.sourcePageId} />
     case 'settings':
       return <SettingsDialog initialTab={dialog.tab} />
     default:

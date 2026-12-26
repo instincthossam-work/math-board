@@ -47,6 +47,8 @@ export interface StrokeObject {
   opacity: number
   /** Flat [x, y, pressure, x, y, pressure, …] triplets. Pressure is 0..1. */
   points: number[]
+  /** Original sampled geometry kept when optional ink refinement is applied. */
+  rawPoints?: number[]
   /** True when the pressure values came from a pressure-sensitive device. */
   pressure: boolean
 }

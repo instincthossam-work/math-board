@@ -43,8 +43,9 @@ const strokeSchema = z.object({
   width: num.positive(),
   opacity: num.min(0).max(1),
   points: z.array(num).refine((p) => p.length % 3 === 0 && p.length >= 3, 'points must be x,y,pressure triplets'),
-  pressure: z.boolean().default(false)
-})
+  pressure: z.boolean().default(false),
+  rawPoints: z.array(num).refine((p) => p.length % 3 === 0 && p.length >= 3, 'rawPoints must be x,y,pressure triplets').optional()
+}).refine((s) => !s.rawPoints || s.rawPoints.length === s.points.length, 'rawPoints must match points length')
 
 const shapeSchema = z.object({
   id,

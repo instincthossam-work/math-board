@@ -62,7 +62,10 @@ export function eraseStrokeSegment(stroke: StrokeObject, ax: number, ay: number,
   const flush = () => {
     // Single leftover points become specks; drop them unless the original was a dot.
     if (run.length >= 6) {
-      fragments.push({ ...stroke, id: fragments.length === 0 ? stroke.id : newId('o'), points: run })
+      // The old uncut backup must never resurrect erased geometry.
+      const fragment = { ...stroke, id: fragments.length === 0 ? stroke.id : newId('o'), points: run }
+      delete fragment.rawPoints
+      fragments.push(fragment)
     }
     run = []
   }

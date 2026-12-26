@@ -211,12 +211,15 @@ export function moveSection(doc: LessonDocument, sectionId: Id, delta: -1 | 1): 
 export function translateObjectData<T extends BoardObject>(obj: T, dx: number, dy: number): T {
   switch (obj.type) {
     case 'stroke': {
-      const pts = obj.points.slice()
-      for (let i = 0; i < pts.length; i += 3) {
-        pts[i] += dx
-        pts[i + 1] += dy
+      const move = (points: number[]) => {
+        const pts = points.slice()
+        for (let i = 0; i < pts.length; i += 3) {
+          pts[i] += dx
+          pts[i + 1] += dy
+        }
+        return pts
       }
-      return { ...obj, points: pts }
+      return { ...obj, points: move(obj.points), ...(obj.rawPoints ? { rawPoints: move(obj.rawPoints) } : {}) }
     }
     case 'polygon': {
       const pts = obj.points.slice()

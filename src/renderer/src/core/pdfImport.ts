@@ -24,7 +24,7 @@ export async function importPdf(
   const target = opts.targetLongSide ?? 1920
   const ratio = opts.pixelRatio ?? 1.5
   // pdf.js takes ownership of the buffer, so give it a copy.
-  const task = pdfjs.getDocument({ data: bytes.slice() })
+  const task = pdfjs.getDocument({ data: bytes.slice(), useWasm: false, isEvalSupported: false })
   const pdf = await task.promise
   const total = Math.min(pdf.numPages, opts.maxPages ?? 300)
   const out: ImportedPdfPage[] = []
