@@ -1,5 +1,5 @@
-import * as pdfjs from 'pdfjs-dist'
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'
+import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import { canvasToBytes } from './exporter'
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
@@ -24,7 +24,16 @@ export async function importPdf(
   const target = opts.targetLongSide ?? 1920
   const ratio = opts.pixelRatio ?? 1.5
   // pdf.js takes ownership of the buffer, so give it a copy.
-  const task = pdfjs.getDocument({ data: bytes.slice(), useWasm: false, isEvalSupported: false })
+  // Legacy distribution keeps modern PDF.js usable on Chromium releases
+  // without recent typed-array methods (e.g. Uint8Array.toHex). The browser
+  // worker's optional WASM/eval remains disabled.
+  const browser = typeof navigator !== 'undefined' && !/Electron\//i.test(navigator.userAgent)
+  const localPdfData = browser ? {
+    standardFontDataUrl: new URL('pdf-data/standard_fonts/', document.baseURI).href,
+    cMapUrl: new URL('pdf-data/cmaps/', document.baseURI).href,
+    cMapPacked: true
+  } : {}
+  const task = pdfjs.getDocument({ data: bytes.slice(), useWasm: false, isEvalSupported: false, ...localPdfData })
   const pdf = await task.promise
   const total = Math.min(pdf.numPages, opts.maxPages ?? 300)
   const out: ImportedPdfPage[] = []

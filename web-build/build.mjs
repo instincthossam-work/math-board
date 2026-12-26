@@ -11,7 +11,10 @@ import commonjs from '@rollup/plugin-commonjs'
 import json from '@rollup/plugin-json'
 import ts from 'typescript'
 const here=path.dirname(fileURLToPath(import.meta.url)), root=path.dirname(here)
-const source=path.join(root,'src/renderer/src'), modules=path.join(here,'node_modules'), out=path.join(root,'dist-web')
+const source=path.join(root,'src/renderer/src'), modules=path.join(here,'node_modules')
+const destination=process.env.TEACHBOARD_DIST_OUT || 'dist-web'
+if(!/^dist-web(?:-[a-z0-9-]+)?$/.test(destination))throw new Error('Invalid browser build output')
+const out=path.join(root,destination)
 const require=createRequire(import.meta.url)
 const css=new Map(), emitted=new Map()
 const assertPath=(f)=>{const full=path.resolve(f);if(!full.startsWith(root+path.sep))throw new Error('Unexpected path '+full);return full}
@@ -112,6 +115,8 @@ await bundle.close()
 await fs.writeFile(path.join(out,'index.html'),`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light dark"><title>TeachBoard</title><link rel="stylesheet" href="./assets/style.css"></head><body><div id="root"></div><script type="module" src="./assets/main.js"></script></body></html>`)
 const publicDir=path.join(root,'src/renderer/public')
 if(existsSync(publicDir))await fs.cp(publicDir,out,{recursive:true})
+// PDF.js is fully offline; copy only font/CMap data, never WASM/native code.
+for(const data of ['standard_fonts','cmaps'])await fs.cp(path.join(modules,'pdfjs-dist',data),path.join(out,'pdf-data',data),{recursive:true})
 // Preserve installed package notices in the distributed browser build.
 const lock=JSON.parse(await fs.readFile(path.join(here,'package-lock.json'),'utf8'))
 const notices=[]
