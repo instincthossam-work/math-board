@@ -1234,9 +1234,16 @@ function recognizeArabicWord(strokes, options = {}) {
   const glyphs = clusterArabicStrokes(strokes || [])
     .sort((a, c) => (c.bounds.minX + c.bounds.maxX) -
       (a.bounds.minX + a.bounds.maxX));
+  /* ء المنفردة تُرسم فعليًا صغيرة (~45% من الحرف)؛ عتبة الحجم المطلقة
+     (18) كانت تقرأها ؟ عند حجم كتابة صغير فتضيع الكلمة، فالعتبة هنا
+     نسبية لارتفاع الكلمة لا مطلقة — داخل مسار الكلمة العربية فقط،
+     ومسار الرياضيات بعتبته كما هو. الكتابة المتصلة خارج الشريحة */
+  const wordH = glyphs.reduce((a, g) => Math.max(a, g.bounds.height), 0);
+  const minSize = options.minSize != null ? options.minSize
+    : Math.min(18, Math.max(4, 0.16 * wordH));
   const letters = glyphs.map(g =>
     matchGlyphTemplates(g.strokes, normalizedArabicTemplates(),
-      { minSize: options.minSize, chamfer: true }));
+      { minSize, chamfer: true }));
   const rawText = letters.map(l => l.char || "؟").join("");
   const distance = letters.length
     ? letters.reduce((a, l) => a + (l.distance || 0), 0) / letters.length : 0;
@@ -1266,7 +1273,7 @@ function recognizeArabicWord(strokes, options = {}) {
       "الكتابة المتصلة تحتاج معرّف متصفح أو تصحيحًا يدويًا في المعاينة." };
 }
 const LOCAL_NOTE = "تعرّف محلي على الأرقام والرموز الرياضية والكسور والأسس " +
-  "والأدلة السفلية والجذور المرسومة وأدلتها (³√) والقيمة المطلقة |x| وعلاقات المتباينات ≤/≥/≠ والمضروب 5! والمتغيرين n وa وحرف الدالة f ومتغير الزمن t وعدد أويلر e وزاوية θ وثابت k وميل m ومقطع b ونصف قطر r وتفاضل d ومتغير s ومتغير z ودالة g ووحدة i التخيلية وحرف j ونسبة x:y وحرفي c وo وحروف l وp وq وh وu وv وw (n! وa^2 وf(t) وe^x وθ=30 وk=3 وy=mx+b وπr^2 وdy/dx وs=5 وz=2 وy=g(x) وi^2=-1 وsin(x) وcos(x) وtan(x) وcot(x) وsec(x) وcsc(x) وsinh(x) وcosh(x) وtanh(x) وasinh(x) وacosh(x) وatanh(x) وsech(x) وcsch(x) وcoth(x) وasech(x) وacsch(x) وacoth(x) وcbrt(x) وlog(x) وlim_(x→0) وlim_(x→∞) وx^∞ و∞^2 وln(x) مع تصحيح قراءات قريبة داخل كلمة الدالة قبل القوس وp(x) وq(x) وh(x) وu+v وv=5 وw=2) وكلمة عربية واحدة مرسومة حرفًا حرفًا منفصلًا بهمزاتها أ/إ/آ/ؤ/ئ/ء وى (مجموع/إحداثي/إحصاء) فقط، بلا إنترنت؛ الكتابة العربية المتصلة تحتاج تصحيحًا يدويًا في المعاينة أو معرّف متصفح.";
+  "والأدلة السفلية والجذور المرسومة وأدلتها (³√) والقيمة المطلقة |x| وعلاقات المتباينات ≤/≥/≠ والمضروب 5! والمتغيرين n وa وحرف الدالة f ومتغير الزمن t وعدد أويلر e وزاوية θ وثابت k وميل m ومقطع b ونصف قطر r وتفاضل d ومتغير s ومتغير z ودالة g ووحدة i التخيلية وحرف j ونسبة x:y وحرفي c وo وحروف l وp وq وh وu وv وw (n! وa^2 وf(t) وe^x وθ=30 وk=3 وy=mx+b وπr^2 وdy/dx وs=5 وz=2 وy=g(x) وi^2=-1 وsin(x) وcos(x) وtan(x) وcot(x) وsec(x) وcsc(x) وsinh(x) وcosh(x) وtanh(x) وasinh(x) وacosh(x) وatanh(x) وsech(x) وcsch(x) وcoth(x) وasech(x) وacsch(x) وacoth(x) وcbrt(x) وlog(x) وlim_(x→0) وlim_(x→∞) وx^∞ و∞^2 وln(x) مع تصحيح قراءات قريبة داخل كلمة الدالة قبل القوس وp(x) وq(x) وh(x) وu+v وv=5 وw=2) وكلمة عربية واحدة مرسومة حرفًا حرفًا منفصلًا بهمزاتها أ/إ/آ/ؤ/ئ/ء (ولو صغيرة الحجم) وى (مجموع/إحداثي/إحصاء) فقط، بلا إنترنت؛ الكتابة العربية المتصلة تحتاج تصحيحًا يدويًا في المعاينة أو معرّف متصفح.";
 
 /* ضربات جهة واحدة من خط كسر: بذرة قريبة من الخط ثم توسّع عنقودي بعيدًا عنه
    (يضم أجزاء الرمز الواحد كشرطة + الأفقية وسالب البسط) */

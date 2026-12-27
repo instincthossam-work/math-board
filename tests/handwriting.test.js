@@ -2370,5 +2370,55 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
       assert.strictEqual(H.recognizeArabicWord(drawWord(w)).rawText.includes("ء"), false,
         `${w} raw ${H.recognizeArabicWord(drawWord(w)).rawText}`);
   });
+  await checkAsync("arabic small standalone hamza ء at small writing size", async () => {
+    /* ء تُرسم فعليًا صغيرة (~45% من الحرف) وقاعدتها على السطر؛ عند حجم
+       كتابة صغير (54) كانت عتبة الحجم المطلقة تقرأها ؟ فتضيع الكلمة */
+    const BOWL = [[86,46],[72,74],[42,84],[16,68],[14,44]];
+    const SEEN = [[87,43],[71,44],[69,27],[55,43],[41,44],[39,27],[26,43],
+      [15,44],[18,73],[41,92],[71,89],[87,67]];
+    const AR = {
+      "ء": [[[30,26],[48,10],[68,18],[54,34],[72,34],[56,52],[38,66]]],
+      "ش": [SEEN, [[50,8],[54,12]], [[34,20],[38,24]], [[66,20],[70,24]]],
+      "ي": [BOWL, [[38,94],[42,98]], [[62,94],[66,98]]],
+      "ج": [[[82,28],[48,22],[30,42],[74,48],[72,78],[42,94],[16,80]],
+            [[46,64],[51,68]]],
+      "ز": [[[76,38],[58,72],[32,94],[14,84]], [[52,16],[57,20]]],
+      "ض": [[[72,34],[44,29],[30,45],[46,59],[73,55],[86,71],[60,93],[24,90],[12,74]],
+            [[52,12],[57,16]]],
+      "و": [[...Array.from({ length: 21 }, (_, i) => {
+              const a = -Math.PI / 2 + i / 20 * Math.PI * 2;
+              return [62 + Math.cos(a) * 15, 32 + Math.sin(a) * 13]; })],
+            [[64,44],[78,68],[52,90],[22,80]]],
+      "ع": [[[71,25],[45,20],[35,39],[55,51],[75,57],[69,80],[45,93],[19,83]]],
+      "ب": [BOWL, [[48,96],[53,100]]],
+      "م": [[...Array.from({ length: 21 }, (_, i) => {
+              const a = -Math.PI / 2 + i / 20 * Math.PI * 2;
+              return [58 + Math.cos(a) * 16, 30 + Math.sin(a) * 14]; })],
+            [[52,42],[48,82],[34,94],[18,86]]],
+      "ك": [[[36,6],[34,90],[86,90]], [[68,34],[46,54],[72,70]]],
+      "س": [SEEN],
+    };
+    const drawSmallHamzaWord = word => {
+      const chars = [...word], out = [], size = 54, step = size * 1.167;
+      chars.forEach((ch, i) => {
+        const ox = (chars.length - 1 - i) * step;
+        if (ch === "ء") {
+          const hs = size * 0.45;
+          for (const pts of AR[ch]) out.push(stroke(pts.map(([x, y]) =>
+            [ox + size * 0.275 + x / 100 * hs, size * 0.92 - hs + y / 100 * hs])));
+        } else for (const pts of AR[ch])
+          out.push(stroke(pts.map(([x, y]) =>
+            [ox + x / 100 * size, y / 100 * size])));
+      });
+      return out;
+    };
+    for (const w of ["شيء", "جزء", "ضوء", "عبء"])
+      assert.strictEqual(H.recognizeArabicWord(drawSmallHamzaWord(w)).text, w,
+        `${w} got ${H.recognizeArabicWord(drawSmallHamzaWord(w)).text}`);
+    /* حرّاس: ع/ح بلا ء صغيرة لا تظهر ء في الخام */
+    for (const w of ["عكس", "مجموع"])
+      if ([...w].every(c => AR[c]))
+        assert.strictEqual(H.recognizeArabicWord(drawSmallHamzaWord(w)).rawText.includes("ء"), false);
+  });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
