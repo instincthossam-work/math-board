@@ -3284,5 +3284,61 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
       assert.strictEqual(H.recognizeArabicWord(drawWatar(m)).rawText, "وتر",
         `وتر ${m} raw got ${H.recognizeArabicWord(drawWatar(m)).rawText}`);
   });
+  await checkAsync("arabic word gap normalized by letter center offsets", async () => {
+    /* حلول/جدول بتباعد ضيق منتظم كانتا تنقسمان حل ول/جد ول (قياس
+       اهتزاز 30×3: حلول 56/90 وجدول 76/90) لأن مركز ل منزاح
+       يمينًا بخطافها ومركز و منزاح يسارًا بذيلها، فمسافة مركزي
+       ل→و منتفخة بنحو 0.12 من مقياس الحرف رغم انتظام الخطوة؛
+       الفاصل الحقيقي يقاس بعد طرح إزاحة مركزي الحرفين المتوقعة
+       من قوالبهما. حدّ صريح: فاصل كلمات أضيق من نحو 0.35 من
+       مقياس الحرف فوق الخطوة قد يبقى ملتصقًا كما كان */
+    const arcT = (cx, cy, rx, ry) => Array.from({ length: 21 }, (_, i) => {
+      const a = -Math.PI / 2 + i / 20 * Math.PI * 2;
+      return [cx + Math.cos(a) * rx, cy + Math.sin(a) * ry]; });
+    const JEEM = [[88,26],[52,20],[30,42],[78,48],[74,80],[44,96],[14,80]];
+    const AR = {
+      "ح": [JEEM],
+      "ج": [JEEM, [[44,62],[49,66]]],
+      "د": [[[74,26],[44,34],[30,60],[38,84],[88,84]]],
+      "ل": [[[56,4],[50,68],[34,92],[74,92],[88,62]]],
+      "و": [arcT(64,30,15,13), [[66,42],[86,62],[64,90],[26,86],[12,66]]],
+      "ط": [[[50,4],[50,58]],
+            [[88,56],[74,84],[32,84],[14,56],[88,56]]],
+      "ض": [[[72,34],[44,29],[30,45],[46,59],[73,55],[86,71],[60,93],
+             [24,90],[12,74]], [[50,8],[55,12]]],
+      "ع": [[[72,24],[44,19],[34,38],[56,50],[76,56],[70,81],[44,94],
+             [18,84]]],
+    };
+    const draw = (text, pitch = 1.05, gap = 0.45) => {
+      const size = 72, out = [];
+      const seq = [];
+      text.split(" ").forEach((w, wi) => [...w].forEach((ch, ci) =>
+        seq.push({ ch, boundary: wi > 0 && ci === 0 })));
+      let offset = 0;
+      const offs = seq.map((e, i) => {
+        if (i) offset += (e.boundary ? pitch + gap : pitch) * size;
+        return offset;
+      });
+      seq.forEach((e, i) => {
+        const ox = offs[offs.length - 1] - offs[i];
+        for (const pts of AR[e.ch]) out.push(stroke(pts.map(([x, y]) =>
+          [ox + x / 100 * size, y / 100 * size])));
+      });
+      return out;
+    };
+    for (const w of ["حلول", "جدول"]) {
+      const r = H.recognizeArabicWord(draw(w));
+      assert.strictEqual(r.rawText, w, `${w} tight raw got ${r.rawText}`);
+      assert.strictEqual(r.text, w, `${w} tight text got ${r.text}`);
+    }
+    /* حرّاس: فاصل كلمات حقيقي يبقى فاصلًا ولو ضيقًا، وكلمة واحدة
+       متباعدة بانتظام أوسع لا تنقسم */
+    assert.strictEqual(H.recognizeArabicWord(draw("طول ضلع")).text,
+      "طول ضلع",
+      `phrase got ${H.recognizeArabicWord(draw("طول ضلع")).text}`);
+    assert.strictEqual(H.recognizeArabicWord(draw("حلول", 1.3)).text,
+      "حلول",
+      `wide حلول got ${H.recognizeArabicWord(draw("حلول", 1.3)).text}`);
+  });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });

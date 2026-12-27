@@ -1281,6 +1281,7 @@ const ARABIC_MATH_WORDS = [
   "خبر", "ناصية", "اعتبار", "ثواب",
 ];
 let arabicTemplateCache = null;
+let arabicCenterCache = null;
 function normalizedArabicTemplates() {
   if (!arabicTemplateCache)
     arabicTemplateCache = ARABIC_LETTER_TEMPLATES.map(([char, strokes]) =>
@@ -1627,9 +1628,28 @@ function recognizeArabicWord(strokes, options = {}) {
      فكلمة واحدة متباعدة الحروف بانتظام لا تُفصَل، وكل كلمة تُصحَّح
      قاموسيًا وحدها (طول ضلع لا طولضلع). حدّ صريح: كل كلمة حرفان
      فأكثر وفاصل أوسع بوضوح من تباعد الحروف؛ كلمة بحرف واحد أو
-     فاصل ضيق كتباعد الحروف يبقى ملتصقًا كما كان */
+     فاصل ضيق كتباعد الحروف يبقى ملتصقًا كما كان.
+     مسافة المراكز الخام مضللة بين حروف مراكزها منزاحة أصلًا:
+     خطاف ل يزيح مركزها يمينًا (0.61 من قالبها) وذيل و يسارًا
+     (0.49) فمسافة ل→و منتفخة بنحو 0.12 من مقياس الحرف رغم
+     انتظام الخطوة، وكانت حلول/جدول تنقسمان حل ول/جد ول في
+     34/90 و14/90 من محاولات الاهتزاز بتباعد ضيق. فتُطرح إزاحة
+     مركزي الحرفين المتوقعة من أول قالب لكل منهما (بمقياس مقدَّر
+     من ارتفاع الكلمة) قبل مقارنة الوسيط: قياسًا، نسبة المسافة
+     المُطبَّعة لوسيطها داخل كلمات القاموس أقصاها 1.16، وفاصل
+     حقيقي بفجوة 0.45 من المقياس أدناه 1.28 */
+  if (!arabicCenterCache) {
+    arabicCenterCache = {};
+    for (const [char, tpl] of ARABIC_LETTER_TEMPLATES) {
+      if (char in arabicCenterCache) continue;
+      const xs = tpl.flat().map(p => p[0]);
+      arabicCenterCache[char] = (Math.min(...xs) + Math.max(...xs)) / 2;
+    }
+  }
   const centers = glyphs.map(g => (g.bounds.minX + g.bounds.maxX) / 2);
-  const spacings = centers.slice(1).map((c, i) => centers[i] - c);
+  const spacings = centers.slice(1).map((c, i) => centers[i] - c -
+    ((arabicCenterCache[letters[i].char] ?? 0.5) -
+     (arabicCenterCache[letters[i + 1].char] ?? 0.5)) * (wordH / 0.92));
   const sortedSpacings = [...spacings].sort((a, c) => a - c);
   const medianSpacing = sortedSpacings.length
     ? sortedSpacings[Math.floor(sortedSpacings.length / 2)] : 0;
