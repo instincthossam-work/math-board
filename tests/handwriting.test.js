@@ -2523,6 +2523,42 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
       assert.strictEqual(H.recognizeArabicWord(drawPartial("حاصل", [], f)).text,
         "حاصل",
         `spaced حاصل ${f} got ${H.recognizeArabicWord(drawPartial("حاصل", [], f)).text}`);
+    /* لام-ألف مدمجة (لا) في خانة حرف واحد: كانت تُقرأ حرفًا واحدًا
+       (آ/ك/إ) فتضيع الكلمة (ثلاثة→ثآثة)؛ قالب مدمج بحرفين، وحرّاس
+       ك/آ/إ واللام والألف المنفصلتين لا تُدمج ولا تُسرق */
+    Object.assign(AR, {
+      "ث": [BOWL, [[48,8],[52,12]], [[36,24],[40,28]], [[62,24],[66,28]]],
+      "ك": [[[36,4],[34,92],[88,92]], [[68,32],[46,54],[72,70]]],
+      "آ": [[[55,32],[52,62],[50,94]],
+            [[32,18],[45,7],[58,18],[71,7]]],
+      "إ": [[[55,4],[52,36],[50,66]],
+            [[38,84],[50,72],[63,78],[52,90],[66,90]]],
+      "ذ": [[[72,24],[42,34],[28,62],[36,84],[86,84]], [[48,8],[52,12]]],
+      "ه": [arc(50,52,27,31), [[42,44],[58,44],[56,62],[44,62]]],
+    });
+    const LAMALEF = [[[72,6],[64,58],[46,90],[78,90]],
+                     [[34,6],[44,52],[70,90]]];
+    const drawLamAlef = word => {
+      const units = []; let i = 0;
+      while (i < word.length) {
+        if (word.startsWith("لا", i)) { units.push(null); i += 2; }
+        else { units.push(word[i]); i++; }
+      }
+      const out = [], size = 72, step = size * 1.167;
+      units.forEach((u, idx) => {
+        const ox = (units.length - 1 - idx) * step;
+        for (const pts of (u ? AR[u] : LAMALEF))
+          out.push(stroke(pts.map(([x, y]) =>
+            [ox + x / 100 * size, y / 100 * size])));
+      });
+      return out;
+    };
+    for (const w of ["لا", "ثلاثة", "علامة", "لانهاية"])
+      assert.strictEqual(H.recognizeArabicWord(drawLamAlef(w)).text, w,
+        `${w} lamalef got ${H.recognizeArabicWord(drawLamAlef(w)).text}`);
+    for (const w of ["كسر", "آحاد", "إذن", "لا", "ثلاثة"])
+      assert.strictEqual(H.recognizeArabicWord(drawPartial(w, [], 1.167)).text, w,
+        `${w} lamalef guard got ${H.recognizeArabicWord(drawPartial(w, [], 1.167)).text}`);
   });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
