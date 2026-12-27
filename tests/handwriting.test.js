@@ -3284,6 +3284,86 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
       assert.strictEqual(H.recognizeArabicWord(drawWatar(m)).rawText, "وتر",
         `وتر ${m} raw got ${H.recognizeArabicWord(drawWatar(m)).rawText}`);
   });
+  await checkAsync("arabic loop mark turning: damma/sukun above waw deleted, hook kept", async () => {
+    /* ضمة/سكون صغيرة (0.7 من الحرف) فوق و تحت اهتزاز ±3.5% كانت
+       تبقى فتُقرأ يوم يؤم (قياس 30×3: ضمة 71/90 وسكون 81/90)
+       لأن هامش chamfer حدّي وحارس تباعد الطرفين يقتل حذف الضمة
+       حين يمتد طرفاها بعرضها؛ الفارق البنيوي أن مسار العلامة
+       الحلقية يدور حول حلقتها (دوران موقّع وسيطه 138° للضمة
+       و289° للسكون) بينما خطاف الهمزة رأس مفتوح دورانه الاسمي
+       نحو 40° وأقصاه المقاس 89° في 810 محاولات. حدّ صريح:
+       خطاف مرسوم بلفّة قوية يتجاوز دورانه 100° قد يُحذف كعلامة،
+       وضمة مفتوحة بلا دوران واضح تبقى على هامش chamfer وحده */
+    const jitteredYawmDamma = [
+      [[38.9,30.1],[38.4,57.3],[29.2,69.4],[18.2,66.9]],
+      [[111.5,4.1],[106.4,2.4],[114.9,0.7],[116.3,2.2],[114.6,8.1],[119.5,6.8]],
+      [[126.7,29.7],[142.3,40.7],[124.2,64.4],[96.3,60.7],[82.8,48.5]],
+      [[124.1,7.5],[129.1,11.4],[133.6,10.7],[135.8,15.6],[134.3,19.6],
+       [134.9,23.4],[134.7,24.8],[126.8,26.4],[123.7,27],[120.2,27.1],
+       [115,24.7],[115.9,22.5],[113.7,21.4],[112.4,13.9],[117.2,9.4],
+       [119.6,9.6],[125.2,6.8]],
+      [[178.3,65.8],[183.1,67.7]],
+      [[197.2,65.2],[202.5,70.2]],
+      [[215.9,30.8],[205.3,48.7],[183,60.2],[166.2,46.8],[162,29.9]],
+      [[43.4,5.4],[47.4,5.1],[53.6,8.7],[53.7,15],[54.7,19.8],[53.9,21.6],
+       [52.3,24.4],[47.3,28.3],[43.4,28.2],[39.6,27.1],[36.3,26.9],
+       [32.8,22],[32.8,18.2],[32.4,15.9],[35.4,9.5],[40.5,7.8],[41.3,4.6]],
+    ].map(pts => stroke(pts));
+    const jitteredYawmSukun = [
+      [[27,22.8],[25.4,42.2],[20.1,52.7],[14.1,51.8]],
+      [[84.5,2.3],[84.1,4.4],[85.5,7],[82.8,7.5],[82.5,4.5],[80.5,4.5],
+       [78.8,3],[78.8,3],[81.7,-1.1],[84.6,-1.8],[84.3,0.4],[83.7,0],
+       [86.1,4.8]],
+      [[160.5,25.4],[152,37.9],[136.8,43.3],[123.3,35],[121.3,25]],
+      [[131.5,50.1],[134,50.3]],
+      [[91,23.3],[100.4,33.9],[88.3,49.2],[69.7,45.4],[61.6,37.2]],
+      [[88.7,9.9],[93.1,10],[94.8,11.8],[97.5,16.4],[97,19.1],[96.1,21.5],
+       [96.2,21.3],[91.4,24.5],[91.3,25.1],[88.5,24.1],[83.6,22.1],
+       [84.5,21],[82.6,18.4],[82.8,14],[85.7,11.8],[86.4,12.1],[91.4,11.1]],
+      [[28,10.8],[34.5,10.6],[37.3,11.8],[37.3,14.1],[39,18.5],[38.3,21.9],
+       [37.3,24.3],[31.7,23.3],[29.7,23.7],[28,26],[22.6,23.4],[20.9,19.3],
+       [21.5,18],[23,14.5],[21.7,12],[24.6,11.7],[29.3,8.8]],
+      [[144,48],[147.2,51]],
+    ].map(pts => stroke(pts));
+    for (const [label, strokes] of [["damma", jitteredYawmDamma],
+        ["sukun", jitteredYawmSukun]]) {
+      const r = H.recognizeArabicWord(strokes);
+      assert.strictEqual(r.rawText, "يوم",
+        `يوم+${label} jitter raw got ${r.rawText}`);
+      assert.strictEqual(r.text, "يوم",
+        `يوم+${label} jitter text got ${r.text}`);
+    }
+    /* حرّاس: خطاف همزة حقيقي لا يُحذف، وعلامة نظيفة فوق و تُحذف */
+    const FIRST = {};
+    for (const [ch, tpl] of H.ARABIC_LETTER_TEMPLATES)
+      if (!(ch in FIRST)) FIRST[ch] = tpl;
+    const drawWord = word => {
+      const out = [], size = 72, chars = [...word];
+      chars.forEach((ch, i) => {
+        const ox = (chars.length - 1 - i) * 1.05 * size;
+        for (const pts of FIRST[ch])
+          out.push(stroke(pts.map(([x, y]) => [ox + x * size, y * size])));
+      });
+      return out;
+    };
+    for (const w of ["سؤال", "مؤشر", "مؤكد", "وسائل", "رئيسي", "ئ", "يوم"])
+      assert.strictEqual(H.recognizeArabicWord(drawWord(w)).rawText, w,
+        `${w} hook guard raw got ${H.recognizeArabicWord(drawWord(w)).rawText}`);
+    const MARKS = {
+      damma: [[0.46,0.12],[0.4,0.04],[0.5,0.01],[0.58,0.06],[0.54,0.13],[0.66,0.16]],
+      sukun: Array.from({ length: 13 }, (_, k) => {
+        const t = k / 12 * Math.PI * 2;
+        return [0.5 + Math.cos(t) * 0.08, 0.08 + Math.sin(t) * 0.08]; }),
+    };
+    for (const w of ["يوم", "وتر"]) for (const m of ["damma", "sukun"]) {
+      const strokes = drawWord(w), size = 72;
+      const ox = ([...w].length - 1 - [...w].indexOf("و")) * 1.05 * size;
+      strokes.push(stroke(MARKS[m].map(([x, y]) =>
+        [ox + 0.15 * size + x * 0.7 * size, y * 0.7 * size])));
+      assert.strictEqual(H.recognizeArabicWord(strokes).rawText, w,
+        `${w}+${m} clean raw got ${H.recognizeArabicWord(strokes).rawText}`);
+    }
+  });
   await checkAsync("arabic word gap normalized by letter center offsets", async () => {
     /* حلول/جدول بتباعد ضيق منتظم كانتا تنقسمان حل ول/جد ول (قياس
        اهتزاز 30×3: حلول 56/90 وجدول 76/90) لأن مركز ل منزاح

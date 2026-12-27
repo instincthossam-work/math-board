@@ -1346,7 +1346,16 @@ function clusterArabicStrokes(strokes, xGapFactor = 0.2) {
    حلقتها والسكون مغلقة الطرفين، فالعلامة بهامش حدّي وطرفين
    ممتدين بعرضها خطاف لا يُحذف؛ المقايضة المقاسة ضمة 2/90 تبقى
    فتُقرأ ؤ خامًا ويعيدها القاموس بالتطابق المطبّع (ؤ→و، ئ→ي)
-   في كلماته، وخطاف مرسوم كحلقة مغلقة حدّ صريح للشريحة */
+   في كلماته، وخطاف مرسوم كحلقة مغلقة حدّ صريح للشريحة.
+   علامة صغيرة (0.7 من الحرف) فوق و أشدّ التباسًا: اهتزاز ±3.5%
+   من مقياس الحرف ربع عرضها فهامش chamfer حدّي وحارس الطرفين
+   يقتل حذفها فتُقرأ يوم يؤم (ضمة 71/90 وسكون 81/90)؛ الفارق
+   البنيوي أن مسارها يدور حول حلقتها (دوران موقّع وسيطه 138°
+   للضمة و289° للسكون في 540 محاولة لكلٍّ) بينما خطاف الهمزة
+   رأس مفتوح دورانه الاسمي نحو 40° وأقصاه المقاس 89° في 810
+   محاولات، فدوران يتجاوز 100° علامة حلقية ولو خالف الهامش.
+   حدّ صريح: خطاف مرسوم بلفّة قوية يتجاوز دورانه 100° قد يُحذف
+   كعلامة، وضمة مفتوحة بلا دوران واضح تبقى على الهامش وحده */
 let loopMarkCache = null;
 function isLoopDiacritic(stroke) {
   const pts = normalizeStroke((stroke && stroke.points) || stroke);
@@ -1370,6 +1379,16 @@ function isLoopDiacritic(stroke) {
   };
   const margin = Math.min(chamfer(loopMarkCache.damma),
     chamfer(loopMarkCache.sukun)) - chamfer(loopMarkCache.hook);
+  /* دوران موقّع حول الحلقة: العلامة الحلقية تلفّ مسارها، وخطاف
+     الهمزة المفتوح لا يتجاوز دورانًا محدودًا مهما اهتزّ */
+  let turning = 0;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const v1x = pts[i].x - pts[i - 1].x, v1y = pts[i].y - pts[i - 1].y;
+    const v2x = pts[i + 1].x - pts[i].x, v2y = pts[i + 1].y - pts[i].y;
+    if (Math.hypot(v1x, v1y) > 0 && Math.hypot(v2x, v2y) > 0)
+      turning += Math.atan2(v1x * v2y - v1y * v2x, v1x * v2x + v1y * v2y);
+  }
+  if (Math.abs(turning) > 100 * Math.PI / 180) return true;
   const w = Math.max(...pts.map(p => p.x)) - Math.min(...pts.map(p => p.x));
   if (margin < -0.005) {
     /* هامش حدّي وطرفان يمتدان بعرض العلامة كله: خطاف همزة لا ضمة */
