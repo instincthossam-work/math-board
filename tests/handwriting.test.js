@@ -2954,5 +2954,68 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
       assert.strictEqual(H.recognizeArabicWord(drawWord(w, two)).rawText, w,
         `${w} two-stroke body guard raw got ${H.recognizeArabicWord(drawWord(w, two)).rawText}`);
   });
+  await checkAsync("arabic dictionary theft gate: doubtful letter only", async () => {
+    /* كلمة صحيحة خارج القاموس كانت تُسرق لجار بمسافة حرف واحد متى
+       تجاوز أي حرف فيها عتبة 0.04 تحت الاهتزاز، ولو كان الحرف
+       المختلف نفسه واثقًا: عدل→عدد وعمل→عامل (إدخال) وحقل→حل
+       (حذف). البوابة الآن: الاستبدال يشترط شكًا في الحرف المختلف
+       نفسه (مسافته أو بديله القاموسي)، والإدخال/الحذف يشترط حرفًا
+       مشكوكًا فيه فعلًا. حدّ صريح: خام ناقص/زائد حرفًا بحروف
+       واثقة لا يُنقذ قاموسيًا، فهو لا يتميز عن كلمة صحيحة */
+    const arcT = (cx, cy, rx, ry) => Array.from({ length: 21 }, (_, i) => {
+      const a = -Math.PI / 2 + i / 20 * Math.PI * 2;
+      return [cx + Math.cos(a) * rx, cy + Math.sin(a) * ry]; });
+    const SEEN = [[87,43],[71,44],[69,27],[55,43],[41,44],[39,27],[26,43],
+      [15,44],[18,73],[41,92],[71,89],[87,67]];
+    const AR = {
+      "ع": [[[71,25],[45,20],[35,39],[55,51],[75,57],[69,80],[45,93],[19,83]]],
+      "ح": [[[84,30],[50,24],[32,44],[72,50],[70,76],[44,92],[18,78]]],
+      "د": [[[72,24],[42,34],[28,62],[36,84],[86,84]]],
+      "ل": [[[56,6],[50,68],[34,90],[74,90],[86,64]]],
+      "م": [arcT(58,30,16,14), [[52,42],[48,82],[34,94],[18,86]]],
+      "ق": [[...arcT(56,30,14,12), [84,40],[80,74],[56,96],[28,90],[14,56]],
+            [[38,6],[42,10]], [[64,6],[68,10]]],
+      "ج": [[[82,28],[48,22],[30,42],[74,48],[72,78],[42,94],[16,80]],
+            [[46,64],[51,68]]],
+      "ش": [SEEN, [[50,8],[54,12]], [[34,20],[38,24]], [[66,20],[70,24]]],
+      "ر": [[[76,38],[58,72],[32,94],[14,84]]],
+      "و": [[...arcT(62,32,15,13), [64,44],[78,68],[52,90],[22,80]]],
+    };
+    const drawWord = (word, overrides = {}) => {
+      const chars = [...word], out = [], size = 72, step = size * 1.167;
+      chars.forEach((ch, i) => {
+        const ox = (chars.length - 1 - i) * step;
+        for (const pts of (overrides[ch] || AR[ch]))
+          out.push(stroke(pts.map(([x, y]) =>
+            [ox + x / 100 * size, y / 100 * size])));
+      });
+      return out;
+    };
+    /* حرف غير المختلف مشوّه: الخام صحيح والنص لا يُسرق */
+    const wideAin = { "ع": [[[84,20],[40,13],[20,42],[55,58],[86,64],
+      [76,88],[40,100],[6,88]]] };
+    const wideMeem = { "م": [arcT(58,30,23,11),
+      [[52,42],[48,82],[34,94],[18,86]]] };
+    const wideQaf = { "ق": [[...arcT(56,30,20,10), [88,42],[84,76],
+      [56,98],[24,92],[8,56]], [[38,6],[42,10]], [[64,6],[68,10]]] };
+    for (const [w, ov] of [["عدل", wideAin], ["عمل", wideMeem],
+        ["حقل", wideQaf]]) {
+      const r = H.recognizeArabicWord(drawWord(w, ov));
+      assert.strictEqual(r.rawText, w, `${w} theft-gate raw got ${r.rawText}`);
+      assert.strictEqual(r.text, w, `${w} theft-gate text got ${r.text}`);
+    }
+    /* حرّاس إنقاذ: بديل قريب (عجم→حجم)، حرف مختلف مشكوك فيه
+       (عجم بعين عريضة)، تطابق مطبّع (موشر→مؤشر)، وكلمات القاموس */
+    assert.strictEqual(H.recognizeArabicWord(drawWord("عجم")).text, "حجم",
+      `عجم rescue got ${H.recognizeArabicWord(drawWord("عجم")).text}`);
+    assert.strictEqual(
+      H.recognizeArabicWord(drawWord("عجم", wideAin)).text, "حجم",
+      `عجم wide rescue got ${H.recognizeArabicWord(drawWord("عجم", wideAin)).text}`);
+    assert.strictEqual(H.recognizeArabicWord(drawWord("موشر")).text, "مؤشر",
+      `موشر rescue got ${H.recognizeArabicWord(drawWord("موشر")).text}`);
+    for (const w of ["عدل", "عمل", "حقل", "عدد", "حجم"])
+      assert.strictEqual(H.recognizeArabicWord(drawWord(w)).text, w,
+        `${w} theft-gate guard got ${H.recognizeArabicWord(drawWord(w)).text}`);
+  });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
