@@ -2451,6 +2451,8 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
       "ل": [[[56,6],[50,68],[34,90],[74,90],[86,64]]],
       "م": [arc(58,30,16,14), [[52,42],[48,82],[34,94],[18,86]]],
       "ط": [[[50,6],[50,58]], [[86,56],[72,84],[30,84],[15,56],[86,56]]],
+      "س": [[[87,43],[71,44],[69,27],[55,43],[41,44],[39,27],[26,43],
+             [15,44],[18,73],[41,92],[71,89],[87,67]]],
     };
     const drawPartial = (word, targets, stepFactor = 0.95) => {
       const chars = [...word], out = [], size = 72, step = size * stepFactor;
@@ -2483,6 +2485,12 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
       `بني tight raw ${H.recognizeArabicWord(drawPartial("بني", [], 0.88)).rawText}`);
     assert.strictEqual(H.recognizeArabicWord(drawPartial("طول", [], 0.88)).rawText, "طول",
       `طول tight raw ${H.recognizeArabicWord(drawPartial("طول", [], 0.88)).rawText}`);
+    /* قاموس التصحيح: كلمات أساسية غائبة كانت تُسرق لجار قاموسي بمسافة
+       حرف واحد (ضلع→مضلع، طول/أولي→أول، قمة→قسمة) رغم صحة الخام؛
+       إضافتها أثر قاموسي لا قراءة، والجار الأصلي يبقى كما هو */
+    for (const w of ["ضلع", "طول", "أولي", "قمة", "مضلع", "أول", "قسمة"])
+      assert.strictEqual(H.recognizeArabicWord(drawPartial(w, [])).text, w,
+        `${w} dict got ${H.recognizeArabicWord(drawPartial(w, [])).text}`);
   });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
