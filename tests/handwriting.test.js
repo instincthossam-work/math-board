@@ -2491,6 +2491,38 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     for (const w of ["ضلع", "طول", "أولي", "قمة", "مضلع", "أول", "قسمة"])
       assert.strictEqual(H.recognizeArabicWord(drawPartial(w, [])).text, w,
         `${w} dict got ${H.recognizeArabicWord(drawPartial(w, [])).text}`);
+    /* عبارة كلمتين بفاصل أوسع بوضوح من تباعد الحروف: كانت تُقرأ
+       ملتصقة بلا مسافة ولا تصحيح قاموسي لكل كلمة (طولضلع)؛ الفاصل
+       يُكتشف من قفزة مسافة المراكز عن وسيط تباعد الحروف، وكلمة واحدة
+       متباعدة الحروف بانتظام لا تُفصَل */
+    const drawPhrase = (phrase, gapFactor = 1.9) => {
+      const seq = [];
+      phrase.split(" ").forEach((w, wi) => [...w].forEach((ch, ci) =>
+        seq.push({ ch, boundary: wi > 0 && ci === 0 })));
+      let offset = 0;
+      const offs = seq.map((e, i) => {
+        if (i) offset += (e.boundary ? gapFactor : 1.167) * 72;
+        return offset;
+      });
+      const out = [];
+      seq.forEach((e, i) => {
+        const ox = offs[offs.length - 1] - offs[i];
+        for (const pts of AR[e.ch]) out.push(stroke(pts.map(([x, y]) =>
+          [ox + x / 100 * 72, y / 100 * 72])));
+      });
+      return out;
+    };
+    for (const p of ["طول ضلع", "زاوية حادة"])
+      assert.strictEqual(H.recognizeArabicWord(drawPhrase(p)).text, p,
+        `${p} phrase got ${H.recognizeArabicWord(drawPhrase(p)).text}`);
+    assert.strictEqual(H.recognizeArabicWord(drawPhrase("طول ضلع", 1.6)).text,
+      "طول ضلع",
+      `narrow phrase got ${H.recognizeArabicWord(drawPhrase("طول ضلع", 1.6)).text}`);
+    /* حرّاس: كلمة واحدة متباعدة بانتظام لا تصير كلمتين */
+    for (const f of [1.3, 1.4])
+      assert.strictEqual(H.recognizeArabicWord(drawPartial("حاصل", [], f)).text,
+        "حاصل",
+        `spaced حاصل ${f} got ${H.recognizeArabicWord(drawPartial("حاصل", [], f)).text}`);
   });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });

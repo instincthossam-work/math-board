@@ -1279,38 +1279,68 @@ function recognizeArabicWord(strokes, options = {}) {
   const letters = glyphs.map(g =>
     matchGlyphTemplates(g.strokes, normalizedArabicTemplates(),
       { minSize, chamfer: true }));
-  const rawText = letters.map(l => l.char || "؟").join("");
+  /* عبارة كلمتين فأكثر بفاصل: فاصل الكلمات قفزة في مسافة مراكز
+     الحروف المتجاورة عن وسيط تباعد الحروف نفسه (لا عتبة مطلقة)،
+     فكلمة واحدة متباعدة الحروف بانتظام لا تُفصَل، وكل كلمة تُصحَّح
+     قاموسيًا وحدها (طول ضلع لا طولضلع). حدّ صريح: كل كلمة حرفان
+     فأكثر وفاصل أوسع بوضوح من تباعد الحروف؛ كلمة بحرف واحد أو
+     فاصل ضيق كتباعد الحروف يبقى ملتصقًا كما كان */
+  const centers = glyphs.map(g => (g.bounds.minX + g.bounds.maxX) / 2);
+  const spacings = centers.slice(1).map((c, i) => centers[i] - c);
+  const sortedSpacings = [...spacings].sort((a, c) => a - c);
+  const medianSpacing = sortedSpacings.length
+    ? sortedSpacings[Math.floor(sortedSpacings.length / 2)] : 0;
+  let boundaries = spacings.map((s, i) => i + 1)
+    .filter(i => medianSpacing > 0 && spacings[i - 1] > 1.22 * medianSpacing &&
+      spacings[i - 1] > 1.28 * wordH);
+  for (;;) {
+    const cuts = [0, ...boundaries, letters.length];
+    const bad = boundaries.findIndex((b, i) =>
+      b - cuts[i] < 2 || cuts[i + 2] - b < 2);
+    if (bad < 0) break;
+    boundaries = boundaries.filter((_, i) => i !== bad);
+  }
+  const segments = [];
+  for (let start = 0, k = 0; start < letters.length; k++) {
+    const end = k < boundaries.length ? boundaries[k] : letters.length;
+    segments.push(letters.slice(start, end)
+      .map(l => l.char || "؟").join(""));
+    start = end;
+  }
+  const rawText = segments.join(" ");
   const distance = letters.length
     ? letters.reduce((a, l) => a + (l.distance || 0), 0) / letters.length : 0;
   const confidence = letters.length
     ? letters.reduce((a, l) => a + l.confidence, 0) / letters.length : 0;
-  let text = rawText, correctedFrom = null;
   const alternatives = [];
-  if (rawText && !rawText.includes("؟")) {
-    const norm = normalizeArabicWord(rawText);
+  const correctWord = raw => {
+    if (!raw || raw.includes("؟")) return raw;
+    const norm = normalizeArabicWord(raw);
     const ranked = ARABIC_MATH_WORDS
       .map(w => ({ w, d: editDistance(norm, normalizeArabicWord(w)) }))
       .sort((a, c) => a.d - c.d);
     const best = ranked[0], second = ranked[1];
     /* تصحيح فقط عند تطابق مطبّع أو قرب وحيد بمسافة حرف واحد */
-    if (best && (best.d === 0 ||
-        (best.d === 1 && rawText.length >= 3 && (!second || second.d > 1)))) {
-      if (best.w !== rawText) correctedFrom = rawText;
-      text = best.w;
-    }
-    for (const r of ranked)
-      if (r.w !== text && r.d <= 2 && alternatives.length < 3)
-        alternatives.push(r.w);
-  }
+    const text = best && (best.d === 0 ||
+        (best.d === 1 && raw.length >= 3 && (!second || second.d > 1)))
+      ? best.w : raw;
+    if (segments.length === 1)
+      for (const r of ranked)
+        if (r.w !== text && r.d <= 2 && alternatives.length < 3)
+          alternatives.push(r.w);
+    return text;
+  };
+  const text = segments.map(correctWord).join(" ");
+  const correctedFrom = text !== rawText ? rawText : null;
   return { text, rawText, correctedFrom, glyphs: letters, confidence,
     distance, alternatives, engine: "local-arabic-letters", isMock: false,
-    note: "تعرّف محلي على كلمة عربية مرسومة حرفًا حرفًا منفصلًا أو بتباعد " +
-      "ضيق، أو موصولة جزئيًا بخط قاعدة إلى حروف لا تتصل بما بعدها " +
-      "(ا/د/ر/و/ز/ة) فقط؛ " +
+    note: "تعرّف محلي على كلمة أو عبارة عربية مرسومة حرفًا حرفًا منفصلًا " +
+      "أو بتباعد ضيق، أو موصولة جزئيًا بخط قاعدة إلى حروف لا تتصل بما " +
+      "بعدها (ا/د/ر/و/ز/ة)، وفاصل كلمات أوسع بوضوح من تباعد الحروف فقط؛ " +
       "الكتابة المتصلة كاملة تحتاج معرّف متصفح أو تصحيحًا يدويًا في المعاينة." };
 }
 const LOCAL_NOTE = "تعرّف محلي على الأرقام والرموز الرياضية والكسور والأسس " +
-  "والأدلة السفلية والجذور المرسومة وأدلتها (³√) والقيمة المطلقة |x| وعلاقات المتباينات ≤/≥/≠ والمضروب 5! والمتغيرين n وa وحرف الدالة f ومتغير الزمن t وعدد أويلر e وزاوية θ وثابت k وميل m ومقطع b ونصف قطر r وتفاضل d ومتغير s ومتغير z ودالة g ووحدة i التخيلية وحرف j ونسبة x:y وحرفي c وo وحروف l وp وq وh وu وv وw (n! وa^2 وf(t) وe^x وθ=30 وk=3 وy=mx+b وπr^2 وdy/dx وs=5 وz=2 وy=g(x) وi^2=-1 وsin(x) وcos(x) وtan(x) وcot(x) وsec(x) وcsc(x) وsinh(x) وcosh(x) وtanh(x) وasinh(x) وacosh(x) وatanh(x) وsech(x) وcsch(x) وcoth(x) وasech(x) وacsch(x) وacoth(x) وcbrt(x) وlog(x) وlim_(x→0) وlim_(x→∞) وx^∞ و∞^2 وln(x) مع تصحيح قراءات قريبة داخل كلمة الدالة قبل القوس وp(x) وq(x) وh(x) وu+v وv=5 وw=2) وكلمة عربية واحدة مرسومة حرفًا حرفًا منفصلًا أو بتباعد ضيق أو موصولة جزئيًا بخط قاعدة إلى حروف لا تتصل بما بعدها (ا/د/ر/و/ز/ة) بهمزاتها أ/إ/آ/ؤ/ئ/ء (ولو صغيرة الحجم) وى (مجموع/قاعدة/إحصاء/ضلع) فقط، بلا إنترنت؛ الكتابة العربية المتصلة كاملة تحتاج تصحيحًا يدويًا في المعاينة أو معرّف متصفح.";
+  "والأدلة السفلية والجذور المرسومة وأدلتها (³√) والقيمة المطلقة |x| وعلاقات المتباينات ≤/≥/≠ والمضروب 5! والمتغيرين n وa وحرف الدالة f ومتغير الزمن t وعدد أويلر e وزاوية θ وثابت k وميل m ومقطع b ونصف قطر r وتفاضل d ومتغير s ومتغير z ودالة g ووحدة i التخيلية وحرف j ونسبة x:y وحرفي c وo وحروف l وp وq وh وu وv وw (n! وa^2 وf(t) وe^x وθ=30 وk=3 وy=mx+b وπr^2 وdy/dx وs=5 وz=2 وy=g(x) وi^2=-1 وsin(x) وcos(x) وtan(x) وcot(x) وsec(x) وcsc(x) وsinh(x) وcosh(x) وtanh(x) وasinh(x) وacosh(x) وatanh(x) وsech(x) وcsch(x) وcoth(x) وasech(x) وacsch(x) وacoth(x) وcbrt(x) وlog(x) وlim_(x→0) وlim_(x→∞) وx^∞ و∞^2 وln(x) مع تصحيح قراءات قريبة داخل كلمة الدالة قبل القوس وp(x) وq(x) وh(x) وu+v وv=5 وw=2) وكلمة أو عبارة عربية مرسومة حرفًا حرفًا منفصلًا أو بتباعد ضيق أو موصولة جزئيًا بخط قاعدة إلى حروف لا تتصل بما بعدها (ا/د/ر/و/ز/ة) بهمزاتها أ/إ/آ/ؤ/ئ/ء (ولو صغيرة الحجم) وى وفاصل كلمات أوسع بوضوح من تباعد الحروف (مجموع/قاعدة/إحصاء/طول ضلع) فقط، بلا إنترنت؛ الكتابة العربية المتصلة كاملة تحتاج تصحيحًا يدويًا في المعاينة أو معرّف متصفح.";
 
 /* ضربات جهة واحدة من خط كسر: بذرة قريبة من الخط ثم توسّع عنقودي بعيدًا عنه
    (يضم أجزاء الرمز الواحد كشرطة + الأفقية وسالب البسط) */
