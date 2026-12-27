@@ -2694,5 +2694,71 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
       assert.strictEqual(H.recognizeArabicWord(drawPartial(w, [], 1.167)).text, w,
         `${w} mark guard got ${H.recognizeArabicWord(drawPartial(w, [], 1.167)).text}`);
   });
+  await checkAsync("arabic damma/sukun over و/م/بowl vs hamza hook ؤ/ئ", async () => {
+    /* ضمة/سكون فوق و كانت تبقى لأنها قليلة التسطّح فوق جسم مقوّس بذيل
+       فلا تتميز عن خطاف ؤ، فتُقرأ وُتر قتر؛ الضمة حلقة مصغّرة (و صغيرة)
+       والسكون دائرة مغلقة، وخطاف الهمزة رأس ع مفتوح — يُحذف الحلقي
+       ويبقى الخطاف. حدّ صريح: خطاف مرسوم كحلقة مغلقة قد يُحذف فيُقرأ
+       و/ي خامًا، والقاموس يعيد ؤ/ئ في كلماته بالتطابق المطبّع */
+    const arcT = (cx, cy, rx, ry) => Array.from({ length: 21 }, (_, i) => {
+      const a = -Math.PI / 2 + i / 20 * Math.PI * 2;
+      return [cx + Math.cos(a) * rx, cy + Math.sin(a) * ry]; });
+    const BOWL = [[86,46],[72,74],[42,84],[16,68],[14,44]];
+    const SEEN = [[87,43],[71,44],[69,27],[55,43],[41,44],[39,27],[26,43],
+      [15,44],[18,73],[41,92],[71,89],[87,67]];
+    const AR = {
+      "و": [arcT(62,32,15,13), [[64,44],[78,68],[52,90],[22,80]]],
+      "ؤ": [arcT(62,44,15,13), [[64,56],[78,78],[52,96],[22,88]],
+            [[46,22],[58,10],[72,16],[60,28],[76,28]]],
+      "ئ": [BOWL, [[36,30],[50,18],[64,24],[52,36],[68,36]]],
+      "ب": [BOWL, [[48,96],[53,100]]],
+      "ت": [BOWL, [[38,22],[42,26]], [[62,22],[66,26]]],
+      "ر": [[[76,38],[58,72],[32,94],[14,84]]],
+      "س": [SEEN],
+      "ط": [[[50,6],[50,58]], [[86,56],[72,82],[32,82],[16,56],[86,56]]],
+      "م": [arcT(58,30,16,14), [[52,42],[48,82],[34,94],[18,86]]],
+      "ج": [[[82,28],[48,22],[30,42],[74,48],[72,78],[42,94],[16,80]],
+            [[46,64],[51,68]]],
+      "ع": [[[71,25],[45,20],[35,39],[55,51],[75,57],[69,80],[45,93],[19,83]]],
+      "ش": [SEEN, [[50,8],[54,12]], [[34,20],[38,24]], [[66,20],[70,24]]],
+      "ك": [[[36,6],[34,90],[86,90]], [[68,34],[46,54],[72,70]]],
+      "د": [[[72,24],[42,34],[28,62],[36,84],[86,84]]],
+      "ي": [BOWL, [[38,94],[42,98]], [[62,94],[66,98]]],
+      "ة": [arcT(50,52,26,30), [[42,44],[58,44],[56,62],[44,62]],
+            [[38,10],[42,14]], [[62,10],[66,14]]],
+    };
+    const MARKS = {
+      damma: [[46,12],[40,4],[50,1],[58,6],[54,13],[66,16]],
+      sukun: Array.from({ length: 13 }, (_, k) => {
+        const t = k / 12 * Math.PI * 2;
+        return [50 + Math.cos(t) * 8, 8 + Math.sin(t) * 8]; }),
+    };
+    const drawMark = (word, idx, mark) => {
+      const chars = [...word], out = [], size = 72, step = size * 1.167;
+      chars.forEach((ch, i) => {
+        const ox = (chars.length - 1 - i) * step;
+        for (const pts of AR[ch])
+          out.push(stroke(pts.map(([x, y]) =>
+            [ox + x / 100 * size, y / 100 * size])));
+        if (mark && idx === i)
+          out.push(stroke(MARKS[mark].map(([x, y]) =>
+            [ox + x / 100 * size, y / 100 * size])));
+      });
+      return out;
+    };
+    /* الخام نفسه لا النص المصحح قاموسيًا: وُتر خامها ؤتر وينقذها
+       التطابق المطبّع، وتحت الاهتزاز تنقلب قتر فلا ينقذها شيء */
+    for (const [w, i, m] of [["وتر", 0, "damma"], ["وتر", 0, "sukun"],
+        ["مجموع", 0, "damma"], ["مجموع", 0, "sukun"],
+        ["بسط", 0, "damma"], ["بسط", 0, "sukun"]])
+      assert.strictEqual(H.recognizeArabicWord(drawMark(w, i, m)).rawText, w,
+        `${w} ${m} raw got ${H.recognizeArabicWord(drawMark(w, i, m)).rawText}`);
+    /* حرّاس: خطاف همزة ؤ/ئ لا يُحذف من الخام، والكلمات بلا علامة كما هي */
+    for (const w of ["مؤشر", "رئيسي", "مؤكد", "مئوية", "وتر", "مجموع", "بسط"])
+      assert.strictEqual(H.recognizeArabicWord(drawMark(w, -1, null)).text, w,
+        `${w} hook guard got ${H.recognizeArabicWord(drawMark(w, -1, null)).text}`);
+    assert.ok(H.recognizeArabicWord(drawMark("مؤشر", -1, null)).rawText.includes("ؤ"));
+    assert.ok(H.recognizeArabicWord(drawMark("رئيسي", -1, null)).rawText.includes("ئ"));
+  });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });

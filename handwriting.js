@@ -1259,6 +1259,51 @@ function clusterArabicStrokes(strokes, xGapFactor = 0.2) {
   return [...groups.values()].map(group =>
     ({ strokes: group, bounds: strokeBounds(group) }));
 }
+/* علامة حلقية (ضمة = و مصغّرة بحلقة وذيل، سكون = دائرة مغلقة) مقابل
+   خطاف همزة (رأس ع مفتوح بذيل أيمن): قليلة التسطّح كلها فلا يفرّقها
+   صندوق الحدود، لكن شكل المسار يفرّقها — مطابقة chamfer لقوالب
+   مصغّرة، أو إغلاق حلقة (نقطتان بعيدتان على المسار قريبتان مكانيًا).
+   قياس اهتزاز ±3.5%: تُحذف الضمة 94% والسكون 96%، وخطاف الهمزة
+   يُحذف خطأ 4–6% فيُقرأ و/ي خامًا ويعيده القاموس بالتطابق المطبّع
+   (ؤ→و، ئ→ي) في كلماته؛ خطاف مرسوم كحلقة مغلقة حدّ صريح للشريحة */
+let loopMarkCache = null;
+function isLoopDiacritic(stroke) {
+  const pts = normalizeStroke((stroke && stroke.points) || stroke);
+  if (pts.length < 3) return false;
+  if (!loopMarkCache) loopMarkCache = {
+    damma: glyphPointSet([[[0.46, 0.12], [0.4, 0.04], [0.5, 0.01],
+      [0.58, 0.06], [0.54, 0.13], [0.66, 0.16]]]),
+    sukun: glyphPointSet([Array.from({ length: 13 }, (_, k) => {
+      const t = k / 12 * Math.PI * 2;
+      return [0.5 + Math.cos(t) * 0.08, 0.08 + Math.sin(t) * 0.08]; })]),
+    hook: glyphPointSet([[[0.36, 0.3], [0.5, 0.18], [0.64, 0.24],
+      [0.52, 0.36], [0.68, 0.36]]]),
+  };
+  const ps = glyphPointSet([stroke]);
+  if (!ps) return false;
+  const chamfer = tpl => {
+    const near = (a, c) => Math.min(...c.map(q =>
+      Math.hypot(a.x - q.x, a.y - q.y)));
+    return (ps.reduce((s, q) => s + near(q, tpl), 0) / ps.length +
+      tpl.reduce((s, q) => s + near(q, ps), 0) / tpl.length) / 2;
+  };
+  const margin = Math.min(chamfer(loopMarkCache.damma),
+    chamfer(loopMarkCache.sukun)) - chamfer(loopMarkCache.hook);
+  if (margin < -0.005) return true;
+  const w = Math.max(...pts.map(p => p.x)) - Math.min(...pts.map(p => p.x));
+  if (!(w > 0)) return false;
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++)
+    cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x,
+      pts[i].y - pts[i - 1].y));
+  const total = cum[cum.length - 1];
+  for (let i = 0; i < pts.length; i++)
+    for (let j = i + 1; j < pts.length; j++)
+      if (cum[j] - cum[i] >= 0.45 * total &&
+          Math.hypot(pts[j].x - pts[i].x, pts[j].y - pts[i].y) < 0.22 * w)
+        return true;
+  return false;
+}
 function recognizeArabicWord(strokes, options = {}) {
   let glyphs = clusterArabicStrokes(strokes || []);
   /* عنقود أعرض بكثير من حرف واحد يعني حرفين مدمجين: إما خط قاعدة
@@ -1296,8 +1341,8 @@ function recognizeArabicWord(strokes, options = {}) {
      تحتها تشبه لا)؛ تُحذف العلامة ويبقى الجسم وحده. حدّ صريح:
      مدة آ وخطاف همزة أ/إ فوق ألف أو تحتها، وخطاف ؤ فوق و، وخطاف ئ
      فوق صحن عارٍ، ونقاط الحروف (أضيق من العلامة)، وء المنفردة
-     (عنقودها أطول من علامة) لا تُحذف؛ وتشكيل قليل التسطّح (ضمة/سكون)
-     فوق جسم يحمل همزة يبقى لأنه لا يتميز عن خطافها */
+     (عنقودها أطول من علامة) لا تُحذف؛ وتشكيل حلقي قليل التسطّح
+     (ضمة/سكون) فوق جسم يحمل همزة يُحذف بشكل مساره (وُتر لا قتر) */
   const markRefH = glyphs.reduce((a, g) => Math.max(a, g.bounds.height), 0);
   if (markRefH > 0 && glyphs.length) {
     const markTop = glyphs.reduce((a, g) => Math.min(a, g.bounds.minY),
@@ -1344,8 +1389,10 @@ function recognizeArabicWord(strokes, options = {}) {
             rb.height > 0.55 * markRefH) return true;
         /* علامة قليلة التسطّح (نسبة عرضها لارتفاعها صغيرة: خطاف همزة
            ولو صغيرًا، أو ضمة/سكون) فوق جسم يحمل همزة (صحن عارٍ ئ أو
-           جسم مقوّس بذيل و/م/ب/ن) لا تُحذف، فلا تتميز عن خطاف الهمزة؛
-           الشدة والفتحة أعرض بكثير من ارتفاعهما فتُحذفان فوقها */
+           جسم مقوّس بذيل و/م/ب/ن): خطاف الهمزة لا يُحذف، لكن العلامة
+           الحلقية (ضمة/سكون) تُحذف بشكل مسارها لا بصندوقها، فبقاؤها
+           فوق و كان يقرأ وُتر قتر تحت الاهتزاز؛ الشدة والفتحة أعرض
+           بكثير من ارتفاعهما فتُحذفان فوقها أصلًا */
         if (b.width < 2.2 * Math.max(b.height, 1)) {
           const bareBowl = rest.length === 1 &&
             rb.width > 0.5 * markRefH && rb.width > 1.35 * rb.height;
@@ -1356,7 +1403,7 @@ function recognizeArabicWord(strokes, options = {}) {
               const ob = strokeBounds([o]);
               return ob && ob.height < 0.65 * markRefH;
             });
-          if (bareBowl || arcTail) return true;
+          if (bareBowl || arcTail) return !isLoopDiacritic(s);
         }
         return false;
       });
@@ -1489,7 +1536,7 @@ function recognizeArabicWord(strokes, options = {}) {
       "الكتابة المتصلة كاملة تحتاج معرّف متصفح أو تصحيحًا يدويًا في المعاينة." };
 }
 const LOCAL_NOTE = "تعرّف محلي على الأرقام والرموز الرياضية والكسور والأسس " +
-  "والأدلة السفلية والجذور المرسومة وأدلتها (³√) والقيمة المطلقة |x| وعلاقات المتباينات ≤/≥/≠ والمضروب 5! والمتغيرين n وa وحرف الدالة f ومتغير الزمن t وعدد أويلر e وزاوية θ وثابت k وميل m ومقطع b ونصف قطر r وتفاضل d ومتغير s ومتغير z ودالة g ووحدة i التخيلية وحرف j ونسبة x:y وحرفي c وo وحروف l وp وq وh وu وv وw (n! وa^2 وf(t) وe^x وθ=30 وk=3 وy=mx+b وπr^2 وdy/dx وs=5 وz=2 وy=g(x) وi^2=-1 وsin(x) وcos(x) وtan(x) وcot(x) وsec(x) وcsc(x) وsinh(x) وcosh(x) وtanh(x) وasinh(x) وacosh(x) وatanh(x) وsech(x) وcsch(x) وcoth(x) وasech(x) وacsch(x) وacoth(x) وcbrt(x) وlog(x) وlim_(x→0) وlim_(x→∞) وx^∞ و∞^2 وln(x) مع تصحيح قراءات قريبة داخل كلمة الدالة قبل القوس وp(x) وq(x) وh(x) وu+v وv=5 وw=2) وكلمة أو عبارة عربية مرسومة حرفًا حرفًا منفصلًا أو بتباعد ضيق أو موصولة جزئيًا بخط قاعدة إلى حروف لا تتصل بما بعدها (ا/د/ر/و/ز/ة) بهمزاتها أ/إ/آ/ؤ/ئ/ء (ولو صغيرة الحجم أو بذيل عميق: مساء/شيء) وى ولام-ألف مدمجة (ثلاثة/لانهاية) وتشكيل فوق الحرف أو تحته (قسّمة/معادِلة) وفاصل كلمات أوسع بوضوح من تباعد الحروف (مجموع/قاعدة/إحصاء/طول ضلع) وكلمة صحيحة الحروف لا تُسرق لجار قاموسي (رسم/فرع/ملح) فقط، بلا إنترنت؛ الكتابة العربية المتصلة كاملة تحتاج تصحيحًا يدويًا في المعاينة أو معرّف متصفح.";
+  "والأدلة السفلية والجذور المرسومة وأدلتها (³√) والقيمة المطلقة |x| وعلاقات المتباينات ≤/≥/≠ والمضروب 5! والمتغيرين n وa وحرف الدالة f ومتغير الزمن t وعدد أويلر e وزاوية θ وثابت k وميل m ومقطع b ونصف قطر r وتفاضل d ومتغير s ومتغير z ودالة g ووحدة i التخيلية وحرف j ونسبة x:y وحرفي c وo وحروف l وp وq وh وu وv وw (n! وa^2 وf(t) وe^x وθ=30 وk=3 وy=mx+b وπr^2 وdy/dx وs=5 وz=2 وy=g(x) وi^2=-1 وsin(x) وcos(x) وtan(x) وcot(x) وsec(x) وcsc(x) وsinh(x) وcosh(x) وtanh(x) وasinh(x) وacosh(x) وatanh(x) وsech(x) وcsch(x) وcoth(x) وasech(x) وacsch(x) وacoth(x) وcbrt(x) وlog(x) وlim_(x→0) وlim_(x→∞) وx^∞ و∞^2 وln(x) مع تصحيح قراءات قريبة داخل كلمة الدالة قبل القوس وp(x) وq(x) وh(x) وu+v وv=5 وw=2) وكلمة أو عبارة عربية مرسومة حرفًا حرفًا منفصلًا أو بتباعد ضيق أو موصولة جزئيًا بخط قاعدة إلى حروف لا تتصل بما بعدها (ا/د/ر/و/ز/ة) بهمزاتها أ/إ/آ/ؤ/ئ/ء (ولو صغيرة الحجم أو بذيل عميق: مساء/شيء) وى ولام-ألف مدمجة (ثلاثة/لانهاية) وتشكيل فوق الحرف أو تحته (قسّمة/معادِلة/وُتر) وفاصل كلمات أوسع بوضوح من تباعد الحروف (مجموع/قاعدة/إحصاء/طول ضلع) وكلمة صحيحة الحروف لا تُسرق لجار قاموسي (رسم/فرع/ملح) فقط، بلا إنترنت؛ الكتابة العربية المتصلة كاملة تحتاج تصحيحًا يدويًا في المعاينة أو معرّف متصفح.";
 
 /* ضربات جهة واحدة من خط كسر: بذرة قريبة من الخط ثم توسّع عنقودي بعيدًا عنه
    (يضم أجزاء الرمز الواحد كشرطة + الأفقية وسالب البسط) */
