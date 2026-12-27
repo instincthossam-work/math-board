@@ -1197,7 +1197,7 @@ function editDistance(a, b) {
 /* تجميع ضربات الحرف العربي الواحد: رأس م وذيلها ونقاط الحرف تتداخل
    أفقيًا مع جسمه، بينما فجوة الحرفين المتجاورين أوسع بوضوح؛ تجميع
    الرياضيات العام يفصل رأس م عن ذيلها فلا يُستعمل هنا */
-function clusterArabicStrokes(strokes) {
+function clusterArabicStrokes(strokes, xGapFactor = 0.2) {
   const items = (strokes || []).map(s => ({ stroke: s, bounds: strokeBounds([s]) }))
     .filter(i => i.bounds);
   if (!items.length) return [];
@@ -1216,7 +1216,7 @@ function clusterArabicStrokes(strokes) {
         Math.min(a.maxX, c.maxX));
       const yGap = Math.max(0, Math.max(a.minY, c.minY) -
         Math.min(a.maxY, c.maxY));
-      if (xGap < 0.2 * refH && yGap < 0.55 * refH) {
+      if (xGap < xGapFactor * refH && yGap < 0.55 * refH) {
         const ri = find(i), rj = find(j);
         if (ri !== rj) parent[rj] = ri;
       }
@@ -1231,8 +1231,30 @@ function clusterArabicStrokes(strokes) {
     ({ strokes: group, bounds: strokeBounds(group) }));
 }
 function recognizeArabicWord(strokes, options = {}) {
-  const glyphs = clusterArabicStrokes(strokes || [])
-    .sort((a, c) => (c.bounds.minX + c.bounds.maxX) -
+  let glyphs = clusterArabicStrokes(strokes || []);
+  /* موصولة جزئيًا: خط قاعدة أفقي يصل الحرف السابق بحرف لا يتصل بما
+     بعده (ا/د/ر/و/ز/ة) يدمج الحرفين في عنقود أعرض بكثير من حرف واحد؛
+     عندها فقط يُحذف الخط الأفقي المسطّح من العنقود ويُعاد تجميع الباقي
+     بفجوة أضيق. حدّ صريح: أشكال معزولة وتباعد شبه منفصل وخط قاعدة
+     شبه أفقي إلى حروف لا تتصل بما بعدها فقط — الوصل الكامل بأشكال
+     ابتدائية/وسطية/نهائية خارج الشريحة، والعنقود العريض بلا خط مسطّح
+     (صحن ب/ن/ي) لا يُمسّ */
+  const clusterH = glyphs.reduce((a, g) => Math.max(a, g.bounds.height), 0);
+  glyphs = glyphs.flatMap(g => {
+    if (!(g.bounds.width > 0.95 * clusterH)) return [g];
+    const rest = g.strokes.filter(s => {
+      const b = strokeBounds([s]);
+      return !(b && b.height < 0.1 * g.bounds.height &&
+        b.width > 0.2 * g.bounds.height);
+    });
+    if (!rest.length || rest.length === g.strokes.length) return [g];
+    const parts = clusterArabicStrokes(rest, 0.12);
+    /* خط القاعدة قد يلتصق بالحرف السابق وحده دون التالي (فجوة قبل ا)
+       فيشوّه شكله (س→ئ)؛ يُقبل الفكّ ولو بقي حرف واحد ما دام أضيق
+       بوضوح من العنقود، فخط داخل جسم الحرف (شريط ط) لا يضيّقه */
+    return parts.length >= 1 &&
+      parts.every(p => p.bounds.width < 0.92 * g.bounds.width) ? parts : [g];
+  }).sort((a, c) => (c.bounds.minX + c.bounds.maxX) -
       (a.bounds.minX + a.bounds.maxX));
   /* ء المنفردة تُرسم فعليًا صغيرة (~45% من الحرف)؛ عتبة الحجم المطلقة
      (18) كانت تقرأها ؟ عند حجم كتابة صغير فتضيع الكلمة، فالعتبة هنا
@@ -1269,11 +1291,12 @@ function recognizeArabicWord(strokes, options = {}) {
   }
   return { text, rawText, correctedFrom, glyphs: letters, confidence,
     distance, alternatives, engine: "local-arabic-letters", isMock: false,
-    note: "تعرّف محلي على كلمة عربية مرسومة حرفًا حرفًا منفصلًا فقط؛ " +
-      "الكتابة المتصلة تحتاج معرّف متصفح أو تصحيحًا يدويًا في المعاينة." };
+    note: "تعرّف محلي على كلمة عربية مرسومة حرفًا حرفًا منفصلًا، أو موصولة " +
+      "جزئيًا بخط قاعدة إلى حروف لا تتصل بما بعدها (ا/د/ر/و/ز/ة) فقط؛ " +
+      "الكتابة المتصلة كاملة تحتاج معرّف متصفح أو تصحيحًا يدويًا في المعاينة." };
 }
 const LOCAL_NOTE = "تعرّف محلي على الأرقام والرموز الرياضية والكسور والأسس " +
-  "والأدلة السفلية والجذور المرسومة وأدلتها (³√) والقيمة المطلقة |x| وعلاقات المتباينات ≤/≥/≠ والمضروب 5! والمتغيرين n وa وحرف الدالة f ومتغير الزمن t وعدد أويلر e وزاوية θ وثابت k وميل m ومقطع b ونصف قطر r وتفاضل d ومتغير s ومتغير z ودالة g ووحدة i التخيلية وحرف j ونسبة x:y وحرفي c وo وحروف l وp وq وh وu وv وw (n! وa^2 وf(t) وe^x وθ=30 وk=3 وy=mx+b وπr^2 وdy/dx وs=5 وz=2 وy=g(x) وi^2=-1 وsin(x) وcos(x) وtan(x) وcot(x) وsec(x) وcsc(x) وsinh(x) وcosh(x) وtanh(x) وasinh(x) وacosh(x) وatanh(x) وsech(x) وcsch(x) وcoth(x) وasech(x) وacsch(x) وacoth(x) وcbrt(x) وlog(x) وlim_(x→0) وlim_(x→∞) وx^∞ و∞^2 وln(x) مع تصحيح قراءات قريبة داخل كلمة الدالة قبل القوس وp(x) وq(x) وh(x) وu+v وv=5 وw=2) وكلمة عربية واحدة مرسومة حرفًا حرفًا منفصلًا بهمزاتها أ/إ/آ/ؤ/ئ/ء (ولو صغيرة الحجم) وى (مجموع/إحداثي/إحصاء) فقط، بلا إنترنت؛ الكتابة العربية المتصلة تحتاج تصحيحًا يدويًا في المعاينة أو معرّف متصفح.";
+  "والأدلة السفلية والجذور المرسومة وأدلتها (³√) والقيمة المطلقة |x| وعلاقات المتباينات ≤/≥/≠ والمضروب 5! والمتغيرين n وa وحرف الدالة f ومتغير الزمن t وعدد أويلر e وزاوية θ وثابت k وميل m ومقطع b ونصف قطر r وتفاضل d ومتغير s ومتغير z ودالة g ووحدة i التخيلية وحرف j ونسبة x:y وحرفي c وo وحروف l وp وq وh وu وv وw (n! وa^2 وf(t) وe^x وθ=30 وk=3 وy=mx+b وπr^2 وdy/dx وs=5 وz=2 وy=g(x) وi^2=-1 وsin(x) وcos(x) وtan(x) وcot(x) وsec(x) وcsc(x) وsinh(x) وcosh(x) وtanh(x) وasinh(x) وacosh(x) وatanh(x) وsech(x) وcsch(x) وcoth(x) وasech(x) وacsch(x) وacoth(x) وcbrt(x) وlog(x) وlim_(x→0) وlim_(x→∞) وx^∞ و∞^2 وln(x) مع تصحيح قراءات قريبة داخل كلمة الدالة قبل القوس وp(x) وq(x) وh(x) وu+v وv=5 وw=2) وكلمة عربية واحدة مرسومة حرفًا حرفًا منفصلًا أو موصولة جزئيًا بخط قاعدة إلى حروف لا تتصل بما بعدها (ا/د/ر/و/ز/ة) بهمزاتها أ/إ/آ/ؤ/ئ/ء (ولو صغيرة الحجم) وى (مجموع/قاعدة/إحصاء) فقط، بلا إنترنت؛ الكتابة العربية المتصلة كاملة تحتاج تصحيحًا يدويًا في المعاينة أو معرّف متصفح.";
 
 /* ضربات جهة واحدة من خط كسر: بذرة قريبة من الخط ثم توسّع عنقودي بعيدًا عنه
    (يضم أجزاء الرمز الواحد كشرطة + الأفقية وسالب البسط) */

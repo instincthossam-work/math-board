@@ -2420,5 +2420,50 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
       if ([...w].every(c => AR[c]))
         assert.strictEqual(H.recognizeArabicWord(drawSmallHamzaWord(w)).rawText.includes("ء"), false);
   });
+  await checkAsync("arabic partially connected into non-joining letters", async () => {
+    /* خط قاعدة يصل الحرف السابق بحرف لا يتصل بما بعده (ا/د/ر/ة) فقط،
+       وبقية الحروف منفصلة بأشكال معزولة؛ التجميع كان يدمج الحرفين
+       وخط القاعدة في عنقود واحد فتضيع قراءة الحرفين */
+    const BOWL = [[86,46],[72,74],[42,84],[16,68],[14,44]];
+    const arc = (cx, cy, rx, ry) => Array.from({ length: 21 }, (_, i) => {
+      const a = -Math.PI / 2 + i / 20 * Math.PI * 2;
+      return [cx + Math.cos(a) * rx, cy + Math.sin(a) * ry]; });
+    const AR = {
+      "ق": [arc(55,32,15,13), [[80,42],[76,76],[50,94],[24,84],[16,56]],
+            [[40,10],[44,14]], [[66,10],[70,14]]],
+      "ا": [[[56,6],[52,50],[50,92]]],
+      "ع": [[[71,25],[45,20],[35,39],[55,51],[75,57],[69,80],[45,93],[19,83]]],
+      "د": [[[72,24],[42,34],[28,62],[36,84],[86,84]]],
+      "ة": [arc(50,52,26,30), [[42,44],[58,44],[56,62],[44,62]],
+            [[38,10],[42,14]], [[62,10],[66,14]]],
+      "ز": [[[76,38],[58,72],[32,94],[14,84]], [[52,16],[57,20]]],
+      "و": [arc(62,32,15,13), [[64,44],[78,68],[52,90],[22,80]]],
+      "ي": [BOWL, [[38,94],[42,98]], [[62,94],[66,98]]],
+      "ت": [BOWL, [[38,22],[42,26]], [[62,22],[66,26]]],
+      "ر": [[[76,38],[58,72],[32,94],[14,84]]],
+      "أ": [[[54,30],[52,62],[50,94]], [[36,20],[50,8],[64,14],[52,26],[68,26]]],
+      "ب": [BOWL, [[48,96],[53,100]]],
+      "ن": [[[86,34],[82,68],[58,90],[28,86],[16,54]], [[48,48],[53,52]]],
+    };
+    const drawPartial = (word, targets) => {
+      const chars = [...word], out = [], size = 72, step = size * 0.95;
+      chars.forEach((ch, i) => {
+        const ox = (chars.length - 1 - i) * step;
+        for (const pts of AR[ch]) out.push(stroke(pts.map(([x, y]) =>
+          [ox + x / 100 * size, y / 100 * size])));
+        if (targets.includes(i) && i > 0)
+          out.push(stroke([[ox + size * 0.82, size * 0.66],
+            [ox + step + size * 0.16, size * 0.66]]));
+      });
+      return out;
+    };
+    for (const [w, t] of [["قاعدة", [1, 3]], ["زاوية", [4]],
+                          ["وتر", [2]], ["أعداد", [2]]])
+      assert.strictEqual(H.recognizeArabicWord(drawPartial(w, t)).text, w,
+        `${w} got ${H.recognizeArabicWord(drawPartial(w, t)).text}`);
+    /* حرّاس: صحون عريضة منفصلة (ب/ن/ي) لا تُفكَّك ولا تُحذف ضرباتها */
+    assert.strictEqual(H.recognizeArabicWord(drawPartial("بني", [])).rawText, "بني",
+      `بني raw ${H.recognizeArabicWord(drawPartial("بني", [])).rawText}`);
+  });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
