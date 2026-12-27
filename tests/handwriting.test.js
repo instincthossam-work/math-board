@@ -2882,5 +2882,77 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     assert.ok(H.recognizeArabicWord(drawWord("مؤشر")).rawText.includes("ؤ"),
       `مؤشر raw ${H.recognizeArabicWord(drawWord("مؤشر")).rawText}`);
   });
+  await checkAsync("arabic one-stroke body ؤ/ف vs و/غ guards", async () => {
+    /* ؤ بجسم و بضربة واحدة وخطاف منفصل (ضربتان) كانت تُقرأ و خامًا
+       دائمًا: خطافها يُحذف كتشكيل لأن جسمها ضربة واحدة لا ضربتان
+       مقوّستان، وقالب ؤ ثلاثي الضربات يُعاقب 0.03. وف بجسم بضربة
+       واحدة ونقطة كانت تنقلب غ تحت الاهتزاز لعقوبة الضربات نفسها.
+       حدّ صريح: ضمة/سكون حلقية فوق و بضربة واحدة تُحذف وتبقى و،
+       وخطاف مرسوم كحلقة مغلقة قد يُحذف فيُقرأ و خامًا */
+    const arcT = (cx, cy, rx, ry) => Array.from({ length: 21 }, (_, i) => {
+      const a = -Math.PI / 2 + i / 20 * Math.PI * 2;
+      return [cx + Math.cos(a) * rx, cy + Math.sin(a) * ry]; });
+    const BOWL = [[86,46],[72,74],[42,84],[16,68],[14,44]];
+    const SEEN = [[87,43],[71,44],[69,27],[55,43],[41,44],[39,27],[26,43],
+      [15,44],[18,73],[41,92],[71,89],[87,67]];
+    const HOOK = [[46,22],[58,10],[72,16],[60,28],[76,28]];
+    const AR = {
+      "ؤ": [[...arcT(62,44,15,13), [64,56],[78,78],[52,96],[22,88]], HOOK],
+      "ف": [[...arcT(58,34,16,14), [74,44],[68,72],[42,84],[18,68],[12,44]],
+            [[54,8],[59,12]]],
+      "و": [[...arcT(62,32,15,13), [64,44],[78,68],[52,90],[22,80]]],
+      "م": [arcT(58,30,16,14), [[52,42],[48,82],[34,94],[18,86]]],
+      "ش": [SEEN, [[50,8],[54,12]], [[34,20],[38,24]], [[66,20],[70,24]]],
+      "ك": [[[36,6],[34,90],[86,90]], [[68,34],[46,54],[72,70]]],
+      "د": [[[72,24],[42,34],[28,62],[36,84],[86,84]]],
+      "ر": [[[76,38],[58,72],[32,94],[14,84]]],
+      "ع": [[[71,25],[45,20],[35,39],[55,51],[75,57],[69,80],[45,93],[19,83]]],
+      "غ": [[[71,25],[45,20],[35,39],[55,51],[75,57],[69,80],[45,93],[19,83]],
+            [[52,6],[57,10]]],
+      "ي": [BOWL, [[38,94],[42,98]], [[62,94],[66,98]]],
+      "ت": [BOWL, [[38,22],[42,26]], [[62,22],[66,26]]],
+      "ق": [[...arcT(56,30,14,12), [84,40],[80,74],[56,96],[28,90],[14,56]],
+            [[38,6],[42,10]], [[64,6],[68,10]]],
+      "ة": [arcT(50,52,26,30), [[42,44],[58,44],[56,62],[44,62]],
+            [[38,10],[42,14]], [[62,10],[66,14]]],
+      "ط": [[[50,6],[50,58]], [[86,56],[72,82],[32,82],[16,56],[86,56]]],
+    };
+    const drawWord = (word, overrides = {}, markIdx = -1) => {
+      const chars = [...word], out = [], size = 72, step = size * 1.167;
+      chars.forEach((ch, i) => {
+        const ox = (chars.length - 1 - i) * step;
+        for (const pts of (overrides[ch] || AR[ch]))
+          out.push(stroke(pts.map(([x, y]) =>
+            [ox + x / 100 * size, y / 100 * size])));
+        if (i === markIdx)
+          out.push(stroke([[46,12],[40,4],[50,1],[58,6],[54,13],[66,16]]
+            .map(([x, y]) => [ox + x / 100 * size, y / 100 * size])));
+      });
+      return out;
+    };
+    /* الخام نفسه لا النص المصحح قاموسيًا */
+    for (const w of ["مؤشر", "مؤكد", "فرع", "فرق"])
+      assert.strictEqual(H.recognizeArabicWord(drawWord(w)).rawText, w,
+        `${w} one-stroke body raw got ${H.recognizeArabicWord(drawWord(w)).rawText}`);
+    const wide = { "ؤ": [[...arcT(62,44,19,12), [64,56],[78,78],[52,96],[22,88]], HOOK],
+      "ف": [[...arcT(58,34,20,13), [74,44],[68,72],[42,84],[18,68],[12,44]],
+            [[54,8],[59,12]]] };
+    for (const w of ["مؤشر", "فرع"])
+      assert.strictEqual(H.recognizeArabicWord(drawWord(w, wide)).rawText, w,
+        `${w} one-stroke wide raw got ${H.recognizeArabicWord(drawWord(w, wide)).rawText}`);
+    /* حرّاس ضد القلب العكسي: و بلا خطاف لا تصير ؤ، وغ/ق لا تصيران ف،
+       وضمة حلقية فوق و بضربة واحدة تُحذف، والجسم بضربتين كما هو */
+    for (const w of ["وتر", "يوم", "غيم", "قمة", "قطر"])
+      assert.strictEqual(H.recognizeArabicWord(drawWord(w)).rawText, w,
+        `${w} one-stroke body guard raw got ${H.recognizeArabicWord(drawWord(w)).rawText}`);
+    assert.strictEqual(H.recognizeArabicWord(drawWord("وتر", {}, 0)).rawText, "وتر",
+      `وتر damma over one-stroke و raw got ${H.recognizeArabicWord(drawWord("وتر", {}, 0)).rawText}`);
+    const two = { "ؤ": [arcT(62,44,15,13), [[64,56],[78,78],[52,96],[22,88]], HOOK],
+      "ف": [arcT(58,34,16,14), [[74,44],[68,72],[42,84],[18,68],[12,44]],
+            [[54,8],[59,12]]] };
+    for (const w of ["مؤشر", "فرع"])
+      assert.strictEqual(H.recognizeArabicWord(drawWord(w, two)).rawText, w,
+        `${w} two-stroke body guard raw got ${H.recognizeArabicWord(drawWord(w, two)).rawText}`);
+  });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
