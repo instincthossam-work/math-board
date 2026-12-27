@@ -3546,5 +3546,45 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
       assert.strictEqual(H.recognizeArabicWord(drawWord(w)).rawText, w,
         `${w} haa/ain clean guard raw got ${H.recognizeArabicWord(drawWord(w)).rawText}`);
   });
+  await checkAsync("arabic dictionary gate: far alternative is not doubt", async () => {
+    /* ليل بخام صحيح واثق (ل@0.014..0.042) كانت تُسرق ميل في 20/90
+       من محاولات اهتزاز ±3.5% لأن م موجودة في قائمة بدائل ل ولو
+       مسافتها 0.089..0.114، وبوابة الشك تعدّ مجرد وجود البديل
+       شكًا بلا شرط معقولية. قياسًا على كل تصحيح فعلي في كلمات
+       القاموس المهتزة: الإنقاذ المعتمد على البديل وحده (مسافة
+       الحرف ≤0.055) مسافة بديله ≤0.049 مهتزًا و0.059 نظيفًا (مسابل→مسائل)، وباقي الإنقاذ مسافة حرفه
+       >0.055 أصلًا، فبديل مسافته >0.055 ليس قراءة معقولة للعنقود.
+       حدّ صريح: خام مشوّه حرفه واثق ومسافة بديل جاره >0.055
+       لا يُنقذ، فهو لا يتميز عن كلمة صحيحة خارج القاموس */
+    const cases = [
+      [[[31.7,3.7],[25.3,36],[20.3,49.7],[40.8,49.6],[48.7,33.1]],[[103.3,22.3],[95.4,37.7],[80.5,41.8],[67.6,36.3],[65.8,23.1]],[[143.4,2.8],[141.1,34.8],[132.3,49.3],[151,47.8],[161.6,34.3]],[[75,49.2],[78.6,49.2]],[[88.7,47.5],[93,49.7]]],
+      [[[30.9,2.1],[26.9,36.2],[20,50.1],[40,48],[46.6,31.7]],[[78.2,48.7],[79.3,49.6]],[[103.4,22.2],[95.1,36.7],[80.3,45.1],[68,36.5],[62.9,21.8]],[[144.9,2.6],[142.2,36.2],[132.1,51.8],[155.4,51.8],[160.3,35.3]],[[87.8,49.4],[93.1,52.1]]],
+      [[[88.1,47.2],[92.1,49.7]],[[31.7,0.9],[27.5,37.5],[18.6,52.5],[39.3,50.8],[50.5,34.9]],[[104.3,23.5],[94.3,38.1],[81,42.4],[65.5,33.6],[65.8,24.8]],[[75.4,48.5],[79.6,50.1]],[[144.2,3.7],[141,38.1],[130,50.9],[151.5,51.3],[159.8,33.8]]],
+    ];
+    for (const strokes of cases) {
+      const r = H.recognizeArabicWord(strokes.map(pts => stroke(pts)));
+      assert.strictEqual(r.rawText, "ليل", `ليل raw got ${r.rawText}`);
+      assert.strictEqual(r.text, "ليل", `ليل far-alt text got ${r.text}`);
+    }
+    /* حرّاس نظيفة: ميل بتطابقها التام، وإنقاذ البديل القريب
+       (عجم→حجم) وإنقاذ الحرف المشكوك (مسابل→مسائل) كما هما */
+    const FIRST = {};
+    for (const [ch, tpl] of H.ARABIC_LETTER_TEMPLATES)
+      if (!(ch in FIRST)) FIRST[ch] = tpl;
+    const drawWord = word => {
+      const out = [], size = 72, chars = [...word];
+      chars.forEach((ch, i) => {
+        const ox = (chars.length - 1 - i) * 1.05 * size;
+        for (const pts of FIRST[ch])
+          out.push(stroke(pts.map(([x, y]) => [ox + x * size, y * size])));
+      });
+      return out;
+    };
+    for (const [w, want] of [["ليل", "ليل"], ["ميل", "ميل"],
+                             ["عجم", "حجم"], ["مسابل", "مسائل"],
+                             ["قوي", "قوي"], ["عدل", "عدل"]])
+      assert.strictEqual(H.recognizeArabicWord(drawWord(w)).text, want,
+        `${w} far-alt guard text got ${H.recognizeArabicWord(drawWord(w)).text}`);
+  });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
