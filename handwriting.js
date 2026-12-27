@@ -1200,6 +1200,10 @@ const ARABIC_MATH_WORDS = [
   "أولي", "سالب", "موجب", "عشري", "متغير", "ثابت", "معامل", "متباينة",
   "متطابق", "متشابه", "تناظر", "دوران", "انعكاس", "إزاحة", "قياس",
   "وحدة", "سطح", "خط", "مصفوفة", "متجه", "نظام", "حدود",
+  /* رسم/فرع/ملح/ربع: خامتها الصحيحة كانت تُسرق لجار قاموسي بمسافة
+     حرف واحد (ارسم/فرق/ملء/مربع)؛ إضافتها تغطية، وبوابة الثقة في
+     التصحيح أدناه تمنع سرقة أي خام واثق ولو غابت كلمته من القاموس */
+  "رسم", "فرع", "ملح", "ربع",
 ];
 let arabicTemplateCache = null;
 function normalizedArabicTemplates() {
@@ -1414,9 +1418,10 @@ function recognizeArabicWord(strokes, options = {}) {
     if (bad < 0) break;
     boundaries = boundaries.filter((_, i) => i !== bad);
   }
-  const segments = [];
+  const segments = [], segmentLetters = [];
   for (let start = 0, k = 0; start < letters.length; k++) {
     const end = k < boundaries.length ? boundaries[k] : letters.length;
+    segmentLetters.push(letters.slice(start, end));
     segments.push(letters.slice(start, end)
       .map(l => l.char || "؟").join(""));
     start = end;
@@ -1427,16 +1432,43 @@ function recognizeArabicWord(strokes, options = {}) {
   const confidence = letters.length
     ? letters.reduce((a, l) => a + l.confidence, 0) / letters.length : 0;
   const alternatives = [];
-  const correctWord = raw => {
+  const correctWord = (raw, segLetters) => {
     if (!raw || raw.includes("؟")) return raw;
     const norm = normalizeArabicWord(raw);
     const ranked = ARABIC_MATH_WORDS
       .map(w => ({ w, d: editDistance(norm, normalizeArabicWord(w)) }))
       .sort((a, c) => a.d - c.d);
     const best = ranked[0], second = ranked[1];
+    /* خام واثق (كل حروفه قريبة جدًا من قوالبها) لا يُسرق لجار قاموسي
+       بمسافة حرف واحد: رسم/فرع/ملح كانت تُقرأ ارسم/فرق/ملء رغم صحة
+       كل حرف. التصحيح بمسافة حرف يبقى لخام فيه حرف مشكوك فيه فعلًا
+       (مسافته أكبر)، أو حرف مختلف هو بديل قريب للحرف الخام نفسه
+       (ع/ح يلتبسان فعلًا: شرع الخام تُصحَّح شرح)، والتطابق المطبّع
+       كما هو. حدّ صريح: كلمة واثقة الحروف جارها القاموسي يبدّل
+       حرفًا ببديله القريب (شرع مقصودة) ما زالت تُصحَّح لجارها */
+    let confident = segLetters && segLetters.length &&
+      segLetters.every(l => (l.distance || 0) <= 0.04);
+    if (confident && best && best.d === 1) {
+      const bw = normalizeArabicWord(best.w);
+      if (bw.length === norm.length) {
+        const diffs = [...norm].map((c, i) => i).filter(i => norm[i] !== bw[i]);
+        if (diffs.length === 1) {
+          let pos = 0, glyph = null;
+          for (const l of segLetters) {
+            const len = (l.char || "؟").length;
+            if (diffs[0] < pos + len) { glyph = l; break; }
+            pos += len;
+          }
+          if (glyph && (glyph.alternatives || []).some(a =>
+              normalizeArabicWord(a.char) === bw[diffs[0]]))
+            confident = false;
+        }
+      }
+    }
     /* تصحيح فقط عند تطابق مطبّع أو قرب وحيد بمسافة حرف واحد */
     const text = best && (best.d === 0 ||
-        (best.d === 1 && raw.length >= 3 && (!second || second.d > 1)))
+        (best.d === 1 && !confident && raw.length >= 3 &&
+         (!second || second.d > 1)))
       ? best.w : raw;
     if (segments.length === 1)
       for (const r of ranked)
@@ -1444,7 +1476,8 @@ function recognizeArabicWord(strokes, options = {}) {
           alternatives.push(r.w);
     return text;
   };
-  const text = segments.map(correctWord).join(" ");
+  const text = segments.map((raw, i) =>
+    correctWord(raw, segmentLetters[i])).join(" ");
   const correctedFrom = text !== rawText ? rawText : null;
   return { text, rawText, correctedFrom, glyphs: letters, confidence,
     distance, alternatives, engine: "local-arabic-letters", isMock: false,
@@ -1456,7 +1489,7 @@ function recognizeArabicWord(strokes, options = {}) {
       "الكتابة المتصلة كاملة تحتاج معرّف متصفح أو تصحيحًا يدويًا في المعاينة." };
 }
 const LOCAL_NOTE = "تعرّف محلي على الأرقام والرموز الرياضية والكسور والأسس " +
-  "والأدلة السفلية والجذور المرسومة وأدلتها (³√) والقيمة المطلقة |x| وعلاقات المتباينات ≤/≥/≠ والمضروب 5! والمتغيرين n وa وحرف الدالة f ومتغير الزمن t وعدد أويلر e وزاوية θ وثابت k وميل m ومقطع b ونصف قطر r وتفاضل d ومتغير s ومتغير z ودالة g ووحدة i التخيلية وحرف j ونسبة x:y وحرفي c وo وحروف l وp وq وh وu وv وw (n! وa^2 وf(t) وe^x وθ=30 وk=3 وy=mx+b وπr^2 وdy/dx وs=5 وz=2 وy=g(x) وi^2=-1 وsin(x) وcos(x) وtan(x) وcot(x) وsec(x) وcsc(x) وsinh(x) وcosh(x) وtanh(x) وasinh(x) وacosh(x) وatanh(x) وsech(x) وcsch(x) وcoth(x) وasech(x) وacsch(x) وacoth(x) وcbrt(x) وlog(x) وlim_(x→0) وlim_(x→∞) وx^∞ و∞^2 وln(x) مع تصحيح قراءات قريبة داخل كلمة الدالة قبل القوس وp(x) وq(x) وh(x) وu+v وv=5 وw=2) وكلمة أو عبارة عربية مرسومة حرفًا حرفًا منفصلًا أو بتباعد ضيق أو موصولة جزئيًا بخط قاعدة إلى حروف لا تتصل بما بعدها (ا/د/ر/و/ز/ة) بهمزاتها أ/إ/آ/ؤ/ئ/ء (ولو صغيرة الحجم أو بذيل عميق: مساء/شيء) وى ولام-ألف مدمجة (ثلاثة/لانهاية) وتشكيل فوق الحرف أو تحته (قسّمة/معادِلة) وفاصل كلمات أوسع بوضوح من تباعد الحروف (مجموع/قاعدة/إحصاء/طول ضلع) فقط، بلا إنترنت؛ الكتابة العربية المتصلة كاملة تحتاج تصحيحًا يدويًا في المعاينة أو معرّف متصفح.";
+  "والأدلة السفلية والجذور المرسومة وأدلتها (³√) والقيمة المطلقة |x| وعلاقات المتباينات ≤/≥/≠ والمضروب 5! والمتغيرين n وa وحرف الدالة f ومتغير الزمن t وعدد أويلر e وزاوية θ وثابت k وميل m ومقطع b ونصف قطر r وتفاضل d ومتغير s ومتغير z ودالة g ووحدة i التخيلية وحرف j ونسبة x:y وحرفي c وo وحروف l وp وq وh وu وv وw (n! وa^2 وf(t) وe^x وθ=30 وk=3 وy=mx+b وπr^2 وdy/dx وs=5 وz=2 وy=g(x) وi^2=-1 وsin(x) وcos(x) وtan(x) وcot(x) وsec(x) وcsc(x) وsinh(x) وcosh(x) وtanh(x) وasinh(x) وacosh(x) وatanh(x) وsech(x) وcsch(x) وcoth(x) وasech(x) وacsch(x) وacoth(x) وcbrt(x) وlog(x) وlim_(x→0) وlim_(x→∞) وx^∞ و∞^2 وln(x) مع تصحيح قراءات قريبة داخل كلمة الدالة قبل القوس وp(x) وq(x) وh(x) وu+v وv=5 وw=2) وكلمة أو عبارة عربية مرسومة حرفًا حرفًا منفصلًا أو بتباعد ضيق أو موصولة جزئيًا بخط قاعدة إلى حروف لا تتصل بما بعدها (ا/د/ر/و/ز/ة) بهمزاتها أ/إ/آ/ؤ/ئ/ء (ولو صغيرة الحجم أو بذيل عميق: مساء/شيء) وى ولام-ألف مدمجة (ثلاثة/لانهاية) وتشكيل فوق الحرف أو تحته (قسّمة/معادِلة) وفاصل كلمات أوسع بوضوح من تباعد الحروف (مجموع/قاعدة/إحصاء/طول ضلع) وكلمة صحيحة الحروف لا تُسرق لجار قاموسي (رسم/فرع/ملح) فقط، بلا إنترنت؛ الكتابة العربية المتصلة كاملة تحتاج تصحيحًا يدويًا في المعاينة أو معرّف متصفح.";
 
 /* ضربات جهة واحدة من خط كسر: بذرة قريبة من الخط ثم توسّع عنقودي بعيدًا عنه
    (يضم أجزاء الرمز الواحد كشرطة + الأفقية وسالب البسط) */

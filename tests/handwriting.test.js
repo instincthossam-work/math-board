@@ -2471,6 +2471,46 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     assert.strictEqual(H.recognizeArabicWord(drawDeepWord("مساء", 0.45))
       .rawText.includes("م"), true);
   });
+  await checkAsync("arabic confident raw word not stolen by dictionary neighbour", async () => {
+    /* رسم/فرع/ملح/ربع خامتها صحيحة بثقة عالية، لكن التصحيح القاموسي
+       كان يسرقها لجار بمسافة حرف واحد (ارسم/فرق/ملء/مربع) لأنها
+       غائبة من القاموس؛ والجار نفسه مرسومًا فعلًا يبقى كما هو */
+    const arc = (cx, cy, rx, ry) => Array.from({ length: 21 }, (_, i) => {
+      const a = -Math.PI / 2 + i / 20 * Math.PI * 2;
+      return [cx + Math.cos(a) * rx, cy + Math.sin(a) * ry]; });
+    const BOWL = [[86,46],[72,74],[42,84],[16,68],[14,44]];
+    const SEEN = [[87,43],[71,44],[69,27],[55,43],[41,44],[39,27],[26,43],
+      [15,44],[18,73],[41,92],[71,89],[87,67]];
+    const AR = {
+      "ا": [[[56,6],[52,50],[50,92]]],
+      "ب": [BOWL, [[48,96],[53,100]]],
+      "ح": [[[84,30],[50,24],[32,44],[72,50],[70,76],[44,92],[18,78]]],
+      "ر": [[[76,38],[58,72],[32,94],[14,84]]],
+      "س": [SEEN],
+      "ع": [[[71,25],[45,20],[35,39],[55,51],[75,57],[69,80],[45,93],[19,83]]],
+      "ف": [arc(58,34,16,14), [[74,44],[68,72],[42,84],[18,68],[12,44]],
+            [[54,8],[59,12]]],
+      "ق": [arc(55,32,15,13), [[80,42],[76,76],[50,94],[24,84],[16,56]],
+            [[40,8],[45,12]], [[66,8],[71,12]]],
+      "ل": [[[56,6],[50,68],[34,90],[74,90],[86,64]]],
+      "م": [arc(58,30,16,14), [[52,42],[48,82],[34,94],[18,86]]],
+      "ء": [[[30,26],[48,10],[68,18],[54,34],[72,34],[56,52],[38,66]]],
+    };
+    const drawWord = word => {
+      const chars = [...word], out = [];
+      chars.forEach((ch, i) => {
+        const ox = (chars.length - 1 - i) * 105;
+        for (const pts of AR[ch])
+          out.push(stroke(pts.map(([x, y]) => [ox + x * 0.9, y * 0.9])));
+      });
+      return out;
+    };
+    for (const w of ["رسم", "فرع", "ملح", "ربع",
+                     "ارسم", "فرق", "ملء", "مربع"])
+      assert.strictEqual(H.recognizeArabicWord(drawWord(w)).text, w,
+        `${w} got ${H.recognizeArabicWord(drawWord(w)).text} ` +
+        `raw ${H.recognizeArabicWord(drawWord(w)).rawText}`);
+  });
   await checkAsync("arabic partially connected into non-joining letters and tight spacing", async () => {
     /* خط قاعدة يصل الحرف السابق بحرف لا يتصل بما بعده (ا/د/ر/ة) فقط،
        وبقية الحروف منفصلة بأشكال معزولة؛ التجميع كان يدمج الحرفين
