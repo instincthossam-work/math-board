@@ -77,6 +77,8 @@ export interface TeachBoardApi {
   // Import / export
   pickFiles(kind: 'image' | 'pdf' | 'library'): Promise<PickedFile[]>
   saveExport(args: { bytes: Uint8Array; defaultName: string; filters: FileFilter[] }): Promise<string | null>
+  /** Browser-only recording download, avoiding a second full copy of a large video. */
+  saveRecordingBlob?(blob: Blob, defaultName: string): Promise<string | null>
   saveExportMany(args: { files: { name: string; bytes: Uint8Array }[] }): Promise<string | null>
   printPages(args: { pages: PrintPage[]; title: string }): Promise<boolean>
   showItemInFolder(path: string): void

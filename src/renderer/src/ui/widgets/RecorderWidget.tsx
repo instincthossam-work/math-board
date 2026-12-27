@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { pendingRecording, type PendingRecordingData } from '../../core/pendingRecording'
 import { AlarmClock, Blocks, Calculator, ChartColumn, ChartPie, Circle, Pause, Play, Save, Scale, Shuffle, Square, Timer, Trash2, Video, VideoOff } from 'lucide-react'
 import {
   classifyRecordError,
@@ -908,24 +909,21 @@ function savePrefs(prefs: RecorderPrefs): void {
   }
 }
 
-interface RecordingResult {
-  blob: Blob
+interface RecordingResult extends PendingRecordingData {
   url: string
-  extension: string
-  mode: RecordMode
-  durationMs: number
 }
 
 /** Ask where to save and write the file; safe to call after unmount. */
-async function saveRecording(blob: Blob, extension: string): Promise<boolean> {
+async function saveRecording(blob: Blob, extension: string, fileName = recordingFileName(useDoc.getState().doc.title, new Date(), extension)): Promise<boolean> {
   try {
-    const bytes = new Uint8Array(await blob.arrayBuffer())
-    const path = await api.saveExport({
-      bytes,
-      defaultName: recordingFileName(useDoc.getState().doc.title, new Date(), extension),
-      filters: [{ name: tNow('recorder.filterName'), extensions: [extension] }]
-    })
-    if (path) useUi.getState().toast(tNow('recorder.saved'), 'success')
+    const path = api.saveRecordingBlob
+      ? await api.saveRecordingBlob(blob, fileName)
+      : await api.saveExport({
+          bytes: new Uint8Array(await blob.arrayBuffer()),
+          defaultName: fileName,
+          filters: [{ name: tNow('recorder.filterName'), extensions: [extension] }]
+        })
+    if (path) useUi.getState().toast(tNow(api.isWeb ? 'web.recordingDownloadStarted' : 'recorder.saved'), 'success')
     return path !== null
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
@@ -957,6 +955,8 @@ export function RecorderWidget() {
   const [elapsedMs, setElapsedMs] = useState(0)
   const [bytes, setBytes] = useState(0)
   const [result, setResult] = useState<RecordingResult | null>(null)
+  const pending = useSyncExternalStore(pendingRecording.subscribe, pendingRecording.getSnapshot)
+  const webTokenRef = useRef<symbol | null>(null)
   const [pipPrefs, setPipPrefs] = useState<PipPrefs>(loadPipPrefs)
   const [cameraLive, setCameraLive] = useState(() => feedIsLive(cameraChannel.last))
   const [timerPrefs, setTimerPrefs] = useState<TimerOverlayPrefs>(loadTimerPrefs)
@@ -1250,8 +1250,21 @@ export function RecorderWidget() {
     setResult(null)
   }, [])
 
+  // If the widget was dismissed while finishing (or a previous download failed),
+  // reopening it restores the original pending Blob. Preview URLs are per mount.
+  useEffect(() => {
+    if (!api.isWeb || !pending.result || resultRef.current || !['idle','done'].includes(statusRef.current)) return
+    const next = { ...pending.result, url: URL.createObjectURL(pending.result.blob) }
+    resultRef.current = next
+    setResult(next)
+    setElapsedMs(next.durationMs)
+    setBytes(next.blob.size)
+    setStatusBoth('done')
+  }, [pending.result, setStatusBoth])
+
   /** Recorder finished: assemble the blob, release hardware, present/save. */
   const finalize = useCallback(() => {
+    if (!recorderRef.current) return // onerror and onstop may both arrive
     const format = formatRef.current
     const blob = new Blob(chunksRef.current, { type: format?.mimeType.split(';')[0] ?? 'video/webm' })
     chunksRef.current = []
@@ -1260,22 +1273,22 @@ export function RecorderWidget() {
     const durationMs = clockElapsed(clockRef.current, performance.now())
     clockRef.current = EMPTY_CLOCK
     if (blob.size === 0) {
+      if (api.isWeb) pendingRecording.abort(webTokenRef.current)
       setError('unknown')
       setStatusBoth('error')
       return
     }
+    const extension = format?.extension ?? 'webm'
+    const data: PendingRecordingData = { blob, extension, mode: modeRef.current, durationMs,
+      fileName: recordingFileName(useDoc.getState().doc.title, new Date(), extension) }
+    if (api.isWeb) pendingRecording.complete(webTokenRef.current, data)
     if (autoSaveRef.current) {
       autoSaveRef.current = false
-      void saveRecording(blob, format?.extension ?? 'webm')
+      if (api.isWeb) useUi.getState().toast(tNow('web.recordingRetained'), 'info')
+      else void saveRecording(blob, extension, data.fileName)
       return
     }
-    const next: RecordingResult = {
-      blob,
-      url: URL.createObjectURL(blob),
-      extension: format?.extension ?? 'webm',
-      mode: modeRef.current,
-      durationMs
-    }
+    const next: RecordingResult = { ...data, url: URL.createObjectURL(blob) }
     resultRef.current = next
     savedRef.current = false
     setResult(next)
@@ -1290,6 +1303,7 @@ export function RecorderWidget() {
     const recorder = recorderRef.current
     if (!recorder || (statusRef.current !== 'recording' && statusRef.current !== 'paused')) return
     transition('stop')
+    if (api.isWeb) pendingRecording.finishing(webTokenRef.current)
     try {
       recorder.stop()
     } catch {
@@ -1311,6 +1325,11 @@ export function RecorderWidget() {
 
   const start = useCallback(async () => {
     if (!['idle', 'done', 'error'].includes(statusRef.current)) return
+    if (api.isWeb) {
+      const token = pendingRecording.begin()
+      if (!token) return // never overwrite an unsaved or finishing video
+      webTokenRef.current = token
+    }
     const mode = prefs.mode
     modeRef.current = mode
     clearResult()
@@ -1324,6 +1343,7 @@ export function RecorderWidget() {
     const generation = ++generationRef.current
 
     const fail = (kind: RecordErrorKind) => {
+      if (api.isWeb) pendingRecording.abort(webTokenRef.current)
       stopTracks()
       recorderRef.current = null
       setError(kind)
@@ -1591,7 +1611,7 @@ export function RecorderWidget() {
       setElapsedMs(clockElapsed(clockRef.current, performance.now()))
       if (statusRef.current === 'recording') checkLimits()
     }, 250)
-    recorder.start(1000)
+    try { recorder.start(1000) } catch (err) { return fail(classifyRecordError(err)) }
     transition('started')
   }, [prefs.mode, clearResult, transition, stopTracks, setStatusBoth, checkLimits, finalize, stop])
 
@@ -1599,6 +1619,7 @@ export function RecorderWidget() {
   // renderer's ResizeObserver to update the stage, without starting media
   // from anything other than the explicit Start/Again button.
   const queueStart = () => {
+    if (api.isWeb && pendingRecording.getSnapshot().phase !== 'idle') return
     setShowSetup(false)
     setPendingStart(true)
   }
@@ -1608,14 +1629,20 @@ export function RecorderWidget() {
     const first = requestAnimationFrame(() => {
       second = requestAnimationFrame(() => {
         setPendingStart(false)
-        void start()
+        void start().catch(err => {
+          if (api.isWeb) pendingRecording.abort(webTokenRef.current)
+          stopTracks()
+          recorderRef.current = null
+          setError(classifyRecordError(err))
+          setStatusBoth('error')
+        })
       })
     })
     return () => {
       cancelAnimationFrame(first)
       cancelAnimationFrame(second)
     }
-  }, [pendingStart, start])
+  }, [pendingStart, start, stopTracks, setStatusBoth])
 
   const pause = useCallback(() => {
     if (statusRef.current !== 'recording') return
@@ -1640,6 +1667,10 @@ export function RecorderWidget() {
   }, [transition])
 
   const discard = useCallback(() => {
+    if (api.isWeb) {
+      const held = pendingRecording.getSnapshot().result
+      if (held && !pendingRecording.discard(held)) return
+    }
     clearResult()
     setElapsedMs(0)
     setBytes(0)
@@ -1654,8 +1685,14 @@ export function RecorderWidget() {
     return () => {
       generationRef.current++
       const recorder = recorderRef.current
-      if (recorder && (statusRef.current === 'recording' || statusRef.current === 'paused')) {
+      if (api.isWeb && statusRef.current === 'starting' && !recorder) pendingRecording.abort(webTokenRef.current)
+      if (api.isWeb && recorder && statusRef.current === 'stopping') {
         autoSaveRef.current = true
+        pendingRecording.finishing(webTokenRef.current)
+        stopTracks()
+      } else if (recorder && (statusRef.current === 'recording' || statusRef.current === 'paused')) {
+        autoSaveRef.current = true
+        if (api.isWeb) pendingRecording.finishing(webTokenRef.current)
         try {
           recorder.stop()
         } catch {
@@ -1665,7 +1702,9 @@ export function RecorderWidget() {
         cancelAnimationFrame(rafRef.current)
         if (tickRef.current) clearInterval(tickRef.current)
       } else if (resultRef.current && !savedRef.current) {
-        void saveRecording(resultRef.current.blob, resultRef.current.extension)
+        if (api.isWeb) {
+          if (pendingRecording.hasUnsaved()) useUi.getState().toast(tNow('web.recordingRetained'), 'info')
+        } else void saveRecording(resultRef.current.blob, resultRef.current.extension, resultRef.current.fileName)
         URL.revokeObjectURL(resultRef.current.url)
         resultRef.current = null
       } else {
@@ -1676,7 +1715,8 @@ export function RecorderWidget() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const busy = pendingStart || status === 'starting' || status === 'recording' || status === 'paused' || status === 'stopping'
+  const webAwaiting = api.isWeb && status === 'idle' && pending.phase !== 'idle' && !pending.result
+  const busy = pendingStart || webAwaiting || status === 'starting' || status === 'recording' || status === 'paused' || status === 'stopping'
   const board = renderChannel.last
   const estimate = formatBytes(estimatedBytesPerMinute(prefs.mode, board?.width ?? 1920, board?.height ?? 1080) * 10)
 
@@ -2119,7 +2159,7 @@ export function RecorderWidget() {
         </div>
       )}
       {status === 'starting' && <p className="recorder__note">{t('recorder.starting')}</p>}
-      {status === 'stopping' && <p className="recorder__note">{t('recorder.stopping')}</p>}
+      {(status === 'stopping' || webAwaiting) && <p className="recorder__note">{t('recorder.stopping')}</p>}
       {status === 'error' && (
         <p className="recorder__error" role="alert">
           {t(`recorder.error.${error}`)}
@@ -2130,6 +2170,7 @@ export function RecorderWidget() {
           <p className="recorder__note">
             {t('recorder.ready', { time: formatDuration(result.durationMs), size: formatBytes(result.blob.size) })}
           </p>
+          {api.isWeb && pending.result && <p className="recorder__hint">{t(pending.downloadInitiated ? 'web.recordingDownloadedHint' : 'web.recordingPendingHint')}</p>}
           {result.mode === 'audio' ? (
             <audio className="recorder__preview" src={result.url} controls aria-label={t('recorder.previewLabel')} />
           ) : (
@@ -2140,7 +2181,7 @@ export function RecorderWidget() {
 
       <div className="recorder__controls">
         {(status === 'idle' || status === 'error') && (
-          <Button small disabled={pendingStart} onClick={queueStart}>
+          <Button small disabled={pendingStart || webAwaiting || (api.isWeb && pending.phase !== 'idle')} onClick={queueStart}>
             <Circle size={13} fill="currentColor" /> {t('recorder.start')}
           </Button>
         )}
@@ -2163,20 +2204,28 @@ export function RecorderWidget() {
           <>
             <Button
               small
-              onClick={() =>
-                void saveRecording(result.blob, result.extension).then((saved) => {
-                  if (saved) savedRef.current = true
-                })
-              }
+              disabled={api.isWeb && pending.saving}
+              onClick={() => {
+                const held = api.isWeb ? pendingRecording.getSnapshot().result : null
+                const save = held && held.blob === result.blob
+                  ? pendingRecording.save(held, data => saveRecording(data.blob, data.extension, data.fileName))
+                  : saveRecording(result.blob, result.extension, result.fileName)
+                void save.then(saved => { if (saved) savedRef.current = true })
+              }}
             >
               <Save size={14} /> {t('recorder.save')}
             </Button>
-            <Button small onClick={discard}>
+            <Button small disabled={api.isWeb && pending.saving} onClick={discard}>
               <Trash2 size={14} /> {t('recorder.discard')}
             </Button>
             <Button
               small
+              disabled={api.isWeb && (pending.saving || (pending.phase !== 'idle' && !pending.downloadInitiated))}
               onClick={() => {
+                if (api.isWeb) {
+                  const held = pendingRecording.getSnapshot()
+                  if (held.result && (!held.downloadInitiated || !pendingRecording.discard(held.result))) return
+                }
                 clearResult()
                 setStatusBoth('idle')
                 queueStart()
@@ -2188,7 +2237,7 @@ export function RecorderWidget() {
         )}
       </div>
 
-      <p className="recorder__hint" hidden={!showSetup}>{t('recorder.hint')}</p>
+      <p className="recorder__hint" hidden={!showSetup}>{t(api.isWeb ? 'web.recordingHint' : 'recorder.hint')}</p>
       <p className="recorder__hint" hidden={!showSetup}>{t('recorder.estimate', { size: estimate })}</p>
     </div>
   )

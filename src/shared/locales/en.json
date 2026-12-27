@@ -1036,5 +1036,10 @@
   "web.savedLocal": "Saved “{name}” in this browser",
   "web.saveLocalFailed": "Could not save in this browser: {error}. Download an editable lesson from the File menu to keep a copy.",
   "web.downloadStarted": "Editable lesson download started: {name}",
-  "web.downloadFailed": "Could not download editable lesson: {error}"
+  "web.downloadFailed": "Could not download editable lesson: {error}",
+  "web.recordingDownloadStarted": "Recording download started. Check your browser downloads.",
+  "web.recordingRetained": "Recording retained in this tab. Reopen Recorder to download or discard it.",
+  "web.recordingPendingHint": "Download this recording or explicitly discard it before starting another. It is kept in this tab only.",
+  "web.recordingHint": "Nothing is recorded until Start. Only the board and explicitly enabled overlays are captured. Closing the panel stops recording and retains it in this tab; reopen Recorder to download.",
+  "web.recordingDownloadedHint": "Download started. Check your downloads; this recording is still available until you discard it or start a new recording."
 }

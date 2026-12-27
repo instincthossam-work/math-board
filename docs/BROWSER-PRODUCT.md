@@ -48,3 +48,14 @@ The browser-only backup command is separate from local Save/Save As, retains the
 node tests/standalone/browser-backup-contract.test.mjs
 PLAYWRIGHT_CHROMIUM_EXECUTABLE=/path/to/chromium python3 tests/standalone/browser-editable-backup-smoke.py
 ```
+
+## Recording retention candidate
+
+The browser recorder now starts a native browser download from its existing Blob instead of copying the recording through the general 256 MiB lesson/image exporter. The recorder's 1 GiB stop threshold and 80% warning remain, and a final media chunk beyond that threshold is not refused by export. The general file-size limit is unchanged. Browser download initiation does not prove a file was committed to disk: the result remains available in the tab after an attempted download, including across recorder-panel dismissal. Reopen Recorder to retry; discard or explicitly start a new recording after download initiation to replace it. Closing an active recorder finishes capture and retains the result without requesting another permission or starting an automatic download. Beforeunload warns for an unfinished or not-yet-downloaded recording. Browser tab memory is not permanent backup storage. The original Electron save dialog/export remains in place.
+
+The actual bridge/pending-state contract passed with a logical >1 GiB Blob (tiny synthetic bytes, no full allocation), failed click, retry, rapid/deduplicated save, dismiss/resubscribe, explicit discard and unchanged 256 MiB general export limit. A real-browser recording/dismiss/reopen/download scenario is authored but not yet run; the live review has not been replaced.
+
+```sh
+node tests/standalone/browser-recording-contract.test.mjs
+PLAYWRIGHT_CHROMIUM_EXECUTABLE=/path/to/chromium python3 tests/standalone/browser-recording-retention-smoke.py
+```

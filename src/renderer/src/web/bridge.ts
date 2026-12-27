@@ -4,6 +4,7 @@ import { zipSync } from 'fflate'
 import { COMMANDS } from '../../../shared/commands'
 import { APP, type MenuState, type OpenedFile, type PickedFile, type RecentFile, type RecoveryEntry, type TeachBoardApi, type UnsavedChoice } from '../../../shared/ipc'
 import { translate } from '../../../shared/i18n'
+import { pendingRecording } from '../core/pendingRecording'
 
 const DB = 'teachboard-web-v1'
 const STORE = 'data'
@@ -74,14 +75,17 @@ function mimeFor(name: string): string {
 }
 function download(bytes: Uint8Array, name: string) {
   const file = nameOnly(name)
-  const url = URL.createObjectURL(new Blob([copy(bytes)], { type: mimeFor(file) }))
+  downloadBlob(new Blob([copy(bytes)], { type: mimeFor(file) }), file)
+}
+function downloadBlob(blob: Blob, name: string) {
+  const file = nameOnly(name)
+  const url = URL.createObjectURL(blob)
   const anchor = document.createElement('a')
   anchor.href = url
   anchor.download = file
   anchor.hidden = true
   document.body.append(anchor)
-  anchor.click()
-  anchor.remove()
+  try { anchor.click() } catch (err) { URL.revokeObjectURL(url); throw err } finally { anchor.remove() }
   // Browser download is asynchronous. Never revoke the object URL early.
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
@@ -268,6 +272,15 @@ export function createWebBridge(): TeachBoardApi {
       return Promise.all(files.slice(0,50).map(ingest))
     },
     async saveExport({bytes,defaultName}) {validateBytes(bytes);download(bytes,defaultName);return nameOnly(defaultName)},
+    async saveRecordingBlob(blob, defaultName) {
+      if (!(blob instanceof Blob) || !blob.size) throw new Error('Invalid recording')
+      const name = nameOnly(defaultName)
+      if (!/\.(webm|mp4|ogg|wav|mp3|m4a)$/i.test(name)) throw new Error('Invalid recording format')
+      // The recorder already stops at its memory threshold. A final chunk can
+      // cross that threshold; do not reject the only captured recording or copy it.
+      downloadBlob(blob, name)
+      return name
+    },
     async saveExportMany({files}) {
       const archive: Record<string, Uint8Array> = Object.create(null)
       let total=0
@@ -325,6 +338,6 @@ export function createWebBridge(): TeachBoardApi {
     onFullScreenChanged(cb) {fullscreen.add(cb);return()=>fullscreen.delete(cb)}
   }
   document.addEventListener('fullscreenchange',()=>fullscreen.forEach(cb=>cb(Boolean(document.fullscreenElement))))
-  window.addEventListener('beforeunload',(e)=>{if(dirty){e.preventDefault();e.returnValue=''}})
+  window.addEventListener('beforeunload',(e)=>{if(dirty || pendingRecording.hasUnsaved()){e.preventDefault();e.returnValue=''}})
   return api
 }
