@@ -2420,6 +2420,57 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
       if ([...w].every(c => AR[c]))
         assert.strictEqual(H.recognizeArabicWord(drawSmallHamzaWord(w)).rawText.includes("ء"), false);
   });
+  await checkAsync("arabic deep-tail standalone hamza ء vs م/ع/ح", async () => {
+    /* ء بذيل عميق نازل قطريًا من خطافها كانت تُقرأ م (رأس م وذيلها
+       الوسطي يشبهانها بعد تطبيع الحجم)، منفردة وصغيرة داخل كلمة */
+    const arc = (cx, cy, rx, ry) => Array.from({ length: 21 }, (_, i) => {
+      const a = -Math.PI / 2 + i / 20 * Math.PI * 2;
+      return [cx + Math.cos(a) * rx, cy + Math.sin(a) * ry]; });
+    const BOWL = [[86,46],[72,74],[42,84],[16,68],[14,44]];
+    const SEEN = [[87,43],[71,44],[69,27],[55,43],[41,44],[39,27],[26,43],
+      [15,44],[18,73],[41,92],[71,89],[87,67]];
+    const DEEP = [[33,23],[51,12],[65,15],[51,31],[69,31],[49,55],[31,77]];
+    const AR = {
+      "ش": [SEEN, [[50,8],[54,12]], [[34,20],[38,24]], [[66,20],[70,24]]],
+      "ي": [BOWL, [[38,94],[42,98]], [[62,94],[66,98]]],
+      "م": [arc(58,30,16,14), [[52,42],[48,82],[34,94],[18,86]]],
+      "ل": [[[56,6],[50,68],[34,90],[74,90],[86,64]]],
+      "س": [SEEN], "ا": [[[56,6],[52,50],[50,92]]],
+      "ج": [[[82,28],[48,22],[30,42],[74,48],[72,78],[42,94],[16,80]],
+            [[46,64],[51,68]]],
+      "ز": [[[76,38],[58,72],[32,94],[14,84]], [[52,16],[57,20]]],
+      "ع": [[[71,25],[45,20],[35,39],[55,51],[75,57],[69,80],[45,93],[19,83]]],
+      "ح": [[[84,30],[50,24],[32,44],[72,50],[70,76],[44,92],[18,78]]],
+    };
+    const size = 90;
+    for (const sc of [0.4, 0.5, 0.65])
+      assert.strictEqual(H.recognizeArabicWord([stroke(DEEP.map(([x, y]) =>
+        [size * (0.5 - sc / 2) + x / 100 * size * sc,
+         size * 0.92 - size * sc + y / 100 * size * sc]))]).text, "ء",
+        `deep ء at ${sc}`);
+    const drawDeepWord = (word, sc) => {
+      const step = size * 1.167, out = [];
+      [...word].forEach((ch, i) => {
+        const ox = ([...word].length - 1 - i) * step;
+        if (ch === "ء") out.push(stroke(DEEP.map(([x, y]) =>
+          [ox + size * (0.5 - sc / 2) + x / 100 * size * sc,
+           size * 0.92 - size * sc + y / 100 * size * sc])));
+        else for (const pts of AR[ch]) out.push(stroke(pts.map(([x, y]) =>
+          [ox + x / 100 * size, y / 100 * size])));
+      });
+      return out;
+    };
+    for (const w of ["شيء", "ملء", "مساء", "جزء"])
+      for (const sc of [0.45, 0.55])
+        assert.strictEqual(H.recognizeArabicWord(drawDeepWord(w, sc)).text, w,
+          `${w} deep at ${sc} got ${H.recognizeArabicWord(drawDeepWord(w, sc)).text}`);
+    /* حرّاس: م/ع/ح كاملة الارتفاع لا تُسرق لء، وكلمة بلا ء خامتها بلا ء */
+    for (const ch of ["م", "ع", "ح"])
+      assert.strictEqual(H.recognizeArabicWord(AR[ch].map(pts =>
+        stroke(pts.map(([x, y]) => [x * 0.9, y * 0.9])))).text, ch, `guard ${ch}`);
+    assert.strictEqual(H.recognizeArabicWord(drawDeepWord("مساء", 0.45))
+      .rawText.includes("م"), true);
+  });
   await checkAsync("arabic partially connected into non-joining letters and tight spacing", async () => {
     /* خط قاعدة يصل الحرف السابق بحرف لا يتصل بما بعده (ا/د/ر/ة) فقط،
        وبقية الحروف منفصلة بأشكال معزولة؛ التجميع كان يدمج الحرفين
