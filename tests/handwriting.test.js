@@ -2324,5 +2324,51 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
       if (AR[[...w][0]] && [...w].every(c => AR[c]))
         assert.notStrictEqual(H.recognizeArabicWord(drawWord(w)).rawText.includes("أ"), true);
   });
+  await checkAsync("arabic standalone hamza ء in math words", async () => {
+    const arcT = (cx, cy, rx, ry) => Array.from({ length: 21 }, (_, i) => {
+      const a = -Math.PI / 2 + i / 20 * Math.PI * 2;
+      return [cx + Math.cos(a) * rx, cy + Math.sin(a) * ry]; });
+    const BOWL = [[86,46],[72,74],[42,84],[16,68],[14,44]];
+    const SEEN = [[87,43],[71,44],[69,27],[55,43],[41,44],[39,27],[26,43],
+      [15,44],[18,73],[41,92],[71,89],[87,67]];
+    const AR = {
+      "ء": [[[30,26],[48,10],[68,18],[54,34],[72,34],[56,52],[38,66]]],
+      "ش": [SEEN, [[50,8],[54,12]], [[34,20],[38,24]], [[66,20],[70,24]]],
+      "ي": [BOWL, [[38,94],[42,98]], [[62,94],[66,98]]],
+      "إ": [[[54,6],[52,38],[50,68]], [[36,84],[50,72],[64,78],[52,90],[68,90]]],
+      "ح": [[[84,30],[50,24],[32,44],[72,50],[70,76],[44,92],[18,78]]],
+      "ص": [[[72,34],[44,29],[30,45],[46,59],[73,55],[86,71],[60,93],[24,90],[12,74]]],
+      "ا": [[[56,6],[52,50],[50,92]]],
+      "ج": [[[82,28],[48,22],[30,42],[74,48],[72,78],[42,94],[16,80]],
+            [[46,64],[51,68]]],
+      "ز": [[[76,38],[58,72],[32,94],[14,84]], [[52,16],[57,20]]],
+      "ب": [BOWL, [[48,96],[53,100]]],
+      "ت": [BOWL, [[38,22],[42,26]], [[62,22],[66,26]]],
+      "د": [[[72,24],[42,34],[28,62],[36,84],[86,84]]],
+      "ض": [[[72,34],[44,29],[30,45],[46,59],[73,55],[86,71],[60,93],[24,90],[12,74]],
+            [[52,12],[57,16]]],
+      "و": [arcT(62,32,15,13), [[64,44],[78,68],[52,90],[22,80]]],
+      "ع": [[[71,25],[45,20],[35,39],[55,51],[75,57],[69,80],[45,93],[19,83]]],
+      "م": [arcT(58,30,16,14), [[52,42],[48,82],[34,94],[18,86]]],
+      "ك": [[[36,6],[34,90],[86,90]], [[68,34],[46,54],[72,70]]],
+      "س": [SEEN],
+    };
+    const drawWord = word => {
+      const chars = [...word], out = [];
+      chars.forEach((ch, i) => {
+        const ox = (chars.length - 1 - i) * 105;
+        for (const pts of AR[ch])
+          out.push(stroke(pts.map(([x, y]) => [ox + x * 0.9, y * 0.9])));
+      });
+      return out;
+    };
+    for (const w of ["شيء", "إحصاء", "جزء", "ابتداء", "ضوء", "عبء"])
+      assert.strictEqual(H.recognizeArabicWord(drawWord(w)).text, w,
+        `${w} got ${H.recognizeArabicWord(drawWord(w)).text}`);
+    /* حرّاس: ع/ح/م بلا همزة منفردة لا تُقرأ خامتها ء */
+    for (const w of ["مجموع", "عكس"])
+      assert.strictEqual(H.recognizeArabicWord(drawWord(w)).rawText.includes("ء"), false,
+        `${w} raw ${H.recognizeArabicWord(drawWord(w)).rawText}`);
+  });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
