@@ -3232,5 +3232,57 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
         `raw ${r.rawText}`);
     }
   });
+  await checkAsync("arabic hamza hook endpoints span width, not loop mark", async () => {
+    /* خطاف ؤ تحت الاهتزاز كان يُصنَّف حلقيًا فيُحذف كضمة/سكون
+       ويُقرأ و خامًا (قياس 30×3: ؤ منفردة 84/90، مؤشر خام
+       83/90 موشر، سؤال 84/90 سوال) لأن هامش chamfer وحده
+       ينقلب؛ الفارق البنيوي أن طرفي الخطاف هما أقصى يساره
+       ويمينه فيمتد تباعدهما بعرضه كله، بينما بداية الضمة
+       منزاحة عن يسار حلقتها والسكون مغلقة الطرفين. حدّ صريح:
+       ضمة مرسومة ببداية عند أقصى اليسار وذيل عند أقصى اليمين
+       قد تبقى فتُقرأ ؤ خامًا ويعيدها القاموس في كلماته */
+    const jitteredWawHamza = [
+      [[627,130.6],[632.9,125.6],[638.2,128.1],[633.9,135.3],[642.6,133]],
+      [[637.4,149.8],[648.3,160.3],[634.8,173],[614.4,168.6],[609.4,158.4]],
+      [[635.4,136.7],[636.4,134.6],[640.1,136.6],[642.3,140.8],[642.2,144.6],
+       [641.9,146.8],[641.7,148.2],[639.2,147.8],[635,150.5],[631.6,148.3],
+       [630.6,146.1],[628.5,146.9],[628,141.7],[628.2,139],[629.9,138.9],
+       [630.3,136],[633.3,133.9]]].map(pts => stroke(pts));
+    assert.strictEqual(
+      H.recognizeArabicWord(jitteredWawHamza).rawText, "ؤ",
+      `jittered ؤ raw got ${H.recognizeArabicWord(jitteredWawHamza).rawText}`);
+    /* حرّاس: ضمة/سكون فوق و تُحذفان ويبقى الخام وتر */
+    const arcT = (cx, cy, rx, ry) => Array.from({ length: 21 }, (_, i) => {
+      const a = -Math.PI / 2 + i / 20 * Math.PI * 2;
+      return [cx + Math.cos(a) * rx, cy + Math.sin(a) * ry]; });
+    const BOWL = [[86,46],[72,74],[42,84],[16,68],[14,44]];
+    const AR = {
+      "و": [arcT(62,32,15,13), [[64,44],[78,68],[52,90],[22,80]]],
+      "ت": [BOWL, [[38,22],[42,26]], [[62,22],[66,26]]],
+      "ر": [[[76,38],[58,72],[32,94],[14,84]]],
+    };
+    const MARKS = {
+      damma: [[46,12],[40,4],[50,1],[58,6],[54,13],[66,16]],
+      sukun: Array.from({ length: 13 }, (_, k) => {
+        const t = k / 12 * Math.PI * 2;
+        return [50 + Math.cos(t) * 8, 8 + Math.sin(t) * 8]; }),
+    };
+    const drawWatar = mark => {
+      const out = [], size = 72, step = size * 1.167;
+      [..."وتر"].forEach((ch, i) => {
+        const ox = (2 - i) * step;
+        for (const pts of AR[ch])
+          out.push(stroke(pts.map(([x, y]) =>
+            [ox + x / 100 * size, y / 100 * size])));
+        if (mark && i === 0)
+          out.push(stroke(MARKS[mark].map(([x, y]) =>
+            [ox + x / 100 * size, y / 100 * size])));
+      });
+      return out;
+    };
+    for (const m of [null, "damma", "sukun"])
+      assert.strictEqual(H.recognizeArabicWord(drawWatar(m)).rawText, "وتر",
+        `وتر ${m} raw got ${H.recognizeArabicWord(drawWatar(m)).rawText}`);
+  });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });

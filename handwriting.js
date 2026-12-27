@@ -1338,9 +1338,14 @@ function clusterArabicStrokes(strokes, xGapFactor = 0.2) {
    خطاف همزة (رأس ع مفتوح بذيل أيمن): قليلة التسطّح كلها فلا يفرّقها
    صندوق الحدود، لكن شكل المسار يفرّقها — مطابقة chamfer لقوالب
    مصغّرة، أو إغلاق حلقة (نقطتان بعيدتان على المسار قريبتان مكانيًا).
-   قياس اهتزاز ±3.5%: تُحذف الضمة 94% والسكون 96%، وخطاف الهمزة
-   يُحذف خطأ 4–6% فيُقرأ و/ي خامًا ويعيده القاموس بالتطابق المطبّع
-   (ؤ→و، ئ→ي) في كلماته؛ خطاف مرسوم كحلقة مغلقة حدّ صريح للشريحة */
+   قياس اهتزاز ±3.5% (30×3): هامش chamfer وحده حذف خطاف ؤ خطأ
+   6/90 وخطاف ئ 2/90 فيُقرأ و/ي خامًا، لكن طرفي الخطاف هما أقصى
+   يساره ويمينه (تباعدهما ≥0.96 من عرضه في كل المحاولات الفاشلة،
+   وهامشها أكبر من −0.035) بينما بداية الضمة منزاحة عن يسار
+   حلقتها والسكون مغلقة الطرفين، فالعلامة بهامش حدّي وطرفين
+   ممتدين بعرضها خطاف لا يُحذف؛ المقايضة المقاسة ضمة 2/90 تبقى
+   فتُقرأ ؤ خامًا ويعيدها القاموس بالتطابق المطبّع (ؤ→و، ئ→ي)
+   في كلماته، وخطاف مرسوم كحلقة مغلقة حدّ صريح للشريحة */
 let loopMarkCache = null;
 function isLoopDiacritic(stroke) {
   const pts = normalizeStroke((stroke && stroke.points) || stroke);
@@ -1364,8 +1369,13 @@ function isLoopDiacritic(stroke) {
   };
   const margin = Math.min(chamfer(loopMarkCache.damma),
     chamfer(loopMarkCache.sukun)) - chamfer(loopMarkCache.hook);
-  if (margin < -0.005) return true;
   const w = Math.max(...pts.map(p => p.x)) - Math.min(...pts.map(p => p.x));
+  if (margin < -0.005) {
+    /* هامش حدّي وطرفان يمتدان بعرض العلامة كله: خطاف همزة لا ضمة */
+    const endSep = Math.hypot(pts[0].x - pts[pts.length - 1].x,
+      pts[0].y - pts[pts.length - 1].y);
+    return !(margin > -0.035 && w > 0 && endSep > 0.96 * w);
+  }
   if (!(w > 0)) return false;
   const cum = [0];
   for (let i = 1; i < pts.length; i++)
