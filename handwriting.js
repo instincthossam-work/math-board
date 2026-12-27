@@ -1642,6 +1642,53 @@ function recognizeArabicWord(strokes, options = {}) {
     l.char = "و"; l.distance = alt.distance;
     l.confidence = alt.confidence;
   });
+  /* ح/ع وخ/غ: جسما الحرفين متطابقان تقريبًا في مطابقة chamfer
+     (هامش الفشل 0.001..0.008) فتُقرأ طرح طرع وحبر عبر وعبر حبر
+     تحت اهتزاز ±3.5% (قياس 30×3: طرح 85/90 وحبر 86/90 وعوامل
+     87/90)؛ الفارق البنيوي أن قوس ح العلوي يمتد يمينًا أبعد من
+     عنقها حيث يعود المسار للصحن، بينما رأس ع أضيق من صحنها
+     فأقصى يمينها عند العنق/الصحن. قياسًا على جسم الضربة الأطول
+     وحده (النقطة لا تدخل): أقصى يمين القوس (فوق 0.4 من ارتفاع
+     الجسم) ناقص أقصى يمين العنق (0.35..0.6) وسيطه +0.135 من
+     عرض الجسم وأدناه +0.045 في 270 محاولة ح/خ/ج، ووسيطه -0.072
+     وأقصاه +0.048 في 180 محاولة ع/غ، ففرق يتجاوز +0.05 جسم ح
+     وفرق دون +0.02 جسم ع (بينهما منطقة رمادية لا قلب فيها)،
+     ولا يُقلب إلا وبديل الزوج قريب
+     (0.02). حدّ صريح: ع مرسومة برأس عريض كقوس ح قد تُقلب ح إن
+     كان بديلها قريبًا، وجسم بلا قوس علوي واضح يبقى على chamfer */
+  glyphs.forEach((g, i) => {
+    const l = letters[i];
+    const pair = { "ح": "ع", "ع": "ح", "خ": "غ", "غ": "خ" }[l && l.char];
+    if (!pair) return;
+    const alt = (l.alternatives || []).find(a => a.char === pair);
+    if (!alt || alt.distance > l.distance + 0.02) return;
+    const main = g.strokes.reduce((a, s) =>
+      normalizeStroke(s.points || s).length >
+        normalizeStroke(a.points || a).length ? s : a, g.strokes[0]);
+    const pts = normalizeStroke(main.points || main);
+    const mb = strokeBounds([main]);
+    if (pts.length < 4 || !mb || !(mb.width > 0) || !(mb.height > 0)) return;
+    let upperMax = -Infinity, neckMax = -Infinity;
+    const sample = (x, y) => {
+      const rx = (x - mb.minX) / mb.width, ry = (y - mb.minY) / mb.height;
+      if (ry < 0.4) upperMax = Math.max(upperMax, rx);
+      if (ry >= 0.35 && ry < 0.6) neckMax = Math.max(neckMax, rx);
+    };
+    for (let k = 0; k < pts.length - 1; k++)
+      for (let t = 0; t < 20; t++)
+        sample(pts[k].x + (pts[k + 1].x - pts[k].x) * t / 20,
+          pts[k].y + (pts[k + 1].y - pts[k].y) * t / 20);
+    sample(pts[pts.length - 1].x, pts[pts.length - 1].y);
+    if (!Number.isFinite(upperMax) || !Number.isFinite(neckMax)) return;
+    const d = upperMax - neckMax;
+    const haaBody = "حخ".includes(l.char);
+    if (haaBody ? d >= 0.02 : d <= 0.05) return;
+    l.alternatives = [{ char: l.char, distance: l.distance,
+      confidence: l.confidence },
+      ...l.alternatives.filter(a => a !== alt)];
+    l.char = pair; l.distance = alt.distance;
+    l.confidence = alt.confidence;
+  });
   /* عبارة كلمتين فأكثر بفاصل: فاصل الكلمات قفزة في مسافة مراكز
      الحروف المتجاورة عن وسيط تباعد الحروف نفسه (لا عتبة مطلقة)،
      فكلمة واحدة متباعدة الحروف بانتظام لا تُفصَل، وكل كلمة تُصحَّح
