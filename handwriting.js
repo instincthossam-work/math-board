@@ -1278,6 +1278,80 @@ function recognizeArabicWord(strokes, options = {}) {
       parts.every(p => p.bounds.width < 0.92 * g.bounds.width) ? parts : [g];
   }).sort((a, c) => (c.bounds.minX + c.bounds.maxX) -
       (a.bounds.minX + a.bounds.maxX));
+  /* تشكيل فوق الحرف أو تحته (شدة/فتحة/ضمة/كسرة/سكون/تنوين): علامة
+     صغيرة أعرض من نقطة الحرف وأقصر بكثير من جسمه، فوقه أو تحته،
+     كانت تشوّه قراءته (قسّمة→قهمة، معادِلة→معالالة لأن د والكسرة
+     تحتها تشبه لا)؛ تُحذف العلامة ويبقى الجسم وحده. حدّ صريح:
+     مدة آ وخطاف همزة أ/إ فوق ألف أو تحتها، وخطاف ؤ فوق و، وخطاف ئ
+     فوق صحن عارٍ، ونقاط الحروف (أضيق من العلامة)، وء المنفردة
+     (عنقودها أطول من علامة) لا تُحذف؛ وتشكيل قليل التسطّح (ضمة/سكون)
+     فوق جسم يحمل همزة يبقى لأنه لا يتميز عن خطافها */
+  const markRefH = glyphs.reduce((a, g) => Math.max(a, g.bounds.height), 0);
+  if (markRefH > 0 && glyphs.length) {
+    const markTop = glyphs.reduce((a, g) => Math.min(a, g.bounds.minY),
+      Infinity);
+    const tallMaxY = glyphs.filter(g => g.bounds.height > 0.5 * markRefH)
+      .map(g => g.bounds.maxY).sort((a, c) => a - c);
+    const baseline = tallMaxY.length
+      ? tallMaxY[Math.floor(tallMaxY.length / 2)] : markTop + markRefH;
+    /* طول مسار العلامة يميزها عن نقطة الحرف: النقطة ضربة قصيرة جدًا
+       ولو اتسع صندوقها بالاهتزاز، والعلامة مسارها أطول بوضوح */
+    const isMarkSize = (b, strokes) => b.width > 0.12 * markRefH &&
+      b.width < 0.55 * markRefH && b.height <= 0.26 * markRefH &&
+      strokes.reduce((a, s) =>
+        a + pathLength(normalizeStroke(s.points || s)), 0) >
+        0.22 * markRefH &&
+      /* حلقة حرف مغلقة عريضة (رأس و/م/ف/ق) ليست علامة؛ سكون حلقة
+         مغلقة أيضًا لكنها أضيق بكثير */
+      !strokes.some(s => {
+        const pts = normalizeStroke(s.points || s);
+        return pts.length > 2 && b.width > 0.3 * markRefH &&
+          Math.hypot(pts[0].x - pts[pts.length - 1].x,
+            pts[0].y - pts[pts.length - 1].y) < 0.1 * markRefH;
+      });
+    glyphs = glyphs.flatMap(g => {
+      const gb = g.bounds;
+      /* علامة لم تلتصق بحرفها فصارت عنقودًا وحده فوق السطر أو تحت
+         خط القاعدة (شدة فوق ج في مجموع كانت تُقرأ حرفًا زائدًا) */
+      if (glyphs.length > 1 && isMarkSize(gb, g.strokes) &&
+          (gb.maxY < markTop + 0.32 * markRefH ||
+           gb.minY > baseline - 0.08 * markRefH))
+        return [];
+      if (g.strokes.length < 2) return [g];
+      const kept = g.strokes.filter(s => {
+        const b = strokeBounds([s]);
+        if (!b || !isMarkSize(b, [s])) return true;
+        const rest = g.strokes.filter(o => o !== s);
+        const rb = strokeBounds(rest);
+        if (!rb) return true;
+        const above = b.maxY < rb.minY + 0.3 * rb.height;
+        const below = b.minY > rb.maxY - 0.15 * rb.height;
+        if (!above && !below) return true;
+        /* جسم ألف وحده: العلامة فوقه مدة آ أو همزة أ/إ لا تشكيل */
+        if (rest.length === 1 && rb.width < 0.18 * markRefH &&
+            rb.height > 0.55 * markRefH) return true;
+        /* علامة قليلة التسطّح (نسبة عرضها لارتفاعها صغيرة: خطاف همزة
+           ولو صغيرًا، أو ضمة/سكون) فوق جسم يحمل همزة (صحن عارٍ ئ أو
+           جسم مقوّس بذيل و/م/ب/ن) لا تُحذف، فلا تتميز عن خطاف الهمزة؛
+           الشدة والفتحة أعرض بكثير من ارتفاعهما فتُحذفان فوقها */
+        if (b.width < 2.2 * Math.max(b.height, 1)) {
+          const bareBowl = rest.length === 1 &&
+            rb.width > 0.5 * markRefH && rb.width > 1.35 * rb.height;
+          const arcTail = rest.length === 2 &&
+            rb.width > 0.5 * markRefH && rb.height > 0.5 * markRefH &&
+            rb.height < 0.95 * markRefH &&
+            rest.every(o => {
+              const ob = strokeBounds([o]);
+              return ob && ob.height < 0.65 * markRefH;
+            });
+          if (bareBowl || arcTail) return true;
+        }
+        return false;
+      });
+      return kept.length === g.strokes.length ? [g]
+        : [{ strokes: kept, bounds: strokeBounds(kept) }];
+    });
+  }
   /* ء المنفردة تُرسم فعليًا صغيرة (~45% من الحرف)؛ عتبة الحجم المطلقة
      (18) كانت تقرأها ؟ عند حجم كتابة صغير فتضيع الكلمة، فالعتبة هنا
      نسبية لارتفاع الكلمة لا مطلقة — داخل مسار الكلمة العربية فقط،
@@ -1349,12 +1423,13 @@ function recognizeArabicWord(strokes, options = {}) {
     distance, alternatives, engine: "local-arabic-letters", isMock: false,
     note: "تعرّف محلي على كلمة أو عبارة عربية مرسومة حرفًا حرفًا منفصلًا " +
       "أو بتباعد ضيق، أو موصولة جزئيًا بخط قاعدة إلى حروف لا تتصل بما " +
-      "بعدها (ا/د/ر/و/ز/ة)، ولام-ألف مدمجة (لا/ثلاثة)، وفاصل كلمات أوسع " +
+      "بعدها (ا/د/ر/و/ز/ة)، ولام-ألف مدمجة (لا/ثلاثة)، وتشكيل فوق " +
+      "الحرف أو تحته (قسّمة/معادِلة)، وفاصل كلمات أوسع " +
       "بوضوح من تباعد الحروف فقط؛ " +
       "الكتابة المتصلة كاملة تحتاج معرّف متصفح أو تصحيحًا يدويًا في المعاينة." };
 }
 const LOCAL_NOTE = "تعرّف محلي على الأرقام والرموز الرياضية والكسور والأسس " +
-  "والأدلة السفلية والجذور المرسومة وأدلتها (³√) والقيمة المطلقة |x| وعلاقات المتباينات ≤/≥/≠ والمضروب 5! والمتغيرين n وa وحرف الدالة f ومتغير الزمن t وعدد أويلر e وزاوية θ وثابت k وميل m ومقطع b ونصف قطر r وتفاضل d ومتغير s ومتغير z ودالة g ووحدة i التخيلية وحرف j ونسبة x:y وحرفي c وo وحروف l وp وq وh وu وv وw (n! وa^2 وf(t) وe^x وθ=30 وk=3 وy=mx+b وπr^2 وdy/dx وs=5 وz=2 وy=g(x) وi^2=-1 وsin(x) وcos(x) وtan(x) وcot(x) وsec(x) وcsc(x) وsinh(x) وcosh(x) وtanh(x) وasinh(x) وacosh(x) وatanh(x) وsech(x) وcsch(x) وcoth(x) وasech(x) وacsch(x) وacoth(x) وcbrt(x) وlog(x) وlim_(x→0) وlim_(x→∞) وx^∞ و∞^2 وln(x) مع تصحيح قراءات قريبة داخل كلمة الدالة قبل القوس وp(x) وq(x) وh(x) وu+v وv=5 وw=2) وكلمة أو عبارة عربية مرسومة حرفًا حرفًا منفصلًا أو بتباعد ضيق أو موصولة جزئيًا بخط قاعدة إلى حروف لا تتصل بما بعدها (ا/د/ر/و/ز/ة) بهمزاتها أ/إ/آ/ؤ/ئ/ء (ولو صغيرة الحجم) وى ولام-ألف مدمجة (ثلاثة/لانهاية) وفاصل كلمات أوسع بوضوح من تباعد الحروف (مجموع/قاعدة/إحصاء/طول ضلع) فقط، بلا إنترنت؛ الكتابة العربية المتصلة كاملة تحتاج تصحيحًا يدويًا في المعاينة أو معرّف متصفح.";
+  "والأدلة السفلية والجذور المرسومة وأدلتها (³√) والقيمة المطلقة |x| وعلاقات المتباينات ≤/≥/≠ والمضروب 5! والمتغيرين n وa وحرف الدالة f ومتغير الزمن t وعدد أويلر e وزاوية θ وثابت k وميل m ومقطع b ونصف قطر r وتفاضل d ومتغير s ومتغير z ودالة g ووحدة i التخيلية وحرف j ونسبة x:y وحرفي c وo وحروف l وp وq وh وu وv وw (n! وa^2 وf(t) وe^x وθ=30 وk=3 وy=mx+b وπr^2 وdy/dx وs=5 وz=2 وy=g(x) وi^2=-1 وsin(x) وcos(x) وtan(x) وcot(x) وsec(x) وcsc(x) وsinh(x) وcosh(x) وtanh(x) وasinh(x) وacosh(x) وatanh(x) وsech(x) وcsch(x) وcoth(x) وasech(x) وacsch(x) وacoth(x) وcbrt(x) وlog(x) وlim_(x→0) وlim_(x→∞) وx^∞ و∞^2 وln(x) مع تصحيح قراءات قريبة داخل كلمة الدالة قبل القوس وp(x) وq(x) وh(x) وu+v وv=5 وw=2) وكلمة أو عبارة عربية مرسومة حرفًا حرفًا منفصلًا أو بتباعد ضيق أو موصولة جزئيًا بخط قاعدة إلى حروف لا تتصل بما بعدها (ا/د/ر/و/ز/ة) بهمزاتها أ/إ/آ/ؤ/ئ/ء (ولو صغيرة الحجم) وى ولام-ألف مدمجة (ثلاثة/لانهاية) وتشكيل فوق الحرف أو تحته (قسّمة/معادِلة) وفاصل كلمات أوسع بوضوح من تباعد الحروف (مجموع/قاعدة/إحصاء/طول ضلع) فقط، بلا إنترنت؛ الكتابة العربية المتصلة كاملة تحتاج تصحيحًا يدويًا في المعاينة أو معرّف متصفح.";
 
 /* ضربات جهة واحدة من خط كسر: بذرة قريبة من الخط ثم توسّع عنقودي بعيدًا عنه
    (يضم أجزاء الرمز الواحد كشرطة + الأفقية وسالب البسط) */

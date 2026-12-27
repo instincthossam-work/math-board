@@ -2559,6 +2559,49 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     for (const w of ["كسر", "آحاد", "إذن", "لا", "ثلاثة"])
       assert.strictEqual(H.recognizeArabicWord(drawPartial(w, [], 1.167)).text, w,
         `${w} lamalef guard got ${H.recognizeArabicWord(drawPartial(w, [], 1.167)).text}`);
+    /* تشكيل فوق/تحت الحرف (شدة/فتحة/ضمة/كسرة/سكون/تنوين): علامة
+       صغيرة مسطحة فوق الجسم أو تحته كانت تشوّه قراءته (قسّمة→قهمة،
+       معادِلة→معالالة)؛ تُحذف العلامة ويبقى الحرف. حدّ صريح: تشكيل
+       فوق ألف (مدة آ) أو خطاف همزة ؤ/ئ أو نقاط الحروف أو ء المنفردة
+       لا يُحذف، فهي حرّاس لا علامات */
+    Object.assign(AR, {
+      "ج": [[[82,28],[48,22],[30,42],[74,48],[72,78],[42,94],[16,80]],
+            [[46,64],[51,68]]],
+      "ؤ": [arc(62,44,15,13), [[64,56],[78,78],[52,96],[22,88]],
+            [[46,22],[58,10],[72,16],[60,28],[76,28]]],
+      "ئ": [BOWL, [[36,30],[50,18],[64,24],[52,36],[68,36]]],
+      "ء": [[[30,26],[48,10],[68,18],[54,34],[72,34],[56,52],[38,66]]],
+      "ش": [[[87,43],[71,44],[69,27],[55,43],[41,44],[39,27],[26,43],
+             [15,44],[18,73],[41,92],[71,89],[87,67]],
+            [[50,8],[54,12]], [[34,20],[38,24]], [[66,20],[70,24]]],
+    });
+    const MARKS = {
+      shadda: [[[34,10],[44,2],[52,10],[60,2],[68,10]]],
+      fatha: [[[36,16],[62,5]]],
+      damma: [[[46,12],[40,4],[50,1],[58,6],[54,13],[66,16]]],
+      kasra: [[[36,100],[62,110]]],
+      sukun: [Array.from({ length: 13 }, (_, k) => {
+        const t = k / 12 * Math.PI * 2;
+        return [50 + Math.cos(t) * 8, 8 + Math.sin(t) * 8]; })],
+      tanween: [[[36,14],[62,4]], [[36,22],[62,12]]],
+    };
+    const drawMark = (word, idx, mark) => {
+      const out = drawPartial(word, [], 1.167), size = 72;
+      const ox = ([...word].length - 1 - idx) * size * 1.167;
+      for (const pts of MARKS[mark])
+        out.push(stroke(pts.map(([x, y]) =>
+          [ox + x / 100 * size, y / 100 * size])));
+      return out;
+    };
+    for (const [w, i, m] of [["قسمة", 1, "shadda"], ["قسمة", 1, "fatha"],
+        ["قسمة", 1, "damma"], ["قسمة", 1, "sukun"],
+        ["قسمة", 1, "tanween"], ["معادلة", 3, "kasra"],
+        ["مثلث", 2, "shadda"], ["مجموع", 1, "shadda"]])
+      assert.strictEqual(H.recognizeArabicWord(drawMark(w, i, m)).text, w,
+        `${w} ${m} got ${H.recognizeArabicWord(drawMark(w, i, m)).text}`);
+    for (const w of ["آحاد", "مؤشر", "رئيسي", "شيء", "إحصاء", "قسمة"])
+      assert.strictEqual(H.recognizeArabicWord(drawPartial(w, [], 1.167)).text, w,
+        `${w} mark guard got ${H.recognizeArabicWord(drawPartial(w, [], 1.167)).text}`);
   });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
