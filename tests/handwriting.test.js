@@ -2818,5 +2818,69 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     assert.ok(H.recognizeArabicWord(drawWord("مؤشر")).rawText.includes("ؤ"),
       `مؤشر raw ${H.recognizeArabicWord(drawWord("مؤشر")).rawText}`);
   });
+  await checkAsync("arabic one-stroke و vs ع/ح open body", async () => {
+    /* و بضربة واحدة (حلقة وذيل متصلان بلا رفع قلم، وهي رسمها
+       الطبيعي) كانت تُقرأ ع/ح خامًا دائمًا: قالب و ضربتان فتُعاقب
+       0.03 لاختلاف عدد الضربات، وع/ح ضربة واحدة بلا عقوبة ومجموع
+       نقاطهما قريب. حدّ صريح: ع/ح برأس حلقي مغلق تمامًا قد تُقرأ
+       و، وؤ بجسم بضربة واحدة وخطاف منفصل خارج الشريحة */
+    const arcT = (cx, cy, rx, ry) => Array.from({ length: 21 }, (_, i) => {
+      const a = -Math.PI / 2 + i / 20 * Math.PI * 2;
+      return [cx + Math.cos(a) * rx, cy + Math.sin(a) * ry]; });
+    const BOWL = [[86,46],[72,74],[42,84],[16,68],[14,44]];
+    const SEEN = [[87,43],[71,44],[69,27],[55,43],[41,44],[39,27],[26,43],
+      [15,44],[18,73],[41,92],[71,89],[87,67]];
+    const TAIL = [[64,44],[78,68],[52,90],[22,80]];
+    const AR = {
+      "و": [[...arcT(62,32,15,13), ...TAIL]],
+      "ؤ": [arcT(62,44,15,13), [[64,56],[78,78],[52,96],[22,88]],
+            [[46,22],[58,10],[72,16],[60,28],[76,28]]],
+      "ت": [BOWL, [[38,22],[42,26]], [[62,22],[66,26]]],
+      "ر": [[[76,38],[58,72],[32,94],[14,84]]],
+      "د": [[[72,24],[42,34],[28,62],[36,84],[86,84]]],
+      "ي": [BOWL, [[38,94],[42,98]], [[62,94],[66,98]]],
+      "م": [arcT(58,30,16,14), [[52,42],[48,82],[34,94],[18,86]]],
+      "ج": [[[82,28],[48,22],[30,42],[74,48],[72,78],[42,94],[16,80]],
+            [[46,64],[51,68]]],
+      "ح": [[[84,30],[50,24],[32,44],[72,50],[70,76],[44,92],[18,78]]],
+      "ع": [[[71,25],[45,20],[35,39],[55,51],[75,57],[69,80],[45,93],[19,83]]],
+      "غ": [[[71,25],[45,20],[35,39],[55,51],[75,57],[69,80],[45,93],[19,83]],
+            [[52,6],[57,10]]],
+      "ش": [SEEN, [[50,8],[54,12]], [[34,20],[38,24]], [[66,20],[70,24]]],
+      "ك": [[[36,6],[34,90],[86,90]], [[68,34],[46,54],[72,70]]],
+      "ا": [[[56,6],[52,50],[50,92]]],
+      "ب": [BOWL, [[48,96],[53,100]]],
+      "س": [SEEN],
+      "ص": [[[72,34],[44,29],[30,45],[46,59],[73,55],[86,71],[60,93],[24,90],[12,74]]],
+      "ل": [[[56,6],[50,68],[34,90],[74,90],[86,64]]],
+      "ط": [[[50,6],[50,58]], [[86,56],[72,82],[32,82],[16,56],[86,56]]],
+      "ذ": [[[72,24],[42,34],[28,62],[36,84],[86,84]], [[50,8],[55,12]]],
+    };
+    const drawWord = (word, overrides = {}) => {
+      const chars = [...word], out = [], size = 72, step = size * 1.167;
+      chars.forEach((ch, i) => {
+        const ox = (chars.length - 1 - i) * step;
+        for (const pts of (overrides[ch] || AR[ch]))
+          out.push(stroke(pts.map(([x, y]) =>
+            [ox + x / 100 * size, y / 100 * size])));
+      });
+      return out;
+    };
+    /* الخام نفسه لا النص المصحح قاموسيًا: حلقة عادية وعريضة */
+    for (const w of ["وتر", "ورد", "يوم", "طول"])
+      assert.strictEqual(H.recognizeArabicWord(drawWord(w)).rawText, w,
+        `${w} one-stroke raw got ${H.recognizeArabicWord(drawWord(w)).rawText}`);
+    const wide = { "و": [[...arcT(62,32,19,12), ...TAIL]] };
+    for (const w of ["وتر", "يوم"])
+      assert.strictEqual(H.recognizeArabicWord(drawWord(w, wide)).rawText, w,
+        `${w} one-stroke wide raw got ${H.recognizeArabicWord(drawWord(w, wide)).rawText}`);
+    /* حرّاس ضد القلب العكسي: ع/ح/ج/غ بأجسام مفتوحة لا تُقرأ و،
+       وم بحلقتها وذيلها الوسطي لا تُسرق، وؤ بخطافها تبقى */
+    for (const w of ["عكس", "عدد", "علم", "حاصل", "حجم", "جذر", "مجموع", "غيم"])
+      assert.strictEqual(H.recognizeArabicWord(drawWord(w)).rawText, w,
+        `${w} one-stroke guard raw got ${H.recognizeArabicWord(drawWord(w)).rawText}`);
+    assert.ok(H.recognizeArabicWord(drawWord("مؤشر")).rawText.includes("ؤ"),
+      `مؤشر raw ${H.recognizeArabicWord(drawWord("مؤشر")).rawText}`);
+  });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
