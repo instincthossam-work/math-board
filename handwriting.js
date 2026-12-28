@@ -1357,7 +1357,7 @@ function clusterArabicStrokes(strokes, xGapFactor = 0.2) {
    حدّ صريح: خطاف مرسوم بلفّة قوية يتجاوز دورانه 100° قد يُحذف
    كعلامة، وضمة مفتوحة بلا دوران واضح تبقى على الهامش وحده */
 let loopMarkCache = null;
-function isLoopDiacritic(stroke) {
+function isLoopDiacritic(stroke, refH = 0) {
   const pts = normalizeStroke((stroke && stroke.points) || stroke);
   if (pts.length < 3) return false;
   if (!loopMarkCache) loopMarkCache = {
@@ -1403,6 +1403,26 @@ function isLoopDiacritic(stroke) {
      >88° وهامش حدّي قد يُحذف كعلامة */
   if (turning > 88 * Math.PI / 180 && margin < 0.01) return true;
   const w = Math.max(...pts.map(p => p.x)) - Math.min(...pts.map(p => p.x));
+  /* ضمة صغيرة فوق و انهار دورانها إلى 59–91° وهامشها حدّي فتبقى
+     وتُقرأ يوم يؤم (قياس 30×3: يوم+ضمة 88/90 نصًا، وتر+ضمة خام
+     86، مجموع+ضمة خام 85، ويوم+سكون 89). خفض عتبة الدوران غالٍ
+     على خطاف الهمزة (محاكاة 20000 محاولة لكل شكل باهتزاز ±3.5%:
+     دوران >75° بهامش حدّي يرفع حذف الضمة 96.45% ← 97.34% لكن
+     حذف الخطاف خطأً 0.19% ← 0.67%)، وطول المسار والإغلاق وتباعد
+     الطرفين لا تفصلها (وسيط طول المسار/العرض للضمة 2.09 مقابل
+     الخطاف 2.22، والإغلاق/العرض 0.33 مقابل 0.46 بتداخل واسع).
+     الفارق البنيوي الحجم النسبي: العلامة تُرسم أصغر من خطاف همزة
+     هو جزء من الحرف، فعرض الضمة وسيطه 0.183 من مقياس الحرف
+     وp95=0.231 مقابل الخطاف وسيطه 0.282 وp5=0.235؛ فعرض دون
+     0.215 من ارتفاع الكلمة المرجعي مع هامش حدّي (<0.05) علامة
+     حلقية ولو انهار دورانها. المحاكاة نفسها: حذف الضمة 96.45%
+     ← 99.82% والسكون 99.22% ← 100% وحذف خطاف ؤ/ئ خطأً
+     0.19/0.18% ← 0.20/0.19%. حدّ صريح: خطاف همزة مرسوم بحجم
+     علامة صغيرة (عرضه دون 0.215 من ارتفاع الكلمة) بهامش حدّي قد
+     يُحذف كتشكيل، وضمة مرسومة بحجم خطاف كامل تبقى على الدوران
+     والهامش وحدهما */
+  if (refH > 0 && w > 0 && w < 0.215 * refH && margin < 0.05)
+    return true;
   if (margin < -0.005) {
     /* هامش حدّي وطرفان يمتدان بعرض العلامة كله ودوران خطافي:
        خطاف همزة لا ضمة */
@@ -1629,7 +1649,8 @@ function recognizeArabicWord(strokes, options = {}) {
             rb.width > 0.5 * markRefH && rb.height > 0.5 * markRefH &&
             rb.height < 0.95 * markRefH &&
             hasClosedLoopStroke(rest[0], rb);
-          if (bareBowl || arcTail || loopTail) return !isLoopDiacritic(s);
+          if (bareBowl || arcTail || loopTail)
+            return !isLoopDiacritic(s, markRefH);
         }
         return false;
       });
