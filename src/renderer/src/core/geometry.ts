@@ -395,12 +395,15 @@ export function scaleObject<T extends BoardObject>(o: T, from: Rect, to: Rect): 
   const sy = from.h ? to.h / from.h : 1
   switch (o.type) {
     case 'stroke': {
-      const pts = o.points.slice()
-      for (let i = 0; i < pts.length; i += 3) {
-        pts[i] = mapX(pts[i], from, to)
-        pts[i + 1] = mapY(pts[i + 1], from, to)
+      const resize = (points: number[]) => {
+        const pts = points.slice()
+        for (let i = 0; i < pts.length; i += 3) {
+          pts[i] = mapX(pts[i], from, to)
+          pts[i + 1] = mapY(pts[i + 1], from, to)
+        }
+        return pts
       }
-      return { ...o, points: pts }
+      return { ...o, points: resize(o.points), ...(o.rawPoints ? { rawPoints: resize(o.rawPoints) } : {}) }
     }
     case 'polygon': {
       const pts = o.points.slice()

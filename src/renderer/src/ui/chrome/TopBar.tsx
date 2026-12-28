@@ -100,7 +100,7 @@ export function TopBar() {
   return (
     <header className="topbar">
       <div className="topbar__left">
-        {!isMac && (
+        {(!isMac || !/Electron\//i.test(navigator.userAgent)) && (
           <IconButton
             label={t('chrome.menu')}
             onClick={(e) => {

@@ -52,16 +52,20 @@ files — no account, no cloud.
   palettes, drawing defaults, page defaults and keyboard shortcuts (with
   conflict detection), all saved locally.
 
-## Download & install
+## Current Math Board review
 
-Download the installers from the **[latest release](https://github.com/twishamp2024/TeachBoard/releases/latest)**:
+This repository contains the customized TeachBoard project. The integrated **browser review** in [PR #6](https://github.com/instincthossam-work/math-board/pull/6) was tested at `32ee51f`; use the review link provided by the project owner or follow [docs/BROWSER-PRODUCT.md](docs/BROWSER-PRODUCT.md) for a local browser build. The later data-safety candidate is not the deployed review. Customized Windows/macOS packaging and native hardware testing have not yet been verified. When reporting issues, identify the exact app, branch/commit and environment you tested.
+
+**بالعربي:** نسخة المراجعة الحالية هي نسخة الويب من مشروعنا. روابط المثبّتات أدناه تخص المشروع الأصلي upstream، وليست نسخة سطح المكتب المعدّلة من Math Board. بناء واختبار نسخة سطح المكتب الخاصة بنا ما زالا غير مكتملين.
+
+## Upstream desktop downloads (reference only)
+
+These installers are from the **[upstream TeachBoard release](https://github.com/twishamp2024/TeachBoard/releases/latest)**, not builds of this customized review branch. Retained here for provenance and reference:
 
 * **Windows 10/11:** [`setup.exe`](https://github.com/twishamp2024/TeachBoard/releases/download/v1.0.0/setup.exe)
 * **macOS 12+ (Apple silicon & Intel):** [`setup.dmg`](https://github.com/twishamp2024/TeachBoard/releases/download/v1.0.0/setup.dmg)
 
-Neither installer is code-signed yet; see **[docs/INSTALL.md](docs/INSTALL.md)**
-for the one-time security prompts. To build them yourself, see
-[docs/PACKAGING.md](docs/PACKAGING.md).
+The upstream installers are described as unsigned in the original documentation. The customized project's native installer has not been released or validated by this browser review. For native build requirements, see [docs/PACKAGING.md](docs/PACKAGING.md).
 
 ## Development
 

@@ -161,7 +161,7 @@ export function Widgets() {
         </FloatingPanel>
       )}
       {widgets.includes('calculator') && (
-        <FloatingPanel id="calculator" title={t('teach.calculator')} width={290} initial={{ x: 300, y: 24 }} onClose={() => close('calculator')}>
+        <FloatingPanel id="calculator" title={t('teach.calculator')} width={380} initial={{ x: 300, y: 24 }} onClose={() => close('calculator')}>
           <CalculatorWidget />
         </FloatingPanel>
       )}

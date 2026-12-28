@@ -5,3 +5,6 @@ release/
 test-results/
 *.log
 .DS_Store
+
+dist-web/
+dist-web-*/

@@ -11,6 +11,7 @@ import { updateTextDraft } from '../../tools/textTools'
 import { ColorButton, ColorRow, cx, IconButton, Segmented } from '../primitives'
 import { useT } from '../../i18n'
 import { LineIcon } from './icons'
+import { InkSelectionControls } from './InkSelectionControls'
 
 const WIDTHS_PEN = [2, 4, 7, 12, 20]
 const WIDTHS_HL = [12, 22, 34]
@@ -289,6 +290,7 @@ function SelectionControls({ objs }: { objs: BoardObject[] }) {
           />
         </Group>
       )}
+      <InkSelectionControls objects={objs} />
       <Group label={t('prop.arrange')}>
         <IconButton label={t('prop.bringToFront')} size="s" onClick={() => reorderSelection('front')}>
           <ArrowUpToLine size={16} />

@@ -1,5 +1,6 @@
 import { ArrowDownToLine, ArrowUpToLine, ClipboardPaste, Copy, CopyPlus, Image, Library, PaintBucket, Scissors, Trash2 } from 'lucide-react'
-import { useT } from '../../i18n'
+import { useLocale, useT } from '../../i18n'
+import { improveSelectedInk, restoreSelectedInk, reviewSelectedMath } from '../../state/inkOps'
 import { formatBinding } from '../../core/shortcuts'
 import { isMac } from '../../platform'
 import { runCommand } from '../../state/commands'
@@ -12,6 +13,7 @@ import { pickObject } from '../../tools/selectTool'
 
 export function CanvasContextMenu({ x, y, at, onClose }: { x: number; y: number; at: { x: number; y: number }; onClose: () => void }) {
   const tr = useT()
+  const ar = useLocale() === 'ar'
   const keymap = currentKeymap()
   const s = useDoc.getState()
   const page = currentPage(s)
@@ -35,6 +37,16 @@ export function CanvasContextMenu({ x, y, at, onClose }: { x: number; y: number;
     items.push(item('edit.cut', <Scissors size={15} />), item('edit.copy', <Copy size={15} />), item('edit.paste', <ClipboardPaste size={15} />), item('edit.duplicate', <CopyPlus size={15} />))
     items.push({ separator: true, label: '' })
     items.push(item('edit.bringToFront', <ArrowUpToLine size={15} />), item('edit.bringForward'), item('edit.sendBackward'), item('edit.sendToBack', <ArrowDownToLine size={15} />))
+    const selected = currentPage(useDoc.getState()).objects.filter(o => useDoc.getState().selection.includes(o.id))
+    const canRefine = selected.some(o => o.type === 'stroke' && o.tool === 'pen' && o.style === 'pen')
+    const canRestore = selected.some(o => o.type === 'stroke' && o.rawPoints)
+    const canRecognize = selected.length > 0 && selected.every(o => o.type === 'stroke' && o.tool === 'pen')
+    if (canRefine || canRestore || canRecognize) {
+      items.push({ separator: true, label: '' })
+      if (canRefine) items.push({ label: ar ? 'حسّن الخط' : 'Refine ink', onSelect: () => improveSelectedInk() })
+      if (canRestore) items.push({ label: ar ? 'استعادة الحبر الأصلي' : 'Restore original ink', onSelect: restoreSelectedInk })
+      if (canRecognize) items.push({ label: ar ? 'قراءة الحبر الرياضي' : 'Read math ink', onSelect: reviewSelectedMath })
+    }
     if (hit?.type === 'table') {
       const t = hit
       let col = 0
