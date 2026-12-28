@@ -2056,6 +2056,32 @@ function recognizeArabicWord(strokes, options = {}) {
     l.char = "ف"; l.distance = alt.distance;
     l.confidence = alt.confidence;
   });
+  /* توقيع نقاط الصحن لكل عنقود: عدد الضربات الصغيرة (مسارها دون
+     0.25 من ارتفاع العنقود، كقاعدة ف أعلاه) فوق مركز جسمه الأطول
+     وتحته. ب/ت/ث/ي جسم واحد وتوقيعاتها [0,1]/[2,0]/[3,0]/[0,2]
+     (محاكاة حروف معزولة 1000 لكل قالب باهتزاز ±3.5% وتباين حجم
+     ±6%: التوقيع صحيح 4000/4000)؛ بوابة التصحيح القاموسي أدناه
+     تستعمله فلا يُعدّ بديل صحن لا يطابق توقيع العنقود شكًا */
+  glyphs.forEach((g, i) => {
+    const l = letters[i];
+    if (!l || !(g.bounds.height > 0)) return;
+    const main = g.strokes.reduce((a, s) =>
+      pathLength(normalizeStroke(s.points || s)) >
+        pathLength(normalizeStroke(a.points || a)) ? s : a, g.strokes[0]);
+    const mb = strokeBounds([main]);
+    if (!mb) return;
+    const mcy = (mb.minY + mb.maxY) / 2;
+    let above = 0, below = 0;
+    for (const s of g.strokes) {
+      if (s === main) continue;
+      if (pathLength(normalizeStroke(s.points || s)) >=
+          0.25 * g.bounds.height) continue;
+      const b = strokeBounds([s]);
+      if (!b) continue;
+      if ((b.minY + b.maxY) / 2 < mcy) above++; else below++;
+    }
+    l.dotSig = [above, below];
+  });
   /* عبارة كلمتين فأكثر بفاصل: فاصل الكلمات قفزة في مسافة مراكز
      الحروف المتجاورة عن وسيط تباعد الحروف نفسه (لا عتبة مطلقة)،
      فكلمة واحدة متباعدة الحروف بانتظام لا تُفصَل، وكل كلمة تُصحَّح
@@ -2240,8 +2266,30 @@ function recognizeArabicWord(strokes, options = {}) {
           /* داخل عائلة الجسم الواحد يكفي شك أخف: عجم بعين عريضة
              ع@0.0608 وبديلها ح@0.0723 تُنقذ حجم، بينما سرقات
              أهل/صدر عبر عائلتين فلا يفتحها هذا الاستثناء */
+          /* بديل صحن لا يطابق توقيع نقاط العنقود ليس شكًا: عير/خير
+             بخام صحيح 90/90 كانتا تُسرقان عبر/خبر نصًا 80 و81/90
+             (اهتزاز ±3.5% وتباين حجم ±6%، 30×3، بذور 1959) لأن
+             بديل ب لعنقود ي وسيطه 0.065/0.063 دون حدّ الشك ومسافة
+             ي نفسها واثقة (وسيطها 0.026 وأقصاها 0.050)، بينما
+             توقيع ي نقطتان تحت الصحن وب نقطة واحدة (محاكاة معزولة
+             1000 لكل قالب: توقيع ب/ت/ث/ي صحيح 4000/4000). حدّ
+             صريح: ي اندمجت نقطتاها أو ضاعت إحداهما فصار توقيعها
+             توقيع ب يبقى شك البديل كما كان، وخام بمسافة حرف فوق
+             0.07 يبقى مشكوكًا بمسافته وحده، وبدائل عائلات الجسم
+             الأخرى (حع عجم→حجم) لا يمسّها التوقيع */
+          /* الحرفان قبل التطبيع: ئ تُطبَّع ي وى تُطبَّع ي وليستا
+             صحنًا بنقطتين، فحجبهما يكسر إنقاذ مسابل→مسائل */
+          const bowlSig = { "ب": [0, 1], "ت": [2, 0], "ث": [3, 0],
+            "ي": [0, 2] };
+          const rawCh = [...raw][diffs[0]];
+          const bestCh = [...best.w][diffs[0]];
+          const sigBlocksAlt = !!glyph && bowlSig[rawCh] &&
+            bowlSig[bestCh] && glyph.dotSig &&
+            (glyph.dotSig[0] !== bowlSig[bestCh][0] ||
+             glyph.dotSig[1] !== bowlSig[bestCh][1]);
           doubtful = !!glyph && ((glyph.distance || 0) > 0.07 ||
-            (sameBody && (glyph.alternatives || []).some(a =>
+            (sameBody && !sigBlocksAlt &&
+             (glyph.alternatives || []).some(a =>
               normalizeArabicWord(a.char) === bw[diffs[0]] &&
               a.distance <= ((glyph.distance || 0) > 0.055
                 ? 0.08 : 0.07))));
