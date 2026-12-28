@@ -1397,6 +1397,13 @@ function isLoopDiacritic(stroke) {
     return !(margin > -0.035 && w > 0 && endSep > 0.96 * w);
   }
   if (!(w > 0)) return false;
+  /* إغلاق حلقة فضفاض (0.16–0.22 من العرض) مع هامش chamfer يفضّل
+     الخطاف بوضوح (>0.025) ليس علامة: خطاف رئيس المهتّز انطوى مساره
+     قرب نفسه (إغلاق 0.20) فحُذف رغم هامشه +0.029. محاكاة 6000
+     محاولة لكل شكل: إغلاق بهذه الصفة في 30 من 32 خطافًا حُذف
+     خطأً بهذا الفرع، مقابل 28 من 6000 سكون (0.5%) ولا ضمة؛
+     الإغلاق الضيق <0.16 يبقى علامة مهما كان الهامش (سكون مغلقة) */
+  const closureLimit = (margin > 0.025 ? 0.16 : 0.22) * w;
   const cum = [0];
   for (let i = 1; i < pts.length; i++)
     cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x,
@@ -1405,9 +1412,54 @@ function isLoopDiacritic(stroke) {
   for (let i = 0; i < pts.length; i++)
     for (let j = i + 1; j < pts.length; j++)
       if (cum[j] - cum[i] >= 0.45 * total &&
-          Math.hypot(pts[j].x - pts[i].x, pts[j].y - pts[i].y) < 0.22 * w)
+          Math.hypot(pts[j].x - pts[i].x, pts[j].y - pts[i].y) < closureLimit)
         return true;
   return false;
+}
+/* خطاف همزة مسطّح بالاهتزاز: نسبته الاسمية 1.56 لكن اهتزاز ±3.5%
+   يضغط ارتفاعه فتتجاوز نسبة عرضه لارتفاعه حدّ التسطّح 2.2 فيُحذف
+   كفتحة/شدة دون فحص شكل (قياس 30×3: دوائر دوابر×4 بنسبة
+   2.20–2.38، رئيس ربيس×2 بنسبة 2.41–2.46، سؤال سوال×2 بنسبة
+   2.20–2.57). الخطاف المسطّح يبقى مسارًا منحنيًا أحادي الحدبة:
+   دوران موقّع 20–100° وانعكاس اتجاه رأسي واحد على الأكثر وطول
+   مسار >1.3×تباعد طرفيه، ودورانه موجب الإشارة كرسم الخطاف
+   (ضمة منهارة الدوران قد تنقلب إشارتها فتخرج). محاكاة 3000
+   محاولة لكل شكل في منطقة
+   النسبة 2.2–2.8: خطاف 96.7% بهذه الصفة، فتحة 0% (مستقيمة بلا
+   دوران)، شدة 1.7% (حدبتان بانعكاسين فأكثر)، ضمة 2.1% (دورانها
+   يتجاوز 100° غالبًا)؛ فبهذه الصفة يدخل الخطاف فحص شكل المسار
+   ولو تجاوز حدّ التسطّح حتى 2.8، وتبقى الفتحة والشدة تُحذفان.
+   حدّ صريح: شدة مهتزة فقدت حدبتها الثانية (~0.5% من الشدات فوق
+   جسم حامل همزة) قد تبقى فتُقرأ همزة، وخطاف فوق نسبة 2.8 يُحذف */
+function isHookLikeStroke(stroke) {
+  const pts = normalizeStroke((stroke && stroke.points) || stroke);
+  if (pts.length < 3) return false;
+  const ys = pts.map(p => p.y);
+  const h = Math.max(...ys) - Math.min(...ys);
+  if (!(h > 0)) return false;
+  let turning = 0, plen = 0;
+  for (let i = 1; i < pts.length; i++)
+    plen += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+  for (let i = 1; i < pts.length - 1; i++) {
+    const v1x = pts[i].x - pts[i - 1].x, v1y = pts[i].y - pts[i - 1].y;
+    const v2x = pts[i + 1].x - pts[i].x, v2y = pts[i + 1].y - pts[i].y;
+    if (Math.hypot(v1x, v1y) > 0 && Math.hypot(v2x, v2y) > 0)
+      turning += Math.atan2(v1x * v2y - v1y * v2x, v1x * v2x + v1y * v2y);
+  }
+  const deg = turning * 180 / Math.PI;
+  if (deg < 20 || deg > 100) return false;
+  let changes = 0, prev = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const dy = pts[i].y - pts[i - 1].y;
+    if (Math.abs(dy) <= 0.2 * h) continue;
+    const sign = Math.sign(dy);
+    if (prev && sign !== prev) changes++;
+    prev = sign;
+  }
+  if (changes > 1) return false;
+  const endSep = Math.hypot(pts[0].x - pts[pts.length - 1].x,
+    pts[0].y - pts[pts.length - 1].y);
+  return endSep > 0 && plen > 1.3 * endSep;
 }
 /* ضربة فيها حلقة مغلقة جزئية (رأس و/م): نقطتان بعيدتان على المسار
    قريبتان مكانيًا في النصف العلوي من الجسم */
@@ -1528,7 +1580,9 @@ function recognizeArabicWord(strokes, options = {}) {
            الحلقية (ضمة/سكون) تُحذف بشكل مسارها لا بصندوقها، فبقاؤها
            فوق و كان يقرأ وُتر قتر تحت الاهتزاز؛ الشدة والفتحة أعرض
            بكثير من ارتفاعهما فتُحذفان فوقها أصلًا */
-        if (b.width < 2.2 * Math.max(b.height, 1)) {
+        if (b.width < 2.2 * Math.max(b.height, 1) ||
+            (b.width < 2.8 * Math.max(b.height, 1) &&
+             isHookLikeStroke(s))) {
           const bareBowl = rest.length === 1 &&
             rb.width > 0.5 * markRefH && rb.width > 1.35 * rb.height;
           const arcTail = rest.length === 2 &&
