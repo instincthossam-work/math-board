@@ -4256,5 +4256,65 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
         `${word} doubt-band guard got ` +
         `${H.recognizeArabicWord(drawWord(word)).text}`);
   });
+  await checkAsync("arabic open-body ain/haa not read as waw without loop",
+    async () => {
+    /* ع/ح جسم مفتوح بلا حلقة مغلقة كان يُقرأ و خامًا ونصًا تحت
+       اهتزاز ±3.5% وتباين حجم ±6% (قياس 30×3، بذور 1459: تسارع
+       89/90 خامها تسارو و@0.0448 وبديلها ع@0.0458، وعامل 89/90
+       خامها وامل و@0.0478 وبديلها ح@0.0480 ثم ع@0.0488؛ ولا
+       ينقذهما القاموس لأن شك البديل عبر عائلتين محظور وعامل
+       يحجبها عوامل بمسافة حرف واحد أيضًا). الفارق البنيوي أن رأس
+       و حلقة مغلقة (منفصلة أو في ضربة واحدة) وجسم ع/ح مفتوح:
+       قياس حروف معزولة 100×3 لكل قالب، الحلقة موجودة في قوالب
+       و الأربعة وؤ الأربعة 300/300 لكلٍّ وغائبة في ع وح وخ وغ
+       0/300، وفجوة حلقة ع أدناها 0.387 وح 0.223 من عرض الجسم
+       مقابل حدّ 0.16. قلب بالهامش وحده (بديل ع/ح ضمن 0.005)
+       يسرق و عريضة الحلقة 7/300، وإضافة وع/وح لعائلات شك
+       القاموس تنقذ تسارع وحدها وتبقي الخام خطأ. فعنقود قُرئ و
+       وبديله ع/ح ضمن 0.02 ولا حلقة مغلقة في أي ضربة منه يُقرأ
+       البديل، وقاعدة جسم ح/ع بعده تصحح بينهما. حدّ صريح: و
+       مرسومة بحلقة مفتوحة فجوتها فوق 0.16 من عرضها وبديل ع/ح
+       قريب قد تُقلب ع/ح، وع/ح مرسومة برأس حلقي مغلق تبقى و */
+    const cases = [["تسارع", [[[248.8,23.2],[240.3,38.2],[224.6,44.2],[211.2,35.4],[207.6,20.7]],[[231.3,11.2],[234,14.2]],[[116,1],[111.5,26.2],[113.3,52.4]],[[12.1,10.2],[-0.2,8.9],[-5.1,17.7],[5.8,21.7],[15.2,27.3],[12.2,39.4],[-3.3,48.7],[-17.1,43.3]],[[74.5,9.1],[65.4,29.4],[49.1,43.1],[38.7,37.4]],[[219.3,9.3],[220.4,13.4]],[[190.1,16.7],[180.5,18.3],[181.3,9.9],[172,16.3],[163.5,15.9],[163.5,8.9],[158,19.3],[149.4,18.3],[149.2,35.5],[166.7,46],[181.2,41.8],[191.5,31.4]]]], ["عامل", [[[153.6,0],[151.6,37.4],[147.1,70.5]],[[-4.3,4.5],[-8.9,50.7],[-20.4,66.3],[8.4,68],[18.5,43.5]],[[82.3,8.2],[85.8,7.4],[91.3,9.3],[91.8,12.3],[91.2,14.9],[91.9,23],[88.6,22.7],[87.3,26.4],[82,26.8],[77.7,25.2],[75,22.3],[69.6,19.3],[68.8,15.5],[68.2,11.2],[73.3,9.4],[78.4,6.1],[80.5,4.7]],[[245.3,11.5],[223.7,11.2],[218.7,23],[235.1,28.8],[245.8,36.4],[242.3,54],[226.8,65.4],[204.1,56.1]],[[78,26.1],[74.6,50.3],[68.5,64.3],[56.4,59.4]]]]];
+    for (const [word, strokes] of cases) {
+      const r = H.recognizeArabicWord(strokes.map(pts => stroke(pts)));
+      assert.strictEqual(r.rawText, word,
+        `${word} open-body raw got ${r.rawText}`);
+      assert.strictEqual(r.text, word,
+        `${word} open-body text got ${r.text} raw ${r.rawText}`);
+    }
+    /* حرّاس نظيفة: و بكل قوالبها وؤ وع/ح وجيرانها كما هي */
+    const drawTpl = tpl => {
+      const size = 72;
+      return tpl.map(pts => stroke(pts.map(([x, y]) =>
+        [x * size, y * size])));
+    };
+    for (const ch of ["و", "ؤ", "ع", "ح", "خ", "غ"])
+      for (const [c, tpl] of H.ARABIC_LETTER_TEMPLATES)
+        if (c === ch)
+          assert.strictEqual(
+            H.recognizeArabicWord(drawTpl(tpl)).rawText, ch,
+            `${ch} open-body template guard got ` +
+            `${H.recognizeArabicWord(drawTpl(tpl)).rawText}`);
+    const FIRST = {};
+    for (const [ch, tpl] of H.ARABIC_LETTER_TEMPLATES)
+      if (!(ch in FIRST)) FIRST[ch] = tpl;
+    const drawWord = word => {
+      const out = [], size = 72, chars = [...word];
+      chars.forEach((ch, i) => {
+        const ox = (chars.length - 1 - i) * 1.05 * size;
+        for (const pts of FIRST[ch])
+          out.push(stroke(pts.map(([x, y]) =>
+            [ox + x * size, y * size])));
+      });
+      return out;
+    };
+    for (const w of ["يوم", "وتر", "مجموع", "عوامل", "حواصل", "أول",
+        "واصل", "حاصل", "ارتفاع", "أعداد", "عروض", "عبر", "حجم",
+        "محيط", "تسارع", "عامل"])
+      assert.strictEqual(H.recognizeArabicWord(drawWord(w)).text, w,
+        `${w} open-body guard got ` +
+        `${H.recognizeArabicWord(drawWord(w)).text}`);
+  });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
