@@ -1829,7 +1829,18 @@ function recognizeArabicWord(strokes, options = {}) {
      مركزي الحرفين المتوقعة من أول قالب لكل منهما (بمقياس مقدَّر
      من ارتفاع الكلمة) قبل مقارنة الوسيط: قياسًا، نسبة المسافة
      المُطبَّعة لوسيطها داخل كلمات القاموس أقصاها 1.16، وفاصل
-     حقيقي بفجوة 0.45 من المقياس أدناه 1.28 */
+     حقيقي بفجوة 0.45 من المقياس أدناه 1.28.
+     لكن التصحيح الكامل يفترض كاتبًا يضع الحروف بأصل قالب غير
+     مرئي؛ كاتب يضع الحرف بصندوقه المرئي في خانته مراكزه منتظمة
+     أصلًا، فيخترع التصحيح تأرجحًا ±0.15 من المقياس (ر→ك +0.15،
+     ل→ض −0.12) ينقسم به مركز/انعكاس/دالة كذبًا ويضيع فاصل طول
+     ضلع بفجوة 0.45 (18/90) وحاصل الضرب بفجوة 0.35 (27/90) في
+     قياس اهتزاز ±3.5% وتباين حجم ±6% (30×3). فنصف التصحيح:
+     محاكاة تباعد مراكز على القاموس والعبارات بالنموذجين، الكامل
+     كلمات 17356/17370 وعبارات 1935/2160 بصندوق الحرف وكامل
+     بأصل القالب، والنصف كلمات كاملة في النموذجين وعبارات 2109
+     و2159 على الترتيب. حدّ صريح: فاصل أضيق من 0.35 من المقياس
+     أو وضع بالحواف فقط قد يضيع فاصل كلماته */
   if (!arabicCenterCache) {
     arabicCenterCache = {};
     for (const [char, tpl] of ARABIC_LETTER_TEMPLATES) {
@@ -1840,7 +1851,7 @@ function recognizeArabicWord(strokes, options = {}) {
   }
   const centers = glyphs.map(g => (g.bounds.minX + g.bounds.maxX) / 2);
   const spacings = centers.slice(1).map((c, i) => centers[i] - c -
-    ((arabicCenterCache[letters[i].char] ?? 0.5) -
+    0.5 * ((arabicCenterCache[letters[i].char] ?? 0.5) -
      (arabicCenterCache[letters[i + 1].char] ?? 0.5)) * (wordH / 0.92));
   const sortedSpacings = [...spacings].sort((a, c) => a - c);
   const medianSpacing = sortedSpacings.length
