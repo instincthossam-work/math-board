@@ -1314,6 +1314,26 @@ function clusterArabicStrokes(strokes, xGapFactor = 0.2) {
     total ? total.height * 0.75 : 1, 1);
   const parent = items.map((_, i) => i);
   const find = i => parent[i] === i ? i : (parent[i] = find(parent[i]));
+  /* نقطة ظ منفردة فوق صحنها: فجوتها الرأسية الاسمية للصحن 0.32
+     من مقياس الحرف (أكبر فجوة نقطة-جسم بين الحروف المنقّطة،
+     وض 0.17) وعتبة الفجوة العامة 0.55×refH تساوي نحو 0.35 من
+     المقياس، فهامشها أرقّ من اهتزاز ±3.5% وتنفصل النقطة
+     فتُقرأ ؟ ويبقى جسمها ط (لفظة/وعظ كلٌّ 89/90 نصًا وخامًا،
+     قياس اهتزاز ±3.5% وتباين حجم ±6%، 30×3؛ الفجوة الفاشلة
+     26.2/25.7 مقابل عتبة 25.4، وفجوتها الأفقية لعمود ظ 14.9
+     مقابل عتبة 9.3 فلا جسر آخر). نقل نقطة القالب أقرب مرفوض:
+     يغيّر مدخل القياس ولا يصلح نقطة مرسومة في موضعها. فالضربة
+     النقطية (بعداها دون 0.16×refH) التي مركزها داخل النطاق
+     الأفقي لجسم عريض تُلصق به حتى فجوة رأسية 0.75×refH؛ مركز
+     النقطة لا يبلغ نطاق جسم مجاور بخطوة حرف 1.05×المقياس
+     (أقصى إزاحة نقطة عن مركز حرفها 0.21، وحافة المجاور على
+     0.62 فأكثر). حدّ صريح: نقطة فوق جسم مجاور في كتابة شديدة
+     الضيق قد تلتصق به، ونقطة مرسومة كبيرة (بعد يتجاوز
+     0.16×refH) تبقى على العتبة العامة */
+  const isDot = b => b.width < 0.16 * refH && b.height < 0.16 * refH;
+  const dotLink = (dot, body) => isDot(dot) && body.width > 0.4 * refH &&
+    (dot.minX + dot.maxX) / 2 >= body.minX &&
+    (dot.minX + dot.maxX) / 2 <= body.maxX;
   for (let i = 0; i < items.length; i++)
     for (let j = i + 1; j < items.length; j++) {
       const a = items[i].bounds, c = items[j].bounds;
@@ -1321,7 +1341,8 @@ function clusterArabicStrokes(strokes, xGapFactor = 0.2) {
         Math.min(a.maxX, c.maxX));
       const yGap = Math.max(0, Math.max(a.minY, c.minY) -
         Math.min(a.maxY, c.maxY));
-      if (xGap < xGapFactor * refH && yGap < 0.55 * refH) {
+      if ((xGap < xGapFactor * refH && yGap < 0.55 * refH) ||
+          (yGap < 0.75 * refH && (dotLink(a, c) || dotLink(c, a)))) {
         const ri = find(i), rj = find(j);
         if (ri !== rj) parent[rj] = ri;
       }
