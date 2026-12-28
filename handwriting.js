@@ -1795,13 +1795,23 @@ function recognizeArabicWord(strokes, options = {}) {
      87/90)؛ الفارق البنيوي أن قوس ح العلوي يمتد يمينًا أبعد من
      عنقها حيث يعود المسار للصحن، بينما رأس ع أضيق من صحنها
      فأقصى يمينها عند العنق/الصحن. قياسًا على جسم الضربة الأطول
-     وحده (النقطة لا تدخل): أقصى يمين القوس (فوق 0.4 من ارتفاع
-     الجسم) ناقص أقصى يمين العنق (0.35..0.6) وسيطه +0.135 من
-     عرض الجسم وأدناه +0.045 في 270 محاولة ح/خ/ج، ووسيطه -0.072
-     وأقصاه +0.048 في 180 محاولة ع/غ، ففرق يتجاوز +0.05 جسم ح
-     وفرق دون +0.02 جسم ع (بينهما منطقة رمادية لا قلب فيها)،
-     ولا يُقلب إلا وبديل الزوج قريب
-     (0.02). حدّ صريح: ع مرسومة برأس عريض كقوس ح قد تُقلب ح إن
+     وحده (النقطة لا تدخل). كان الفرق أقصى يمين القوس (فوق 0.4
+     من ارتفاع الجسم) ناقص أقصى يمين العنق (0.35..0.6) بعتبتين
+     ومنطقة رمادية 0.02..0.05، لكنه يعتمد على نقطة مهتزة واحدة:
+     في قياس اهتزاز ±3.5% وتباين حجم ±6% (30×3) كانت 12 من 20
+     خسارة حقيقية خلط ح/ع وقيم الفرق في الفشل 0.035..0.056
+     للعائلتين معًا داخل المنطقة الرمادية أو بعدها خطأً (عين
+     0.056 وطعام 0.053 قُلبتا ح). متوسط أعلى 5 عينات يمينًا في
+     كل نطاق يخفف اهتزاز النقطة الواحدة: توزيعه في 72000
+     محاولة ح/خ وسيطه +0.093 وع/غ وسيطه -0.108، وبعتبة واحدة
+     0.005 خطأ التصنيف الصرف 16/72000، ومحاكاة حروف معزولة
+     4800 القاعدة القديمة 3 أخطاء والجديدة 1، وقيم حالات
+     الفشل ح 0.004..0.009 وع -0.011..0.004 فتصلح العتبة 10 من
+     11. عتبة واحدة على الفرق القديم أسوأ (59 خطأ في 4800 عند
+     0.025) ونسبة العرض/الارتفاع أسوأ (93) فمرفوضتان، ولا قلب
+     إلا وبديل الزوج قريب (0.02) كما كان. حدّ صريح: جسم ح
+     انهار قوسه حتى صار متوسطه دون 0.005 (حديقة 0.0044 في
+     القياس) يبقى ع، وع مرسومة برأس عريض كقوس ح قد تُقلب ح إن
      كان بديلها قريبًا، وجسم بلا قوس علوي واضح يبقى على chamfer */
   glyphs.forEach((g, i) => {
     const l = letters[i];
@@ -1815,21 +1825,24 @@ function recognizeArabicWord(strokes, options = {}) {
     const pts = normalizeStroke(main.points || main);
     const mb = strokeBounds([main]);
     if (pts.length < 4 || !mb || !(mb.width > 0) || !(mb.height > 0)) return;
-    let upperMax = -Infinity, neckMax = -Infinity;
+    const upper = [], neck = [];
     const sample = (x, y) => {
       const rx = (x - mb.minX) / mb.width, ry = (y - mb.minY) / mb.height;
-      if (ry < 0.4) upperMax = Math.max(upperMax, rx);
-      if (ry >= 0.35 && ry < 0.6) neckMax = Math.max(neckMax, rx);
+      if (ry < 0.4) upper.push(rx);
+      if (ry >= 0.35 && ry < 0.6) neck.push(rx);
     };
     for (let k = 0; k < pts.length - 1; k++)
       for (let t = 0; t < 20; t++)
         sample(pts[k].x + (pts[k + 1].x - pts[k].x) * t / 20,
           pts[k].y + (pts[k + 1].y - pts[k].y) * t / 20);
     sample(pts[pts.length - 1].x, pts[pts.length - 1].y);
-    if (!Number.isFinite(upperMax) || !Number.isFinite(neckMax)) return;
-    const d = upperMax - neckMax;
-    const haaBody = "حخ".includes(l.char);
-    if (haaBody ? d >= 0.02 : d <= 0.05) return;
+    if (!upper.length || !neck.length) return;
+    const topMean = arr => {
+      const top = arr.sort((a, c) => c - a).slice(0, 5);
+      return top.reduce((a, v) => a + v, 0) / top.length;
+    };
+    const haaBody = topMean(upper) - topMean(neck) > 0.005;
+    if (haaBody === "حخ".includes(l.char)) return;
     l.alternatives = [{ char: l.char, distance: l.distance,
       confidence: l.confidence },
       ...l.alternatives.filter(a => a !== alt)];
