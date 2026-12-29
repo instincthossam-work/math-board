@@ -5627,5 +5627,101 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     assert.strictEqual(ry.text, "يوم",
       `يوم+narrow-kasra guard text got ${ry.text} raw ${ry.rawText}`);
   });
+  await checkAsync("arabic narrow single mark over tall body is a mark", async () => {
+    /* بقايا المفردة الضيقة فوق الأجسام الطويلة (قياس اهتزاز ±3.5%
+       وتباين حجم ±6%، 30×3، بذور 1259: فتحة 0.55 نصها 2799/3600
+       وكسرة 2742، أسوأها كسرة خبز 46/90 وفتحة طير 54 وخط 55):
+       شرط الارتفاع 0.16×ارتفاع الجسم هو الساقط الأكبر فوق الأجسام
+       الطويلة — محاكاة 40000 محاولة لكل شكل: فوق خ بمقياس 0.55
+       عرض الضربة دون 0.16×ارتفاع الجسم في 22277 ومسارها في
+       14594، مقابل 11614 لشرط عرض الجسم و1401 لنسبة
+       المسار/العرض و1192 للميل؛ وفوق غ 22179 مقابل 2934 لشرط
+       العرض. الفارق البنيوي: تخفيف معامل الارتفاع وحده إلى 0.14
+       في صفة المفردة الضيقة (شرطا العرض 0.17/0.18 والميل النازل
+       فوق الجسم كما هي حرّاس النقاط): محاكاة 40000 لكل شكل ترفع
+       فتحة 0.55 فوق خ من 17132 إلى 25309 وفوق غ من 17242 إلى
+       26183 وفوق ق من 17759 إلى 26372 وفوق ش من 19464 إلى
+       25558، بينما حذف نقطة ة خطأً بلا حارس إضافي يبلغ 25+20
+       من 40000 بقالبها الأول و39+46 بالثاني، ونقطتا ة
+       منزاحتان عن مركز جسمهما بنحو ربع عرضه بينما العلامة
+       ممركزة على حرفها، فبشرط تمركز أفقي |Δcx| ≤ 0.15×عرض
+       الجسم هبط حذف نقطة ة إلى صفر من 40000 بقالبها معًا
+       ونقطة ف إلى صفر ونقطة ذ من 53 إلى 15 دون كلفة علامة
+       تذكر (إلغاء شرط الارتفاع كليًا بسقف مرجعه بعرض الجسم
+       يرفع العلامة أكثر لكنه يفتح نقطة ة إلى 186+190 بالثاني
+       فمرفوض هذه الشريحة). حدّ صريح: فتحة أضيق من العتبات
+       المخففة أو صاعدة الميل أو منحنية أو منزاحة أفقيًا عن
+       مركز جسمها بأكثر من 0.15×عرضه تبقى على الصفة القديمة،
+       ونقطة مرسومة عريضة نازلة الميل ممركزة فوق غ قد تُحذف
+       (22 من 40000 محاكاة)، وعلامة منفصلة العنقود عن حرفها
+       خارج الشريحة */
+    const TPL = {};
+    for (const [ch, tpl] of H.ARABIC_LETTER_TEMPLATES)
+      (TPL[ch] ||= []).push(tpl);
+    const bbox = strokes => {
+      let a = [1e9, 1e9, -1e9, -1e9];
+      for (const s of strokes) for (const [x, y] of s) {
+        a[0] = Math.min(a[0], x); a[1] = Math.min(a[1], y);
+        a[2] = Math.max(a[2], x); a[3] = Math.max(a[3], y);
+      }
+      return a;
+    };
+    const drawWord = word => {
+      const out = [], size = 72, chars = [...word];
+      chars.forEach((ch, i) => {
+        const tpl = TPL[ch][0], bb = bbox(tpl);
+        const cx = (chars.length - 1 - i) * 1.05 * size + 0.5 * size;
+        for (const pts of tpl)
+          out.push(stroke(pts.map(([x, y]) => [
+            cx + (x - (bb[0] + bb[2]) / 2) * size,
+            0.5 * size + (y - (bb[1] + bb[3]) / 2) * size])));
+      });
+      return out;
+    };
+    const FATHA = [[[0.36, 0.16], [0.62, 0.05]]];
+    const KASRA = [[[0.36, 1.0], [0.62, 1.1]]];
+    const drawMark = (word, tpl, scale, below) => {
+      const size = 72, chars = [...word], bb = bbox(tpl);
+      const cx = (chars.length - 1) * 1.05 * size + 0.5 * size;
+      const cy = below
+        ? 1.03 * size - (bb[3] - bb[1]) * scale * size / 2
+        : -0.03 * size + (bb[3] - bb[1]) * scale * size / 2;
+      return [...drawWord(word), ...tpl.map(pts => stroke(pts.map(([x, y]) => [
+        cx + (x - (bb[0] + bb[2]) / 2) * scale * size,
+        cy + (y - (bb[1] + bb[3]) / 2) * scale * size])))];
+    };
+    /* فتحة ضيقة (0.55) فوق جسم طويل خ/غ/ق: دون شرط الارتفاع القديم */
+    for (const word of ["خبز", "غيم", "قلم", "شمس", "كتاب", "مثلث"]) {
+      const r = H.recognizeArabicWord(drawMark(word, FATHA, 0.55));
+      assert.strictEqual(r.rawText, word,
+        `${word}+tall-narrow-fatha raw got ${r.rawText}`);
+      assert.strictEqual(r.text, word,
+        `${word}+tall-narrow-fatha text got ${r.text} raw ${r.rawText}`);
+    }
+    /* كسرة ضيقة (0.55) تحت جسم طويل بنفس التخفيف */
+    for (const word of ["خبز", "غيم", "قلم", "طول", "ضوء"]) {
+      const r = H.recognizeArabicWord(drawMark(word, KASRA, 0.55, true));
+      assert.strictEqual(r.rawText, word,
+        `${word}+tall-narrow-kasra raw got ${r.rawText}`);
+      assert.strictEqual(r.text, word,
+        `${word}+tall-narrow-kasra text got ${r.text} raw ${r.rawText}`);
+    }
+    /* حرّاس نظيفة: نقاط ة/غ/ق/ذ/ز/ف/ش/ض/ظ/ث وخطافات ومدة لا تُحذف،
+       وكسرة تحت ي لا تسحب نقطتيها */
+    for (const word of ["مدرسة", "دائرة", "قائمة", "زاوية", "هندسة",
+        "غيم", "قسمة", "ذهب", "ظل", "ضوء", "ثعلب", "شمس", "رئيسي",
+        "مؤشر", "آحاد", "بيت", "فهم"]) {
+      const r = H.recognizeArabicWord(drawWord(word));
+      assert.strictEqual(r.rawText, word,
+        `${word} tall-mark guard raw got ${r.rawText}`);
+      assert.strictEqual(r.text, word,
+        `${word} tall-mark guard text got ${r.text}`);
+    }
+    const ry = H.recognizeArabicWord(drawMark("يوم", KASRA, 0.55, true));
+    assert.strictEqual(ry.rawText, "يوم",
+      `يوم+tall-narrow-kasra guard raw got ${ry.rawText}`);
+    assert.strictEqual(ry.text, "يوم",
+      `يوم+tall-narrow-kasra guard text got ${ry.text} raw ${ry.rawText}`);
+  });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
