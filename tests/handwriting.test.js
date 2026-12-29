@@ -5261,5 +5261,86 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
         `${word} dotsig guard text got ${r.text}`);
     }
   });
+  await checkAsync("arabic second-template hamza hook is not deleted as a mark", async () => {
+    /* خطاف الهمزة الصغير (قالب ئ/أ الثاني: رأس مفتوح ينتهي ذيله
+       وسط عرضه لا عند أقصى يمينه) كان يُحذف كتشكيل فيُقرأ صحن ئ
+       وحده ب/ن: قياس قوالب ثانية 30×3 بذور 0959، دائرة خامها
+       38/90 وقائمة 19/90 ومسائل 24/90 وفائدة 30/90 وسائل 28/90
+       ومائدة 37/90، بينما قالب ئ الأول 3959/3960 نصًا وخامًا.
+       دورانه الموقّع وسيطه 171° فيُصنَّف حلقيًا، ومساحة صندوقه
+       وسيطها 0.037 من مربع المقياس دون حارس المساحة، وتباعد
+       طرفيه وسيطه 0.72 من عرضه دون حارس الطرفين. الفارق
+       البنيوي: بدايته عند أقصى يساره ونهايته ليست عند أقصى
+       يمينه وإغلاق مساره فضفاض ومساره طويل نسبة لعرضه وارتفاعه
+       واضح؛ محاكاة 20000 محاولة لكل شكل باهتزاز ±3.5% تحمي
+       الخطاف في 19623 ولا تحمي ضمة/سكون/فتحة/شدة (0.7 و1.0)
+       إلا 1 من 160000. حدّ صريح: خطاف مرسوم بذيل ممتد لأقصى
+       يمينه يبقى على الحرّاس القدامى، وعلامة تبدأ أقصى يسارها
+       وتنتهي وسطها بإغلاق فضفاض قد تُحمى فتُقرأ همزة خامًا */
+    const TPL = {};
+    for (const [ch, tpl] of H.ARABIC_LETTER_TEMPLATES)
+      (TPL[ch] ||= []).push(tpl);
+    const drawTpl = (word, idx) => {
+      const out = [], size = 72, chars = [...word];
+      chars.forEach((ch, i) => {
+        const tpl = TPL[ch][Math.min(idx, TPL[ch].length - 1)];
+        const ox = (chars.length - 1 - i) * 1.05 * size;
+        for (const pts of tpl)
+          out.push(stroke(pts.map(([x, y]) =>
+            [ox + x * size, y * size])));
+      });
+      return out;
+    };
+    for (const word of ["دائرة", "قائمة", "مسائل", "فائدة", "سائل",
+        "مائدة"]) {
+      const r = H.recognizeArabicWord(drawTpl(word, 1));
+      assert.strictEqual(r.rawText, word,
+        `${word} second-hook raw got ${r.rawText}`);
+      assert.strictEqual(r.text, word,
+        `${word} second-hook text got ${r.text} raw ${r.rawText}`);
+    }
+    /* حرّاس نظيفة: قالب ئ الأول، وؤ الثاني، وعلامات فوق صحن/و/س */
+    for (const word of ["رئيسي", "مسائل", "دائرة", "قائمة"]) {
+      const r = H.recognizeArabicWord(drawTpl(word, 0));
+      assert.strictEqual(r.rawText, word,
+        `${word} first-hook guard raw got ${r.rawText}`);
+      assert.strictEqual(r.text, word,
+        `${word} first-hook guard text got ${r.text}`);
+    }
+    for (const word of ["مؤشر", "سؤال", "مؤمن", "رؤوس", "رئيس",
+        "بيئة"]) {
+      const r = H.recognizeArabicWord(drawTpl(word, 1));
+      assert.strictEqual(r.rawText, word,
+        `${word} second-template guard raw got ${r.rawText}`);
+      assert.strictEqual(r.text, word,
+        `${word} second-template guard text got ${r.text}`);
+    }
+    const MARKS = {
+      damma: [[0.46, 0.12], [0.4, 0.04], [0.5, 0.01], [0.58, 0.06],
+              [0.54, 0.13], [0.66, 0.16]],
+      sukun: Array.from({ length: 13 }, (_, k) => {
+        const t = k / 12 * Math.PI * 2;
+        return [0.5 + Math.cos(t) * 0.08, 0.08 + Math.sin(t) * 0.08]; }),
+      shadda: [[0.34, 0.10], [0.44, 0.02], [0.52, 0.10], [0.60, 0.02],
+               [0.68, 0.10]],
+    };
+    for (const [word, mark] of [["بحر", "damma"], ["بيت", "damma"],
+        ["يوم", "sukun"], ["ورد", "damma"], ["قلم", "sukun"],
+        ["سلم", "shadda"], ["بحر", "shadda"]]) {
+      const size = 72, chars = [...word], tpl = MARKS[mark];
+      const xs = tpl.map(p => p[0]), ys = tpl.map(p => p[1]);
+      const bcx = (Math.min(...xs) + Math.max(...xs)) / 2;
+      const cx = (chars.length - 1) * 1.05 * size + 0.525 * size;
+      const markStroke = stroke(tpl.map(([x, y]) =>
+        [cx + (x - bcx) * 0.7 * size,
+         -0.03 * size + (y - Math.min(...ys)) * 0.7 * size]));
+      const r = H.recognizeArabicWord(
+        [...drawTpl(word, 0), markStroke]);
+      assert.strictEqual(r.rawText, word,
+        `${word}+${mark} mark guard raw got ${r.rawText}`);
+      assert.strictEqual(r.text, word,
+        `${word}+${mark} mark guard text got ${r.text}`);
+    }
+  });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
