@@ -5946,5 +5946,69 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
         `${word} shallow-fatha guard text got ${r.text}`);
     }
   });
+  await checkAsync("arabic shallow fatha over undotted/two-dot letters",
+    async () => {
+    /* امتداد الصفة الضحلة فوق غير المنقّط بلا صحن وذي
+       النقطتين بعرض ضربة فوق 0.19/0.16×عرض الباقي:
+       محاكاة 20000 لكل حرف التقطت الضحلة فوق 12 غير
+       منقّط 0.40 من 70523 إلى 102562/240000 وفوق
+       ت/ق/ة/ي من 19797 إلى 35159/80000، وحذف النقاط
+       النظيفة زاد من 61 إلى 67/380560 فقط (غ +5/20000
+       ونقطة ث العليا 1). نظيفًا كانت تمر/يوم/تين بفتحة
+       ضحلة 0.5 تُقرأ ثمر/ةوم/ثين. حدّ صريح: ضحلة
+       ضيقة العرض نسبة لباقيها فوق هذين النوعين تبقى
+       على صفة الميل ‎-0.35 */
+    const TPL = {};
+    for (const [ch, tpl] of H.ARABIC_LETTER_TEMPLATES)
+      (TPL[ch] ||= []).push(tpl);
+    const bbox = strokes => {
+      let a = [1e9, 1e9, -1e9, -1e9];
+      for (const s of strokes) for (const [x, y] of s) {
+        a[0] = Math.min(a[0], x); a[1] = Math.min(a[1], y);
+        a[2] = Math.max(a[2], x); a[3] = Math.max(a[3], y);
+      }
+      return a;
+    };
+    const drawWord = word => {
+      const out = [], size = 72, chars = [...word];
+      chars.forEach((ch, i) => {
+        const tpl = TPL[ch][0], bb = bbox(tpl);
+        const cx = (chars.length - 1 - i) * 1.05 * size + 0.5 * size;
+        for (const pts of tpl)
+          out.push(stroke(pts.map(([x, y]) => [
+            cx + (x - (bb[0] + bb[2]) / 2) * size,
+            0.5 * size + (y - (bb[1] + bb[3]) / 2) * size])));
+      });
+      return out;
+    };
+    const SHALLOW = [[[0.36, 0.105], [0.62, 0.05]]];
+    const drawShallow = (word, scale) => {
+      const size = 72, chars = [...word], bb = bbox(SHALLOW);
+      const cx = (chars.length - 1) * 1.05 * size + 0.5 * size;
+      const cy = -0.03 * size + (bb[3] - bb[1]) * scale * size / 2;
+      return [...drawWord(word), ...SHALLOW.map(pts =>
+        stroke(pts.map(([x, y]) => [
+          cx + (x - (bb[0] + bb[2]) / 2) * scale * size,
+          cy + (y - (bb[1] + bb[3]) / 2) * scale * size])))];
+    };
+    for (const [word, scale] of [["تمر", 0.5], ["يوم", 0.5],
+        ["تين", 0.5], ["قلم", 0.45], ["كتاب", 0.4],
+        ["مدرسة", 0.4], ["علم", 0.45]]) {
+      const r = H.recognizeArabicWord(drawShallow(word, scale));
+      assert.strictEqual(r.rawText, word,
+        `${word}+shallow-fatha${scale} raw got ${r.rawText}`);
+      assert.strictEqual(r.text, word,
+        `${word}+shallow-fatha${scale} text got ${r.text}`);
+    }
+    /* حرّاس نظيفة: نقطة ث/ش العليا ونقطة غ/خ/ز/ض */
+    for (const word of ["ثعلب", "شمس", "غيم", "خير", "زاوية",
+        "ضوء", "تمر", "قلم"]) {
+      const r = H.recognizeArabicWord(drawWord(word));
+      assert.strictEqual(r.rawText, word,
+        `${word} shallow-ext guard raw got ${r.rawText}`);
+      assert.strictEqual(r.text, word,
+        `${word} shallow-ext guard text got ${r.text}`);
+    }
+  });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
