@@ -5723,5 +5723,89 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
     assert.strictEqual(ry.text, "يوم",
       `يوم+tall-narrow-kasra guard text got ${ry.text} raw ${ry.rawText}`);
   });
+  await checkAsync("arabic very small fatha/kasra over short body is a mark", async () => {
+    /* فتحة/كسرة صغيرة جدًا (0.30–0.45) فوق جسم قصير أو تحته
+       كانت تُقرأ نقطة حرف (فحص نظيف: فتحة 5/10 و5/10 و6/10
+       وكسرة 4/10 و4/10 و5/10؛ قياس اهتزاز ±3.5% وحجم ±6%،
+       30×3، بذور 1559: فتحة 0.30 نصها 1407/3600 و0.40
+       1807 وكسرة 1278 و1729): عرضها داخل مدى نقطة مهتزة،
+       فالفارق الميل الأشدّ من ‎-0.35 فوق الجسم (النقطة
+       +0.89)، وتحت الجسم ارتفاعه فوق 0.80×عرضه وتمركز
+       0.10×عرضه وميل 0.05–0.70 (محاكاة 20000 لكل حرف:
+       التقاط فتحة 0.40 من 125380 إلى 222501/500000 وكسرة
+       0.40 من 141888 إلى 292826/520000، وحذف نقاط فوق
+       الجسم 60/620000 وتحت الجسم صفر). حدّ صريح: كسرة
+       صغيرة تحت صحن ب/ت/ث/ي لا تغطيها الصفة (بحر→يحر)،
+       وفتحة ميلها أخفّ من ‎-0.35 تبقى، ونقطة عريضة نازلة
+       الميل بشدة فوق غ قد تُحذف */
+    const TPL = {};
+    for (const [ch, tpl] of H.ARABIC_LETTER_TEMPLATES)
+      (TPL[ch] ||= []).push(tpl);
+    const bbox = strokes => {
+      let a = [1e9, 1e9, -1e9, -1e9];
+      for (const s of strokes) for (const [x, y] of s) {
+        a[0] = Math.min(a[0], x); a[1] = Math.min(a[1], y);
+        a[2] = Math.max(a[2], x); a[3] = Math.max(a[3], y);
+      }
+      return a;
+    };
+    const drawWord = word => {
+      const out = [], size = 72, chars = [...word];
+      chars.forEach((ch, i) => {
+        const tpl = TPL[ch][0], bb = bbox(tpl);
+        const cx = (chars.length - 1 - i) * 1.05 * size + 0.5 * size;
+        for (const pts of tpl)
+          out.push(stroke(pts.map(([x, y]) => [
+            cx + (x - (bb[0] + bb[2]) / 2) * size,
+            0.5 * size + (y - (bb[1] + bb[3]) / 2) * size])));
+      });
+      return out;
+    };
+    const FATHA = [[[0.36, 0.16], [0.62, 0.05]]];
+    const KASRA = [[[0.36, 1.0], [0.62, 1.1]]];
+    const drawMark = (word, tpl, scale, below) => {
+      const size = 72, chars = [...word], bb = bbox(tpl);
+      const cx = (chars.length - 1) * 1.05 * size + 0.5 * size;
+      const cy = below
+        ? 1.03 * size - (bb[3] - bb[1]) * scale * size / 2
+        : -0.03 * size + (bb[3] - bb[1]) * scale * size / 2;
+      return [...drawWord(word), ...tpl.map(pts => stroke(pts.map(([x, y]) => [
+        cx + (x - (bb[0] + bb[2]) / 2) * scale * size,
+        cy + (y - (bb[1] + bb[3]) / 2) * scale * size])))];
+    };
+    for (const scale of [0.3, 0.4])
+      for (const word of ["سلام", "نور", "بحر", "علم", "خبز", "غيم",
+          "قلم", "فهم", "سلم", "تمر"]) {
+        const r = H.recognizeArabicWord(drawMark(word, FATHA, scale));
+        assert.strictEqual(r.rawText, word,
+          `${word}+small-fatha${scale} raw got ${r.rawText}`);
+        assert.strictEqual(r.text, word,
+          `${word}+small-fatha${scale} text got ${r.text}`);
+      }
+    for (const word of ["سلام", "نور", "علم", "خبز", "غيم", "قلم",
+        "فهم", "سلم", "تمر"]) {
+      const r = H.recognizeArabicWord(drawMark(word, KASRA, 0.4, true));
+      assert.strictEqual(r.rawText, word,
+        `${word}+small-kasra raw got ${r.rawText}`);
+      assert.strictEqual(r.text, word,
+        `${word}+small-kasra text got ${r.text}`);
+    }
+    /* مدة آ لا تُحذف حين تجاورها فتحة صغيرة فعلية */
+    for (const scale of [0.3, 0.4, 0.55]) {
+      const r = H.recognizeArabicWord(drawMark("آحاد", FATHA, scale));
+      assert.strictEqual(r.rawText, "آحاد",
+        `آحاد+small-fatha${scale} raw got ${r.rawText}`);
+    }
+    /* حرّاس نظيفة: نقاط ف/ق/غ/ة/ذ/ز/ش/ض/ظ/ث/ب/ي وخطافات ومدة */
+    for (const word of ["فهم", "قلم", "قسمة", "غيم", "مدرسة", "دائرة",
+        "قائمة", "زاوية", "هندسة", "ذهب", "ظل", "ضوء", "ثعلب",
+        "شمس", "بيت", "رئيسي", "مؤشر", "آحاد"]) {
+      const r = H.recognizeArabicWord(drawWord(word));
+      assert.strictEqual(r.rawText, word,
+        `${word} small-mark guard raw got ${r.rawText}`);
+      assert.strictEqual(r.text, word,
+        `${word} small-mark guard text got ${r.text}`);
+    }
+  });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
