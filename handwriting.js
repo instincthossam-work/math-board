@@ -2086,6 +2086,42 @@ function recognizeArabicWord(strokes, options = {}) {
     l.char = pair; l.distance = alt.distance;
     l.confidence = alt.confidence;
   });
+  /* جسم ص/ض (حلقة علوية وصحن عريض) يلتبس بجسم ع/غ (قوس مفتوح
+     وصحن) في chamfer بهامش ضئيل: ضيف→غيف وضحية→غحية وغابة→ضابة
+     كلٌّ 1/90 نصًا وخامًا (قياس اهتزاز ±3.5% وتباين حجم ±6%،
+     30×3، بذور 0459؛ هوامش البديل 0.0005/0.0009/0.0018، وهي
+     3 من 4 خسائر نص القياس). الفارق البنيوي نسبة عرض الجسم
+     لارتفاعه: محاكاة حروف معزولة 21000 لكلٍّ من ض/غ/ص/ع بنفس
+     الاهتزاز، وسيط ض/ص 1.151/1.152 وغ/ع 0.775/0.774، وعتبة
+     0.94 بلا خطأ في 84000، وحالات الفشل نسبتها 1.003/1.063
+     لض و0.818 لغ. فعنقود قُرئ ض/غ أو ص/ع وبديله الآخر ضمن
+     0.01 تُحسم قراءته بنسبة جسمه الأطول مسارًا (النقطة لا
+     تدخل): ≥0.97 لجهة ص/ض و≤0.90 لجهة ع/غ، وبينهما منطقة
+     ميتة لا قلب فيها. حدّ صريح: ص/ض مرسومة ضيقة (نسبة دون
+     0.97) أو ع/غ مرسومة عريضة (فوق 0.90) وبديلها قريب تبقى
+     على chamfer، وجسم اندمجت نقطته بضربته فصارت هي الأطول
+     مسارًا لا تمسّه القاعدة إلا بنسبة جسمه المدمج */
+  glyphs.forEach((g, i) => {
+    const l = letters[i];
+    const pair = { "ض": "غ", "غ": "ض", "ص": "ع", "ع": "ص" }[l && l.char];
+    if (!pair) return;
+    const alt = (l.alternatives || []).find(a => a.char === pair);
+    if (!alt || alt.distance > l.distance + 0.01) return;
+    const main = g.strokes.reduce((a, s) =>
+      pathLength(normalizeStroke(s.points || s)) >
+        pathLength(normalizeStroke(a.points || a)) ? s : a, g.strokes[0]);
+    const mb = strokeBounds([main]);
+    if (!mb || !(mb.height > 0)) return;
+    const aspect = mb.width / mb.height;
+    const want = aspect >= 0.97 ? ("ضغ".includes(l.char) ? "ض" : "ص")
+      : aspect <= 0.90 ? ("ضغ".includes(l.char) ? "غ" : "ع") : null;
+    if (!want || want === l.char) return;
+    l.alternatives = [{ char: l.char, distance: l.distance,
+      confidence: l.confidence },
+      ...l.alternatives.filter(a => a !== alt)];
+    l.char = pair; l.distance = alt.distance;
+    l.confidence = alt.confidence;
+  });
   /* خطاف أ وموجة آ فوق الألف يلتبسان في chamfer بهامش ضئيل تحت
      اهتزاز ±3.5% وتباين حجم ±6% (قياس 30×3: أمتار 89/90 خامها
      آمتار آ@0.031 وبديلها أ@0.0346، وأسئلة/أخماس/رأس خامها آ
