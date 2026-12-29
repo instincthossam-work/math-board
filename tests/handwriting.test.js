@@ -4946,5 +4946,61 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
         `${w} ghain feature guard got ` +
         `${H.recognizeArabicWord(drawWord(w)).rawText}`);
   });
+  await checkAsync("arabic normalized exact match keeps marked alef seat",
+    async () => {
+    /* التطابق المطبّع (أ/إ/آ كلها ا) في التصحيح القاموسي يسرق
+       كلمة صحيحة خارج القاموس كرسيّ همزتها مرسوم صراحة: أذن
+       تُقرأ إذن نصًا 0/90 رغم خامها أذن 90/90 (أ@0.0122..0.0354
+       وهامشها عن بديل إ ≥0.0185)، ومثلها أخر→آخر وأحاد→آحاد
+       وأثبات→إثبات وأجابة→إجابة كلٌّ 0/90 نصًا وخامها 89..90/90
+       — قياس اهتزاز ±3.5% وتباين حجم ±6%، 30×3، بذور 0359،
+       وهي 90 من 92 خسارة نص في المرشحات. الفارق البنيوي أن
+       الكرسيّين كليهما معلَّمان (خطاف فوق/تحت الألف أو مدة
+       فوقها) فالخام دليل صريح لا غياب علامة، بينما الألف
+       العارية اذن/اجابة/اوجد/احاد تُنقذ إذن/إجابة/أوجد/آحاد
+       90/90 لكلٍّ لأن الهمزة قد تكون سقطت رسمًا. فالتطابق
+       المطبّع لا يُطبَّق إن اختلف موضع بين كرسيّين معلَّمين
+       من أ/إ/آ. حدّ صريح: إذن مرسومة بخطاف فوق الألف فعلًا
+       (خام أذن) تبقى أذن، وكلمة فيها اختلاف كرسيّ واختلاف
+       عارٍ معًا (أجابه قصدها إجابة) تبقى على خامها */
+    const cases = [
+      ["أذن",[[[87.2,29.84],[92.29,33.39]],[[274.15,21.2],[282.13,7.12],[293.64,12.2],[285.49,22.21],[298.34,20.22]],[[179.22,13.83],[181.36,13.22]],[[289.18,28.38],[281.27,57.64],[280.45,82.24]],[[132.12,14.21],[124.04,47.93],[99.94,72.5],[75.11,72.11],[62.53,34.97]],[[203,27.66],[175.38,37.99],[161.27,60.09],[174.01,77.19],[213.4,75.84]]]],
+      ["أخر",[[[284.39,27.68],[282.88,58.29],[280.56,85.54]],[[221.59,21.99],[190.13,15.23],[168.52,35.19],[216.4,42.59],[210.81,74.88],[181.6,88.83],[154.84,75.44]],[[120.28,18],[109.43,49.37],[85.04,72.75],[66.04,60.1]],[[183.15,2.62],[188.62,9.18]],[[269.01,20.16],[284.4,7.49],[295.98,10.41],[281.99,19.91],[295.31,23.2]]]],
+    ];
+    for (const [word, strokes] of cases) {
+      const r = H.recognizeArabicWord(strokes.map(pts => stroke(pts)));
+      assert.strictEqual(r.rawText, word,
+        `${word} alef-seat steal raw got ${r.rawText}`);
+      assert.strictEqual(r.text, word,
+        `${word} alef-seat steal text got ${r.text} raw ${r.rawText}`);
+    }
+    /* حرّاس نظيفة: كراسٍ معلَّمة تبقى، وألف عارية تُنقذ */
+    const FIRST = {};
+    for (const [ch, tpl] of H.ARABIC_LETTER_TEMPLATES)
+      if (!(ch in FIRST)) FIRST[ch] = tpl;
+    const drawWord = word => {
+      const out = [], size = 72, chars = [...word];
+      chars.forEach((ch, i) => {
+        const ox = (chars.length - 1 - i) * 1.05 * size;
+        for (const pts of FIRST[ch])
+          out.push(stroke(pts.map(([x, y]) =>
+            [ox + x * size, y * size])));
+      });
+      return out;
+    };
+    for (const w of ["أذن", "إذن", "أخر", "آخر", "أحاد", "آحاد",
+        "أثبات", "إثبات", "أجابة", "إجابة"])
+      assert.strictEqual(H.recognizeArabicWord(drawWord(w)).text, w,
+        `${w} alef-seat guard got ` +
+        `${H.recognizeArabicWord(drawWord(w)).text}`);
+    for (const [w, want] of [["اذن", "إذن"], ["اجابة", "إجابة"],
+        ["اوجد", "أوجد"], ["احاد", "آحاد"]]) {
+      const r = H.recognizeArabicWord(drawWord(w));
+      assert.strictEqual(r.rawText, w,
+        `${w} bare-alef raw got ${r.rawText}`);
+      assert.strictEqual(r.text, want,
+        `${w} bare-alef rescue got ${r.text}`);
+    }
+  });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
