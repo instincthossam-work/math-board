@@ -5437,5 +5437,97 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
         `${word}+${mark} guard text got ${r.text}`);
     }
   });
+  await checkAsync("arabic narrow tanween pair is a mark", async () => {
+    /* ضربتا التنوين يجب أن تُحذفا معًا، وكلٌّ منهما وحدها دون صفة
+       العلامة المسطحة في نحو ربع المحاولات فوق جسم عريض (قياس
+       اهتزاز ±3.5% وتباين حجم ±6%، 30×3، بذور 1159: تنوين فوق
+       أول حرف 40 كلمة نصه 2696/3600 وخامه 2699، أسوأه وقت 49/90
+       وباب/نار 50 وسوق/طير 51 وتمر 52، بينما فتحة 3121 وكسرة
+       3104): صفة المفردة تشترط عرضًا فوق 0.21×عرض الجسم ومسارًا
+       فوق 0.22×عرضه، وعرض الضربة الاسمي 0.182 من المقياس فوق
+       جسم عرضه ~0.76 فيسقط شرطًا واحدًا على الأقل في نحو 43%
+       من المحاولات لزوج الضربتين معًا. الفارق البنيوي الزوج
+       نفسه: ضربتان مسطحتان مستقيمتان متوازيتان بميل نازل من
+       اليسار لليمين كالفتحة متقاربتا العرض والمركز أفقيًا فوق
+       الجسم أو تحته — أزواج نقاط الحروف (ت/ث/ش/ة/ق/ي)
+       متجاورة أفقيًا بمراكز متباعدة وميلها صاعد فلا تحققها
+       (محاكاة 40000 محاولة لكل شكل: الزوج بصفته 97–98.4% فوق
+       أي جسم عريض، وأزواج النقاط صفر من 360000، وفتحة+نقطة
+       غ/خ/ش مهتزة لأقصى عرضها 16–32 من 40000 بشرط الميل
+       مقابل 465–553 بدونه). حدّ صريح: تنوين مرسوم بضربتين
+       متباعدتي المركز أو مختلفتي العرض كثيرًا أو منحنيتين أو
+       صاعدتين يبقى على صفة المفردة، ونقطة مرسومة عريضة نازلة
+       الميل تحت فتحة قد تُحذف معها */
+    const TPL = {};
+    for (const [ch, tpl] of H.ARABIC_LETTER_TEMPLATES)
+      (TPL[ch] ||= []).push(tpl);
+    const bbox = strokes => {
+      let a = [1e9, 1e9, -1e9, -1e9];
+      for (const s of strokes) for (const [x, y] of s) {
+        a[0] = Math.min(a[0], x); a[1] = Math.min(a[1], y);
+        a[2] = Math.max(a[2], x); a[3] = Math.max(a[3], y);
+      }
+      return a;
+    };
+    const drawWord = word => {
+      const out = [], size = 72, chars = [...word];
+      chars.forEach((ch, i) => {
+        const tpl = TPL[ch][0], bb = bbox(tpl);
+        const cx = (chars.length - 1 - i) * 1.05 * size + 0.5 * size;
+        for (const pts of tpl)
+          out.push(stroke(pts.map(([x, y]) => [
+            cx + (x - (bb[0] + bb[2]) / 2) * size,
+            0.5 * size + (y - (bb[1] + bb[3]) / 2) * size])));
+      });
+      return out;
+    };
+    const TANWEEN = [[[0.36, 0.14], [0.62, 0.04]],
+                     [[0.36, 0.22], [0.62, 0.12]]];
+    const FATHA = [[[0.36, 0.16], [0.62, 0.05]]];
+    const drawMark = (word, tpl, scale, below) => {
+      const size = 72, chars = [...word], bb = bbox(tpl);
+      const cx = (chars.length - 1) * 1.05 * size + 0.5 * size;
+      const cy = below
+        ? 1.03 * size - (bb[3] - bb[1]) * scale * size / 2
+        : -0.03 * size + (bb[3] - bb[1]) * scale * size / 2;
+      return [...drawWord(word), ...tpl.map(pts => stroke(pts.map(([x, y]) => [
+        cx + (x - (bb[0] + bb[2]) / 2) * scale * size,
+        cy + (y - (bb[1] + bb[3]) / 2) * scale * size])))];
+    };
+    /* تنوين ضيق (0.55) فوق أول حرف: كل ضربة وحدها دون صفة
+       المفردة، والزوج معًا علامة */
+    for (const word of ["تمر", "نار", "بيت", "سوق", "وقت", "باب",
+        "طير", "يوم"]) {
+      const r = H.recognizeArabicWord(drawMark(word, TANWEEN, 0.55));
+      assert.strictEqual(r.rawText, word,
+        `${word}+narrow-tanween raw got ${r.rawText}`);
+      assert.strictEqual(r.text, word,
+        `${word}+narrow-tanween text got ${r.text} raw ${r.rawText}`);
+    }
+    /* تنوين ضيق تحت أول حرف (تنوين كسر) بنفس الصفة */
+    for (const word of ["تمر", "بيت"]) {
+      const r = H.recognizeArabicWord(drawMark(word, TANWEEN, 0.55, true));
+      assert.strictEqual(r.rawText, word,
+        `${word}+narrow-tanween-below raw got ${r.rawText}`);
+      assert.strictEqual(r.text, word,
+        `${word}+narrow-tanween-below text got ${r.text} raw ${r.rawText}`);
+    }
+    /* حرّاس نظيفة: أزواج نقاط ت/ث/ش/ة/ق/ي وخطافات ومدة لا تُحذف،
+       وفتحة فوق غ لا تسحب نقطتها معها */
+    for (const word of ["تمر", "ثعلب", "شمس", "مدرسة", "قسمة", "بيت",
+        "رئيسي", "مؤشر", "آحاد", "دائرة", "قائمة", "ذهب", "ظل",
+        "ضوء"]) {
+      const r = H.recognizeArabicWord(drawWord(word));
+      assert.strictEqual(r.rawText, word,
+        `${word} tanween-pair guard raw got ${r.rawText}`);
+      assert.strictEqual(r.text, word,
+        `${word} tanween-pair guard text got ${r.text}`);
+    }
+    const r = H.recognizeArabicWord(drawMark("غيم", FATHA, 0.7));
+    assert.strictEqual(r.rawText, "غيم",
+      `غيم+fatha guard raw got ${r.rawText}`);
+    assert.strictEqual(r.text, "غيم",
+      `غيم+fatha guard text got ${r.text} raw ${r.rawText}`);
+  });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
