@@ -5807,5 +5807,69 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
         `${word} small-mark guard text got ${r.text}`);
     }
   });
+  await checkAsync("arabic small kasra under saucer letter is a mark", async () => {
+    /* كسرة صغيرة (0.30–0.45) تحت صحن ب/ت/ث/ي كانت تُقرأ
+       نقطة ثانية (بحر→يحر وبيت→ييت ويوم→ةوم نظيفًا) لأن
+       نسبة ارتفاع الصحن+نقاطه لعرضه دون شرط 0.80؛ قياس
+       اهتزاز ±3.5% وحجم ±6%، 30×3، بذور 1859: كسرة تحت
+       أول حرف 40 كلمة صحنية نصها 1194/3600 بمقياس 0.30
+       و1871 بمقياس 0.40. الفارق أن الكسرة أسفل كل ضربات
+       الباقي بما فيها نقاط الصحن، فالنسبة 0.65 مع شرطي
+       الأسفل والصحن+نقطة في الباقي (محاكاة 20000 لكل شكل:
+       التقاط كسرة 0.40 تحت ب 1377→12153 وتحت ي
+       729→11972، وحذف نقطة ي نظيفة 3/40000). حدّ صريح:
+       كسرة بين الصحن ونقطته لا أسفلها تبقى */
+    const TPL = {};
+    for (const [ch, tpl] of H.ARABIC_LETTER_TEMPLATES)
+      (TPL[ch] ||= []).push(tpl);
+    const bbox = strokes => {
+      let a = [1e9, 1e9, -1e9, -1e9];
+      for (const s of strokes) for (const [x, y] of s) {
+        a[0] = Math.min(a[0], x); a[1] = Math.min(a[1], y);
+        a[2] = Math.max(a[2], x); a[3] = Math.max(a[3], y);
+      }
+      return a;
+    };
+    const drawWord = word => {
+      const out = [], size = 72, chars = [...word];
+      chars.forEach((ch, i) => {
+        const tpl = TPL[ch][0], bb = bbox(tpl);
+        const cx = (chars.length - 1 - i) * 1.05 * size + 0.5 * size;
+        for (const pts of tpl)
+          out.push(stroke(pts.map(([x, y]) => [
+            cx + (x - (bb[0] + bb[2]) / 2) * size,
+            0.5 * size + (y - (bb[1] + bb[3]) / 2) * size])));
+      });
+      return out;
+    };
+    const KASRA = [[[0.36, 1.0], [0.62, 1.1]]];
+    const drawKasra = (word, scale) => {
+      const size = 72, chars = [...word], bb = bbox(KASRA);
+      const cx = (chars.length - 1) * 1.05 * size + 0.5 * size;
+      const cy = 1.03 * size - (bb[3] - bb[1]) * scale * size / 2;
+      return [...drawWord(word), ...KASRA.map(pts =>
+        stroke(pts.map(([x, y]) => [
+          cx + (x - (bb[0] + bb[2]) / 2) * scale * size,
+          cy + (y - (bb[1] + bb[3]) / 2) * scale * size])))];
+    };
+    for (const scale of [0.3, 0.4, 0.45])
+      for (const word of ["بيت", "بحر", "باب", "بنت", "تمر",
+          "ثعلب", "يوم", "يمين"]) {
+        const r = H.recognizeArabicWord(drawKasra(word, scale));
+        assert.strictEqual(r.rawText, word,
+          `${word}+saucer-kasra${scale} raw got ${r.rawText}`);
+        assert.strictEqual(r.text, word,
+          `${word}+saucer-kasra${scale} text got ${r.text}`);
+      }
+    /* حرّاس نظيفة: نقاط ب/ي تحت الصحن ونقاط ت/ث فوقه لا تُحذف */
+    for (const word of ["بيت", "بحر", "باب", "يوم", "يمين",
+        "تمر", "ثعلب", "رئيسي"]) {
+      const r = H.recognizeArabicWord(drawWord(word));
+      assert.strictEqual(r.rawText, word,
+        `${word} saucer-dot guard raw got ${r.rawText}`);
+      assert.strictEqual(r.text, word,
+        `${word} saucer-dot guard text got ${r.text}`);
+    }
+  });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
