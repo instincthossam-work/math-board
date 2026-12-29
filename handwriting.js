@@ -2044,7 +2044,25 @@ function recognizeArabicWord(strokes, options = {}) {
      الثابت إلى ±0.012 يسرق إنقاذ ح. حدّ صريح: جسم ح/خ
      انهار قوسه حتى وقعت ميزته في المنطقة المتسعة وفائز
      chamfer ع/غ بهامش واسع يبقى ع/غ، وجسم ع/غ برأس عريض
-     ميزته فوق المنطقة ما زال يُقلب ح/خ إن قرب بديله */
+     ميزته فوق المنطقة ما زال يُقلب ح/خ إن قرب بديله.
+     لكن ح منهارة القوس داخل المنطقة الميتة نفسها تخسر بهامش
+     ضئيل: مساحة المربع تُقرأ مساعة المربع نصًا وخامًا ومحيط
+     الدائرة خامها معيط (قياس اهتزاز ±3.5% وتباين حجم ±6%،
+     30×3، بذور 0559؛ الميزة 0.0046/0.0051 وهامش البديل
+     0.0019/0.0016، خسارتا ح→ع الوحيدتان في القياس). الفارق
+     البنيوي الثاني نسبة عرض الجسم لارتفاعه: محاكاة حروف
+     معزولة 6000 لكلٍّ من ح/ع/خ/غ بنفس الاهتزاز، وسيط ح/خ
+     0.972/0.973 وp1 لهما 0.860/0.861 ووسيط ع/غ
+     0.773/0.774، وحالتا الفشل نسبتها 0.906/0.873 وخطأ
+     المعزولة الوحيد خ→غ نسبتها 0.902 وميزتها 0.0057
+     وهامشها 0.0049. فداخل المنطقة الميتة وبهامش بديل ضمن
+     0.01 تحسم النسبة وحدها: ≥0.86 لجهة ح/خ و≤0.80 لجهة
+     ع/غ وبينهما لا قلب (المعزولة: إصلاح 1 وسرقة 0 في
+     24000، واجتماع المنطقة والهامش الضيق هو الحماية لأن
+     نسبة ع/غ وحدها تتجاوز 0.86 في نحو 5% منها). حدّ صريح:
+     ح/خ مرسومة ضيقة (نسبة دون 0.86) أو ع/غ عريضة (فوق
+     0.80) وميزتها في المنطقة الميتة تبقى على chamfer،
+     وهامش أوسع من 0.01 لا تمسّه النسبة */
   glyphs.forEach((g, i) => {
     const l = letters[i];
     const pair = { "ح": "ع", "ع": "ح", "خ": "غ", "غ": "خ" }[l && l.char];
@@ -2074,17 +2092,30 @@ function recognizeArabicWord(strokes, options = {}) {
       return top.reduce((a, v) => a + v, 0) / top.length;
     };
     const bodyDiff = topMean(upper) - topMean(neck);
+    const flip = () => {
+      l.alternatives = [{ char: l.char, distance: l.distance,
+        confidence: l.confidence },
+        ...l.alternatives.filter(a => a !== alt)];
+      l.char = pair; l.distance = alt.distance;
+      l.confidence = alt.confidence;
+    };
     if (Math.abs(bodyDiff - 0.005) <=
         0.0032 + Math.max(0, alt.distance - l.distance - 0.008) * 0.5 &&
-        (alt.distance > l.distance + 0.008 || l.distance < 0.04))
+        (alt.distance > l.distance + 0.008 || l.distance < 0.04)) {
+      /* داخل المنطقة الميتة: نسبة عرض الجسم تحسم التعادل الضيق */
+      if (alt.distance > l.distance + 0.01) return;
+      const aspect = mb.width / mb.height;
+      const want = aspect >= 0.86
+        ? ("حخ".includes(l.char) ? l.char : pair)
+        : aspect <= 0.80
+          ? ("عغ".includes(l.char) ? l.char : pair) : null;
+      if (!want || want === l.char) return;
+      flip();
       return;
+    }
     const haaBody = bodyDiff > 0.005;
     if (haaBody === "حخ".includes(l.char)) return;
-    l.alternatives = [{ char: l.char, distance: l.distance,
-      confidence: l.confidence },
-      ...l.alternatives.filter(a => a !== alt)];
-    l.char = pair; l.distance = alt.distance;
-    l.confidence = alt.confidence;
+    flip();
   });
   /* جسم ص/ض (حلقة علوية وصحن عريض) يلتبس بجسم ع/غ (قوس مفتوح
      وصحن) في chamfer بهامش ضئيل: ضيف→غيف وضحية→غحية وغابة→ضابة
