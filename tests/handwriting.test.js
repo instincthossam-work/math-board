@@ -5342,5 +5342,100 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
         `${word}+${mark} mark guard text got ${r.text}`);
     }
   });
+  await checkAsync("arabic small flat fatha/kasra/tanween is a mark", async () => {
+    /* فتحة/كسرة/تنوين بمقياس 0.7 فوق أول حرف أو تحته كانت تبقى
+       فتُقرأ حرفًا (قياس 30×3 بذور 1059: فتحة نص 2173/3600
+       وخام 2164، كسرة 2014/1963، تنوين 1451/1438، بينما ضمة
+       3594 وسكون 3600 وشدة 3558): مسارها الاسمي 0.198 من مقياس
+       الحرف دون عتبة حجم العلامة 0.22×markRefH فلا تدخل الحذف
+       أصلًا، وإن دخلت فوق جسم حامل همزة (و/صحن) بنسبة
+       عرض/ارتفاع دون 2.2 بقيت كخطاف لأن فحص الشكل الحلقي لا
+       يراها. الفارق البنيوي: ضربة مستقيمة مسطحة (مسارها
+       ≤1.35×عرضها) أعرض بوضوح من نقطة حرف نسبة لجسمها
+       (عرضها فوق 0.21×عرض الجسم ومسارها فوق 0.22×عرضه
+       وكلاهما فوق 0.16×ارتفاعه)؛
+       محاكاة 40000 محاولة لكل شكل باهتزاز ±3.5% وحجم ±6%:
+       الفتحة بهذه الصفة 75.8% فأكثر فوق أي حرف، ونقطة الحرف
+       صفر من 40000 وخطاف ئ الثاني 0. حدّ صريح:
+       فتحة مرسومة صغيرة العرض نسبة لجسمها أو منحنية بمسار
+       يتجاوز 1.35×عرضها تبقى كما كانت، ومدة آ فوق ألف محمية
+       بحارس الألف قبلها، وفتحة منفصلة العنقود عن حرفها خارج
+       الشريحة */
+    const TPL = {};
+    for (const [ch, tpl] of H.ARABIC_LETTER_TEMPLATES)
+      (TPL[ch] ||= []).push(tpl);
+    const bbox = strokes => {
+      let a = [1e9, 1e9, -1e9, -1e9];
+      for (const s of strokes) for (const [x, y] of s) {
+        a[0] = Math.min(a[0], x); a[1] = Math.min(a[1], y);
+        a[2] = Math.max(a[2], x); a[3] = Math.max(a[3], y);
+      }
+      return a;
+    };
+    const drawWord = word => {
+      const out = [], size = 72, chars = [...word];
+      chars.forEach((ch, i) => {
+        const tpl = TPL[ch][0], bb = bbox(tpl);
+        const cx = (chars.length - 1 - i) * 1.05 * size + 0.5 * size;
+        for (const pts of tpl)
+          out.push(stroke(pts.map(([x, y]) => [
+            cx + (x - (bb[0] + bb[2]) / 2) * size,
+            0.5 * size + (y - (bb[1] + bb[3]) / 2) * size])));
+      });
+      return out;
+    };
+    const MARKS = {
+      fatha: [[[0.36, 0.16], [0.62, 0.05]]],
+      kasra: [[[0.36, 1.0], [0.62, 1.1]]],
+      tanween: [[[0.36, 0.14], [0.62, 0.04]], [[0.36, 0.22], [0.62, 0.12]]],
+      damma: [[[0.46, 0.12], [0.4, 0.04], [0.5, 0.01], [0.58, 0.06],
+               [0.54, 0.13], [0.66, 0.16]]],
+      sukun: [Array.from({ length: 13 }, (_, k) => {
+        const t = k / 12 * Math.PI * 2;
+        return [0.5 + Math.cos(t) * 0.08, 0.08 + Math.sin(t) * 0.08]; })],
+      shadda: [[[0.34, 0.10], [0.44, 0.02], [0.52, 0.10], [0.60, 0.02],
+                [0.68, 0.10]]],
+    };
+    const drawMark = (word, mark) => {
+      const size = 72, chars = [...word], tpl = MARKS[mark];
+      const bb = bbox(tpl);
+      const cx = (chars.length - 1) * 1.05 * size + 0.5 * size;
+      const cy = mark === "kasra"
+        ? 1.03 * size - (bb[3] - bb[1]) * 0.7 * size / 2
+        : -0.03 * size + (bb[3] - bb[1]) * 0.7 * size / 2;
+      return [...drawWord(word), ...tpl.map(pts => stroke(pts.map(([x, y]) => [
+        cx + (x - (bb[0] + bb[2]) / 2) * 0.7 * size,
+        cy + (y - (bb[1] + bb[3]) / 2) * 0.7 * size])))];
+    };
+    for (const [word, mark] of [["ورد", "fatha"], ["بحر", "fatha"],
+        ["بيت", "fatha"], ["سلم", "fatha"], ["يوم", "fatha"],
+        ["قلم", "fatha"], ["كتاب", "fatha"], ["ورد", "kasra"],
+        ["بحر", "kasra"], ["سلم", "kasra"], ["ورد", "tanween"],
+        ["بحر", "tanween"], ["يوم", "tanween"]]) {
+      const r = H.recognizeArabicWord(drawMark(word, mark));
+      assert.strictEqual(r.rawText, word,
+        `${word}+${mark} raw got ${r.rawText}`);
+      assert.strictEqual(r.text, word,
+        `${word}+${mark} text got ${r.text} raw ${r.rawText}`);
+    }
+    /* حرّاس نظيفة: نقاط ذ/غ/ة لا تُحذف، وخطافات ومدة تبقى،
+       وعلامات حلقية/شدة فوق أول حرف تُحذف كما كانت */
+    for (const word of ["ذهب", "غيم", "مدرسة", "قسمة", "رئيسي",
+        "مؤشر", "آحاد", "دائرة", "قائمة", "ثعلب", "ظل", "ضوء"]) {
+      const r = H.recognizeArabicWord(drawWord(word));
+      assert.strictEqual(r.rawText, word,
+        `${word} flat-mark guard raw got ${r.rawText}`);
+      assert.strictEqual(r.text, word,
+        `${word} flat-mark guard text got ${r.text}`);
+    }
+    for (const [word, mark] of [["ورد", "damma"], ["يوم", "sukun"],
+        ["سلم", "shadda"], ["بحر", "shadda"]]) {
+      const r = H.recognizeArabicWord(drawMark(word, mark));
+      assert.strictEqual(r.rawText, word,
+        `${word}+${mark} guard raw got ${r.rawText}`);
+      assert.strictEqual(r.text, word,
+        `${word}+${mark} guard text got ${r.text}`);
+    }
+  });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
