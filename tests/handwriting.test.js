@@ -7097,7 +7097,7 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
       });
       return out;
     };
-    for (const word of ["ذرة", "زهر", "غيم", "فم"]) {
+    for (const word of ["ذرة", "زهر", "غيم", "فم", "خير", "ضلع", "خالد"]) {
       const r = H.recognizeArabicWord(drawWord(word, true));
       assert.strictEqual(r.rawText, word,
         `${word}+offset-arc-dot raw got ${r.rawText}`);

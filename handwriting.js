@@ -1930,15 +1930,83 @@ function recognizeArabicWord(strokes, options = {}) {
             b.width > 0.04 * markRefH &&
             b.width <= 0.26 * markRefH &&
             b.height <= 0.26 * markRefH && b.height > 0 &&
-            Math.abs((b.minX + b.maxX) -
-              (rb.minX + rb.maxX)) / 2 >= 0.085 * rb.width &&
             !rest.some(o => {
               const ob = strokeBounds([o]);
               return ob && ob.width < 0.22 * rb.width &&
                 ob.height < 0.22 * rb.width;
             })) {
           const pts = normalizeStroke(s.points || s);
-          if (pts.length >= 4 &&
+          const offset = Math.abs((b.minX + b.maxX) -
+            (rb.minX + rb.maxX)) / 2 >= 0.085 * rb.width;
+          /* قوس ممركز (خ/ض): انزياحه دون العتبة فلا يكفي
+             الموضع، والفارق قمّة وحيدة وسطية فوق وتر
+             الطرفين: سهم القوس (الوتر عند x القمة ناقص
+             y القمة) يقارب ارتفاعه اسميًا، بينما الفتحة
+             المستقيمة سهمها ~0 ووسط الشدة واديها عند
+             أقصى y فلا تقترب نقطته الوسطى من القمة،
+             وحلقة الضمة/السكون طرفاها متقاربان أصلًا.
+             فالممركز يُحمى بسهم فوق 0.5×ارتفاعه وقمة
+             في وسط 0.35–0.65 من عرضه ونقطة وسطى ضمن
+             0.35×ارتفاعه من القمة وارتفاع بين
+             0.30 و0.6×عرضه (الضمة المنهارة أطول
+             نسبيًا) وفوق جسم عريض (عرضه 0.80×
+             markRefH فأكثر، كح/ص لا ع/د) وطرفاه عند
+             أقصيي عرضه، والمنزاح يبقى على شروطه.
+             قياسه: قوس مفرد 496→503/800 وببذور
+             جديدة 236→239/400 ونظيفًا خير/ضلع/خالد
+             بقوس أعرض تُقرأ صح، مقابل شدة
+             851/907/930→850/905/928 من 960 (نقطة
+             الحرف هوية والشدة تشكيل) وحرّاس
+             680/680 وفتحة 478 وتنوين 469 وضمة 460
+             وسكون 480 من 480 ثابتة. حدّ صريح:
+             شدة مهتزّة لقمّة واحدة فوق ح/ص قد تُحمى
+             كنقطة، وقوس ممركز فوق جسم أضيق يبقى
+             على صفاته القديمة */
+          let centeredArc = false;
+          if (!offset && pts.length >= 4 &&
+              rb.width >= 0.80 * markRefH &&
+              b.height >= 0.30 * b.width &&
+              b.height <= 0.6 * b.width) {
+            const peak = pts.reduce((a, p) =>
+              p.y < a.y ? p : a, pts[0]);
+            const p0 = pts[0], p1 = pts[pts.length - 1];
+            const span = p1.x - p0.x;
+            const chordY = span
+              ? p0.y + (p1.y - p0.y) * (peak.x - p0.x) / span
+              : Math.max(p0.y, p1.y);
+            /* قمّة واحدة: اتجاه y يتغيّر مرة واحدة
+               (نزول للقمة ثم صعود)؛ الشدة قمّتان
+               بثلاثة تغيّرات ولو اهتزّت إحدى قمّتيها
+               للوسط، والفتحة بلا تغيّر */
+            let turns = 0, dir = 0;
+            for (let i = 1; i < pts.length; i++) {
+              const dy = pts[i].y - pts[i - 1].y;
+              if (Math.abs(dy) <= 0.12 * b.height) continue;
+              const d = dy > 0 ? 1 : -1;
+              if (dir && d !== dir) turns++;
+              dir = d;
+            }
+            /* وادي الشدة في وسط عرضها عند أقصى y،
+               بينما نقاط وسط القوس قرب قمّته */
+            const midClear = pts.every(p => {
+              const fx = (p.x - b.minX) / b.width;
+              return fx < 0.25 || fx > 0.75 ||
+                p.y - b.minY <= 0.72 * b.height;
+            });
+            /* طرفا القوس عند أقصيي عرضه، بينما ضمة
+               منهارة طرفاها داخل العرض أو بجهة واحدة */
+            const endFx = [pts[0], pts[pts.length - 1]]
+              .map(p => (p.x - b.minX) / b.width);
+            const endsWide = Math.min(...endFx) <= 0.2 &&
+              Math.max(...endFx) >= 0.8;
+            centeredArc = turns <= 1 && midClear && endsWide &&
+              (peak.x - b.minX) / b.width >= 0.35 &&
+              (peak.x - b.minX) / b.width <= 0.65 &&
+              chordY - peak.y >= 0.5 * b.height &&
+              pts[Math.floor(pts.length / 2)].y - b.minY <=
+                0.35 * b.height;
+          }
+          if ((offset || centeredArc) && pts.length >= 4 &&
               (pts[Math.floor(pts.length / 2)].y - b.minY) /
                 b.height <= 0.65 &&
               pathLength(pts) <= 2.6 * b.width &&
