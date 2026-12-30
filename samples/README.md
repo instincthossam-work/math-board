@@ -45,6 +45,25 @@ only in the headline, plus every miss with its reading so failures
 stay inspectable. Exit code 0 even with misses (it is a measurement,
 not a gate) unless a file is malformed.
 
+## Integrity rules (what may enter the real-pen headline)
+
+A sample counts as real-pen only if **all** hold; anything else is
+printed as `EXCLUDED ... reason=...` and never counted:
+
+- `source` is exactly `real-pen`;
+- `device` and `writer` are present and not placeholders
+  (`n/a`, `none`, `unknown`, or anything mentioning
+  synthetic/example/template/mock/demo);
+- `label` is non-empty and `kind` is `arabic-word` or `math`;
+- `strokes` is non-empty, every stroke has points, and every point
+  has finite `x`/`y`;
+- its stroke fingerprint is not a duplicate of an earlier counted
+  sample, and does not match the shipped `example.json` strokes —
+  exact or rescaled/translated — whatever its `source` claims.
+
+Guarded by `tests/samples.test.js` (synthetic fixtures only; the
+repo's real-pen count is still 0).
+
 ## Capture checklist (what makes a sample useful)
 
 - Dotted letters in all dot styles the writer naturally uses
