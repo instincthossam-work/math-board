@@ -7115,5 +7115,92 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
         `${word} offset-arc-dot guard text got ${r.text}`);
     }
   });
+  await checkAsync("arabic tall jittered arc-drawn single dot",
+    async () => {
+    /* قوس نقطة مفردة أطول (ارتفاعه حتى عرضه) وقمّته
+       منزاحة عن الوسط كان يسقط بسقف ارتفاع 0.6×العرض
+       وبعرض جسم 0.80×markRefH على حدّ السكين لحرف ح
+       وبمنطقة موت اتجاه 0.12×الارتفاع تخلق تغيّرات
+       وهمية قرب القمة (اهتزاز ±3.5% وحجم ±6%،
+       15 حالة×60: قوس 469→594/900 وببذور جديدة
+       492→591؛ شدة 331→329/360 وبجديدة 327 ثابتة،
+       وفتحة 239 و ضمة 240 وسكون 235 من 240 ثابتة).
+       رُفع سقف الارتفاع لعرض القوس وخُفّض عرض الجسم
+       إلى 0.68 ووُسّع موضع القمة إلى 0.25–0.75
+       ومنطقة الموت إلى 0.30، والشدة/الضمة/السكون
+       محروسة بعدد التغيّرات ووسط القوس وطرفيه.
+       حدّ صريح: شدة مهتزّة لقمّة واحدة فوق ح/ص/ع/د
+       قد تُحمى كنقطة */
+    const TPL = {};
+    for (const [ch, tpl] of H.ARABIC_LETTER_TEMPLATES)
+      (TPL[ch] ||= []).push(tpl);
+    const bbox = strokes => {
+      let a = [1e9, 1e9, -1e9, -1e9];
+      for (const s of strokes) for (const [x, y] of s) {
+        a[0] = Math.min(a[0], x); a[1] = Math.min(a[1], y);
+        a[2] = Math.max(a[2], x); a[3] = Math.max(a[3], y);
+      }
+      return a;
+    };
+    const drawWord = (word, mode) => {
+      const out = [], size = 72, chars = [...word];
+      chars.forEach((ch, i) => {
+        const tpl = TPL[ch][0], bb = bbox(tpl);
+        const cx = (chars.length - 1 - i) * 1.05 * size + 0.5 * size;
+        tpl.forEach((pts, si) => {
+          const isDot = pts.length <= 3 &&
+            Math.max(...pts.map(p => p[0])) -
+              Math.min(...pts.map(p => p[0])) < 0.12;
+          if (mode && isDot && si === tpl.length - 1 && i === 0) {
+            const dcx = cx + ((pts[0][0] +
+              pts[pts.length - 1][0]) / 2 - (bb[0] + bb[2]) / 2) * size;
+            const dcy = 0.5 * size + ((pts[0][1] +
+              pts[pts.length - 1][1]) / 2 - (bb[1] + bb[3]) / 2) * size;
+            if (mode === "arc") {
+              /* قوس طويل قمّته عند ثلث عرضه */
+              const w = 0.15 * size, rh = w * 0.55, arc = [];
+              for (let k = 0; k < 7; k++) {
+                const t = k / 6;
+                arc.push([dcx - w / 2 + w * t,
+                  dcy + rh / 2 - Math.sin(Math.PI *
+                    Math.pow(t, 0.7)) * rh]);
+              }
+              out.push(stroke(arc));
+            } else if (mode === "shadda") {
+              out.push(stroke([[-0.08, 0.03], [-0.04, -0.05],
+                [0, 0.02], [0.04, -0.05], [0.08, 0.03]]
+                .map(([x, y]) => [dcx + x * size, dcy + y * size])));
+            } else if (mode === "sukun") {
+              const ring = [];
+              for (let k = 0; k <= 12; k++) {
+                const t = k / 12 * Math.PI * 2;
+                ring.push([dcx + Math.cos(t) * 0.05 * size,
+                  dcy + Math.sin(t) * 0.045 * size]);
+              }
+              out.push(stroke(ring));
+            }
+            return;
+          }
+          out.push(stroke(pts.map(([x, y]) => [
+            cx + (x - (bb[0] + bb[2]) / 2) * size,
+            0.5 * size + (y - (bb[1] + bb[3]) / 2) * size])));
+        });
+      });
+      return out;
+    };
+    for (const word of ["خير", "ضلع", "خالد", "ذهب", "غيم"]) {
+      const r = H.recognizeArabicWord(drawWord(word, "arc"));
+      assert.strictEqual(r.text, word,
+        `${word}+tall-arc-dot text got ${r.text}`);
+    }
+    /* حرّاس: شدة/سكون فوق جسم منقّط مفرد لا تُقرأ نقطة */
+    for (const [word, mode, not] of [["خير", "shadda", "خ"],
+        ["ضلع", "shadda", "ض"], ["خير", "sukun", "خ"],
+        ["ضلع", "sukun", "ض"]]) {
+      const r = H.recognizeArabicWord(drawWord(word, mode));
+      assert.notStrictEqual(r.rawText[0], not,
+        `${word}+${mode} raw got ${r.rawText}`);
+    }
+  });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
