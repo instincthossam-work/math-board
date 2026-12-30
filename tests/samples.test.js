@@ -178,4 +178,43 @@ ok(r.other.math.misses.n === 1 &&
 ok(r.real.arabic.misses.n === 0 && r.real.math.misses.n === 0,
   "real-pen miss breakdown empty while denominator is 0");
 
+/* --- Per-writer breakdown: whose hand is the number about ---
+   One writer must not silently become the headline; arabic and
+   math stay separate inside each writer. */
+r = evaluate([
+  real(jitter(ex.strokes, 7), { writer: "w1" }),
+  real(jitter(ex.strokes, 40), { writer: "w1", label: "أجذر" }),
+  real(jitter(ex.strokes, 80),
+    { writer: "w2", device: "OtherTab Pen" }),
+  real(jitter(ex.strokes, 120),
+    { writer: "w2", kind: "math", label: "x+1" }),
+]);
+ok(r.real.byWriter.length === 2 &&
+   r.real.byWriter[0].writer === "w1" &&
+   r.real.byWriter[1].writer === "w2",
+  "writers listed separately, sorted");
+ok(r.real.byWriter[0].n === 2 &&
+   r.real.byWriter[0].arabic.n === 2 &&
+   r.real.byWriter[0].arabic.baseText === 1 &&
+   r.real.byWriter[0].math.n === 0,
+  "w1: arabic base 1/2, no math pooled in");
+ok(r.real.byWriter[1].arabic.baseText === 1 &&
+   r.real.byWriter[1].math.n === 1 &&
+   r.real.byWriter[1].math.text === 0,
+  "w2: arabic and math counted apart");
+ok(r.real.byWriter[0].devices.join() === "TestTab Pen" &&
+   r.real.byWriter[1].devices.join() === "OtherTab Pen,TestTab Pen",
+  "devices travel with the writer line");
+ok(r.real.n === 4 && r.real.arabic.n === 3 && r.real.math.n === 1,
+  "group totals unchanged by the writer split");
+// placeholder/unnamed writers form no writer line (example.json)
+r = evaluate([ex]);
+ok(r.other.byWriter.length === 0 && r.real.byWriter.length === 0,
+  "placeholder writer n/a gets no writer line");
+// writer whitespace is one writer, not two
+r = evaluate([real(jitter(ex.strokes, 7), { writer: " w1 " }),
+  real(jitter(ex.strokes, 40), { writer: "w1" })]);
+ok(r.real.byWriter.length === 1 && r.real.byWriter[0].n === 2,
+  "writer name trimmed before grouping");
+
 console.log(`samples tests: ${passed} passed`);

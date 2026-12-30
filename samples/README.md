@@ -65,6 +65,13 @@ recognizer is nearly right or reading a different word, and which
 confusion to fix first. The breakdown is diagnostic only and is
 never pooled across kinds or into an accuracy.
 
+Rows also break down **by writer** (named, non-placeholder writers
+only; Arabic and math still separate inside each writer, with the
+devices that writer used), so a session dominated by one hand reads
+that way instead of passing as general handwriting proof. Unnamed
+or placeholder-writer rows stay in the group totals but form no
+writer line.
+
 ## Integrity rules (what may enter the real-pen headline)
 
 A sample counts as real-pen only if **all** hold; anything else is

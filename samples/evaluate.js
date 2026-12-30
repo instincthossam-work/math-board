@@ -30,7 +30,10 @@
    additionally broken down per kind (empty / one letter off /
    farther, with the most frequent expected→got pairs) so a pen
    session shows what to fix first; that breakdown is diagnostic,
-   never a pooled accuracy. */
+   never a pooled accuracy. Real-pen rows also break down by writer
+   (per kind, never pooled) so one writer's habits cannot silently
+   become the headline: a session that is 90% one writer must read
+   that way, not as general handwriting proof. */
 const fs = require("fs");
 const path = require("path");
 const H = require("../handwriting.js");
@@ -150,6 +153,8 @@ function score(s, source) {
   const rawText = r.rawText ?? r.text;
   const nfc = v => String(v ?? "").normalize("NFC");
   const row = { label: s.label, kind: s.kind, source,
+    writer: typeof s.writer === "string" ? s.writer.trim() : "",
+    device: typeof s.device === "string" ? s.device.trim() : "",
     rawText, text: r.text,
     rawOk: nfc(rawText) === nfc(s.label),
     textOk: nfc(r.text) === nfc(s.label) };
@@ -213,7 +218,37 @@ function evaluate(samples) {
           .map(r => ({ expected: String(r.label).normalize("NFC"),
             got: String(r.text ?? "").normalize("NFC") }))) } };
   };
-  return { rows, excluded, real: tally(real), other: tally(other) };
+  /* Per-writer split of the same rows (named writers only; unnamed
+     rows stay in the group totals above but form no writer line).
+     Arabic and math stay separate inside each writer, exactly as
+     in the group tally — this answers "whose hand is this number
+     about", never a new pooled accuracy. */
+  const byWriter = rs => {
+    const groups = new Map();
+    for (const r of rs) {
+      if (!r.writer || PLACEHOLDER.test(r.writer) ||
+          FAKE_HINT.test(r.writer)) continue;
+      if (!groups.has(r.writer)) groups.set(r.writer, []);
+      groups.get(r.writer).push(r);
+    }
+    return [...groups.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([writer, wrs]) => {
+        const ar = wrs.filter(r => r.kind === "arabic-word");
+        const math = wrs.filter(r => r.kind === "math");
+        return { writer, n: wrs.length,
+          devices: [...new Set(wrs.map(r => r.device).filter(Boolean))]
+            .sort(),
+          arabic: { n: ar.length,
+            baseText: ar.filter(r => r.baseTextOk).length },
+          math: { n: math.length,
+            text: math.filter(r => r.textOk).length } };
+      });
+  };
+  const realTally = tally(real), otherTally = tally(other);
+  realTally.byWriter = byWriter(real);
+  otherTally.byWriter = byWriter(other);
+  return { rows, excluded, real: realTally, other: otherTally };
 }
 
 if (require.main === module) {
@@ -256,6 +291,14 @@ if (require.main === module) {
     };
     missLine("arabic base-word", t.arabic.misses);
     missLine("math", t.math.misses);
+    for (const w of t.byWriter || []) {
+      const parts = [`n=${w.n}`];
+      if (w.arabic.n)
+        parts.push(`arabic base text ${w.arabic.baseText}/${w.arabic.n}`);
+      if (w.math.n) parts.push(`math text ${w.math.text}/${w.math.n}`);
+      if (w.devices.length) parts.push(`devices: ${w.devices.join(", ")}`);
+      console.log(`${name} writer ${w.writer}: ${parts.join(" ")}`);
+    }
   };
   report("real-pen", real);
   if (other.n) report("non-real (not proof)", other);
