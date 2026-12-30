@@ -36,7 +36,9 @@
    that way, not as general handwriting proof. Label coverage is
    reported beside it (distinct base labels per kind, and the most
    repeated label's share) so fifty samples of one word cannot
-   read as fifty words of proof either. */
+   read as fifty words of proof either. Rows also break down by
+   device the same way, so a session captured on one tablet/pen
+   cannot silently pass as device-general proof. */
 const fs = require("fs");
 const path = require("path");
 const H = require("../handwriting.js");
@@ -270,9 +272,40 @@ function evaluate(samples) {
             text: math.filter(r => r.textOk).length } };
       });
   };
+  /* Per-device split, mirroring byWriter: named devices only,
+     arabic and math separate inside each device, writers listed
+     so a device line never hides whose hand produced it. This
+     answers "which tablet/pen is this number about" — one
+     device's sampling rate and palm rejection are not every
+     device's. */
+  const byDevice = rs => {
+    const groups = new Map();
+    for (const r of rs) {
+      if (!r.device || PLACEHOLDER.test(r.device) ||
+          FAKE_HINT.test(r.device)) continue;
+      if (!groups.has(r.device)) groups.set(r.device, []);
+      groups.get(r.device).push(r);
+    }
+    return [...groups.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([device, drs]) => {
+        const ar = drs.filter(r => r.kind === "arabic-word");
+        const math = drs.filter(r => r.kind === "math");
+        return { device, n: drs.length,
+          writers: [...new Set(drs.map(r => r.writer)
+            .filter(w => w && !PLACEHOLDER.test(w) &&
+              !FAKE_HINT.test(w)))].sort(),
+          arabic: { n: ar.length,
+            baseText: ar.filter(r => r.baseTextOk).length },
+          math: { n: math.length,
+            text: math.filter(r => r.textOk).length } };
+      });
+  };
   const realTally = tally(real), otherTally = tally(other);
   realTally.byWriter = byWriter(real);
   otherTally.byWriter = byWriter(other);
+  realTally.byDevice = byDevice(real);
+  otherTally.byDevice = byDevice(other);
   return { rows, excluded, real: realTally, other: otherTally };
 }
 
@@ -331,6 +364,15 @@ if (require.main === module) {
       if (w.math.n) parts.push(`math text ${w.math.text}/${w.math.n}`);
       if (w.devices.length) parts.push(`devices: ${w.devices.join(", ")}`);
       console.log(`${name} writer ${w.writer}: ${parts.join(" ")}`);
+    }
+    for (const d of t.byDevice || []) {
+      const parts = [`n=${d.n}`];
+      if (d.arabic.n)
+        parts.push(`arabic base text ${d.arabic.baseText}/${d.arabic.n}`);
+      if (d.math.n) parts.push(`math text ${d.math.text}/${d.math.n}`);
+      if (d.writers.length)
+        parts.push(`writers: ${d.writers.join(", ")}`);
+      console.log(`${name} device ${d.device}: ${parts.join(" ")}`);
     }
   };
   report("real-pen", real);

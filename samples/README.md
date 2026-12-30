@@ -78,6 +78,13 @@ that way instead of passing as general handwriting proof. Unnamed
 or placeholder-writer rows stay in the group totals but form no
 writer line.
 
+Rows likewise break down **by device** (named, non-placeholder
+devices only; Arabic and math separate inside each device, with
+the writers who used it), so a session captured on one tablet/pen
+reads that way instead of passing as device-general proof —
+sampling rate and palm rejection differ per device. Placeholder-
+device rows stay in the group totals but form no device line.
+
 ## Integrity rules (what may enter the real-pen headline)
 
 A sample counts as real-pen only if **all** hold; anything else is

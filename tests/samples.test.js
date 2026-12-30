@@ -244,4 +244,43 @@ ok(r.real.arabic.coverage.distinct === 0 &&
    r.other.arabic.coverage.distinct === 1,
   "empty headline coverage is 0 distinct, not a label");
 
+/* --- Per-device breakdown: which tablet/pen is the number about --
+   One device must not silently become device-general proof;
+   arabic and math stay separate inside each device, and the
+   writers behind a device line stay visible. */
+r = evaluate([
+  real(jitter(ex.strokes, 7), { writer: "w1" }),
+  real(jitter(ex.strokes, 40), { writer: "w1", label: "أجذر" }),
+  real(jitter(ex.strokes, 80),
+    { writer: "w2", device: "OtherTab Pen" }),
+  real(jitter(ex.strokes, 120),
+    { writer: "w2", kind: "math", label: "x+1" }),
+]);
+ok(r.real.byDevice.length === 2 &&
+   r.real.byDevice[0].device === "OtherTab Pen" &&
+   r.real.byDevice[1].device === "TestTab Pen",
+  "devices listed separately, sorted");
+ok(r.real.byDevice[1].n === 3 &&
+   r.real.byDevice[1].arabic.n === 2 &&
+   r.real.byDevice[1].arabic.baseText === 1 &&
+   r.real.byDevice[1].math.n === 1 &&
+   r.real.byDevice[1].math.text === 0,
+  "TestTab: arabic base 1/2 and math 0/1, never pooled");
+ok(r.real.byDevice[0].n === 1 &&
+   r.real.byDevice[0].arabic.baseText === 1 &&
+   r.real.byDevice[0].writers.join() === "w2" &&
+   r.real.byDevice[1].writers.join() === "w1,w2",
+  "writers travel with the device line");
+ok(r.real.n === 4 && r.real.arabic.n === 3 && r.real.math.n === 1,
+  "group totals unchanged by the device split");
+// placeholder device forms no device line (example.json)
+r = evaluate([ex]);
+ok(r.other.byDevice.length === 0 && r.real.byDevice.length === 0,
+  "placeholder device gets no device line");
+// device whitespace is one device, not two
+r = evaluate([real(jitter(ex.strokes, 7), { device: " TestTab Pen " }),
+  real(jitter(ex.strokes, 40))]);
+ok(r.real.byDevice.length === 1 && r.real.byDevice[0].n === 2,
+  "device name trimmed before grouping");
+
 console.log(`samples tests: ${passed} passed`);
