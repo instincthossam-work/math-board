@@ -26,7 +26,11 @@
    is unsupported today (recognizer diacritics: not-transcribed), so
    it is reported as unsupported with its exact-match count, never
    as an accuracy the product claims. The full intended spelling
-   stays in each sample's label and in every report row. */
+   stays in each sample's label and in every report row. Misses are
+   additionally broken down per kind (empty / one letter off /
+   farther, with the most frequent expected→got pairs) so a pen
+   session shows what to fix first; that breakdown is diagnostic,
+   never a pooled accuracy. */
 const fs = require("fs");
 const path = require("path");
 const H = require("../handwriting.js");
@@ -41,6 +45,53 @@ const stripTashkeel = s => String(s ?? "").normalize("NFC")
   .replace(TASHKEEL, "");
 const hasTashkeel = s => stripTashkeel(s) !==
   String(s ?? "").normalize("NFC");
+
+/* Code-point Levenshtein, for classifying misses only (never a
+   score): distance 1 = one letter off, 2+ = a different reading.
+   Arabic letters are single code points after NFC, so a hamza-seat
+   miss (أ read as ا) is distance 1, not a far miss. */
+function editDistance(a, b) {
+  const x = [...String(a ?? "")], y = [...String(b ?? "")];
+  let prev = y.map((_, j) => j + 1);
+  prev.unshift(0);
+  for (let i = 1; i <= x.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= y.length; j++)
+      cur.push(Math.min(prev[j] + 1, cur[j - 1] + 1,
+        prev[j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1)));
+    prev = cur;
+  }
+  return x.length ? prev[y.length] : y.length;
+}
+
+/* Miss breakdown for one kind's rows: empty output vs near
+   (distance 1) vs far (2+), plus the most frequent
+   expected→got pairs (top 5, deterministic order). Computed on
+   the final text, per kind, never pooled across kinds; Arabic
+   uses base label vs tashkeel-stripped reading, so a marked
+   sample whose base word is right contributes no miss here. */
+function missBreakdown(pairs) {
+  const out = { n: pairs.length, empty: 0, near: 0, far: 0,
+    confusions: [] };
+  const counts = new Map();
+  for (const { expected, got } of pairs) {
+    if (!got) out.empty++;
+    else if (editDistance(expected, got) === 1) out.near++;
+    else out.far++;
+    const key = `${expected}\u0000${got}`;
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  out.confusions = [...counts.entries()]
+    .map(([key, count]) => {
+      const [expected, got] = key.split("\u0000");
+      return { expected, got, count };
+    })
+    .sort((a, b) => b.count - a.count ||
+      a.expected.localeCompare(b.expected) ||
+      a.got.localeCompare(b.got))
+    .slice(0, 5);
+  return out;
+}
 
 function fingerprint(strokes, normalized) {
   const pts = [];
@@ -151,10 +202,16 @@ function evaluate(samples) {
         baseText: ar.filter(r => r.baseTextOk).length,
         marked: { n: marked.length, status: "unsupported",
           exactRaw: marked.filter(r => r.rawOk).length,
-          exactText: marked.filter(r => r.textOk).length } },
+          exactText: marked.filter(r => r.textOk).length },
+        misses: missBreakdown(ar.filter(r => !r.baseTextOk)
+          .map(r => ({ expected: r.baseLabel,
+            got: stripTashkeel(r.text) }))) },
       math: { n: math.length,
         raw: math.filter(r => r.rawOk).length,
-        text: math.filter(r => r.textOk).length } };
+        text: math.filter(r => r.textOk).length,
+        misses: missBreakdown(math.filter(r => !r.textOk)
+          .map(r => ({ expected: String(r.label).normalize("NFC"),
+            got: String(r.text ?? "").normalize("NFC") }))) } };
   };
   return { rows, excluded, real: tally(real), other: tally(other) };
 }
@@ -188,6 +245,17 @@ if (require.main === module) {
     if (t.math.n)
       console.log(`${name} math: raw ${t.math.raw}/${t.math.n} ` +
         `text ${t.math.text}/${t.math.n}`);
+    const missLine = (kind, m) => {
+      if (!m.n) return;
+      const top = m.confusions
+        .map(c => `${c.expected}→${c.got || "∅"}×${c.count}`)
+        .join(", ");
+      console.log(`${name} ${kind} misses: ${m.n} ` +
+        `(empty ${m.empty}, near ${m.near}, far ${m.far})` +
+        (top ? ` top: ${top}` : ""));
+    };
+    missLine("arabic base-word", t.arabic.misses);
+    missLine("math", t.math.misses);
   };
   report("real-pen", real);
   if (other.n) report("non-real (not proof)", other);
@@ -196,4 +264,5 @@ if (require.main === module) {
   if (!real.n)
     console.log("no real-pen samples yet — headline is empty, not 100%");
 }
-module.exports = { evaluate, fingerprint, validate, stripTashkeel };
+module.exports = { evaluate, fingerprint, validate, stripTashkeel,
+  editDistance, missBreakdown };

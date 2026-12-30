@@ -4,7 +4,8 @@
    real-pen headline. All fixtures here are synthetic test data;
    real-pen count in the repo remains 0. */
 const assert = require("assert");
-const { evaluate, stripTashkeel } = require("../samples/evaluate.js");
+const { evaluate, stripTashkeel, editDistance, missBreakdown } =
+  require("../samples/evaluate.js");
 const ex = require("../samples/example.json")[0];
 let passed = 0;
 const ok = (cond, msg) => { assert.ok(cond, msg); passed++; };
@@ -128,5 +129,53 @@ ok(r.real.n === 1 && r.real.arabic.baseText === 1 &&
    r.real.arabic.marked.n === 1 &&
    r.real.arabic.marked.exactText === 0 && r.real.math.n === 0,
   "real-pen marked sample: base counted, marked unsupported");
+
+/* --- Miss breakdown: empty / near (1 letter) / far, per kind ---
+   Diagnostic only, never pooled; marked-correct-base is no miss. */
+ok(editDistance("جذر", "جذر") === 0, "distance 0 identical");
+ok(editDistance("أجذر", "جذر") === 1, "hamza-seat miss is near");
+ok(editDistance("معادلة", "جذر") >= 2, "different word is far");
+ok(editDistance("", "جذر") === 3 && editDistance("جذر", "") === 3,
+  "empty side distance is the other length");
+ok(editDistance("x+1", "x-1") === 1, "math one-symbol miss is near");
+
+let mb = missBreakdown([
+  { expected: "أجذر", got: "جذر" },
+  { expected: "أجذر", got: "جذر" },
+  { expected: "معادلة", got: "جذر" },
+  { expected: "قلم", got: "" },
+]);
+ok(mb.n === 4 && mb.near === 2 && mb.far === 1 && mb.empty === 1,
+  "breakdown buckets empty/near/far");
+ok(mb.confusions[0].expected === "أجذر" &&
+   mb.confusions[0].got === "جذر" && mb.confusions[0].count === 2,
+  "top confusion first with its count");
+ok(missBreakdown([]).n === 0 &&
+   missBreakdown([]).confusions.length === 0, "no misses, no pairs");
+
+// end-to-end: arabic and math misses stay in their own kind
+r = evaluate([
+  { label: "جذر", kind: "arabic-word",
+    source: "synthetic-fixture", strokes: jitter(ex.strokes, 7) },
+  { label: "أجذر", kind: "arabic-word",
+    source: "synthetic-fixture", strokes: jitter(ex.strokes, 40) },
+  { label: "معادلة", kind: "arabic-word",
+    source: "synthetic-fixture", strokes: jitter(ex.strokes, 80) },
+  { label: "جَذْر", kind: "arabic-word",
+    source: "synthetic-fixture", strokes: jitter(ex.strokes, 120) },
+  { label: "x+1", kind: "math",
+    source: "synthetic-fixture", strokes: jitter(ex.strokes, 160) },
+]);
+ok(r.other.arabic.misses.n === 2 &&
+   r.other.arabic.misses.near === 1 &&
+   r.other.arabic.misses.far === 1 &&
+   r.other.arabic.misses.empty === 0,
+  "arabic misses: 1 near + 1 far, marked-correct-base excluded");
+ok(r.other.math.misses.n === 1 &&
+   r.other.arabic.misses.confusions.length === 2 &&
+   r.other.math.misses.confusions.length === 1,
+  "math miss counted only under math, confusions per kind");
+ok(r.real.arabic.misses.n === 0 && r.real.math.misses.n === 0,
+  "real-pen miss breakdown empty while denominator is 0");
 
 console.log(`samples tests: ${passed} passed`);

@@ -57,6 +57,14 @@ samples only in the headline, plus every base-word/math miss with
 its reading so failures stay inspectable. Exit code 0 even with
 misses (it is a measurement, not a gate) unless a file is malformed.
 
+Misses also get a per-kind breakdown — empty output vs one letter
+off (edit distance 1 on the final reading; Arabic compares base
+label to tashkeel-stripped reading) vs farther, with the most
+frequent expected→got pairs — so a pen session shows whether the
+recognizer is nearly right or reading a different word, and which
+confusion to fix first. The breakdown is diagnostic only and is
+never pooled across kinds or into an accuracy.
+
 ## Integrity rules (what may enter the real-pen headline)
 
 A sample counts as real-pen only if **all** hold; anything else is
