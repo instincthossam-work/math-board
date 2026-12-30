@@ -2713,7 +2713,25 @@ function recognizeArabicWord(strokes, options = {}) {
            نقطة مرسومة قوسًا بعرضها الاسمي 88/400
            مقابل 106 قبلًا (أغلبها تأكله صفات أقدم).
            حدّ صريح: قوس نقطة عريض مسطّح فوق جسم
-           عريض قد يُحذف كشدة منهارة الحدبة */
+           عريض قد يُحذف كشدة منهارة الحدبة.
+           استرجاع 2026-12-30: قوس النقطة (عرض اسمي
+           0.10 من المقياس وارتفاعه 0.35×عرضه، 5 نقاط)
+           قمته في وسطه وطرفاه عند قاعه، بينما الشدة
+           حدبتاها جانبيتان ووسطها وادٍ أو ذيل مسطّح.
+           فلا تُحذف بهذا المسار ضربة متوسط ارتفاع
+           ثلثها الأوسط أعلى من جانبيها بأكثر من
+           0.5×ارتفاعها وطرفاها دون 0.7 من ارتفاعها
+           (قاعيان) وبلا ذيل طرفي مسطّح طويل (ذيل
+           الشدة المنهارة النظيفة). قياس اهتزاز ±3.5%
+           وحجم ±6%، 4 بذور: قوس نقطة فوق 10 كلمات
+           خام 195→216/800، وشدة فوق 12 كلمة
+           866→860 و910→908 و924→923 من 960 بمقاييس
+           0.30/0.40/0.45، وحرّاس نظيفة مهتزة
+           680/680، ونظيفًا قوس النقطة 0→10/10.
+           حدّ صريح: شدة منهارة قمّتها وسطية وطرفاها
+           قاعيان بلا ذيل مسطّح قد تُحمى فتُقرأ نقطة،
+           وقوس نقطة قمته منزاحة أو طرفه مرتفع يبقى
+           يُحذف بالمسار نفسه */
         if (!markSize && above && !below &&
             rb.width > 0.18 * markRefH &&
             b.width > 0.06 * markRefH &&
@@ -2734,8 +2752,25 @@ function recognizeArabicWord(strokes, options = {}) {
             }
             if ((changes >= 2 &&
                  b.width > 2.2 * Math.max(b.height, 1)) ||
-                (changes >= 1 && b.width > 0.10 * markRefH))
-              return false;
+                (changes >= 1 && b.width > 0.10 * markRefH)) {
+              const fx = p => (p.x - b.minX) / b.width;
+              const fy = p => b.height ? (p.y - b.minY) / b.height : 0;
+              const thirds = [0, 1, 2].map(t => {
+                const q = pts.filter(p =>
+                  Math.min(2, Math.floor(fx(p) * 3)) === t);
+                return q.length
+                  ? q.reduce((a, p) => a + fy(p), 0) / q.length : null;
+              });
+              const flatTail = [[pts[0], pts[1]],
+                [pts[pts.length - 2], pts[pts.length - 1]]].some(
+                ([p, q]) => Math.abs(q.y - p.y) < 0.15 * b.height &&
+                  Math.abs(q.x - p.x) > 0.22 * b.width);
+              const arcDot = !flatTail &&
+                thirds.every(v => v != null) &&
+                (thirds[0] + thirds[2]) / 2 - thirds[1] > 0.5 &&
+                fy(pts[0]) > 0.7 && fy(pts[pts.length - 1]) > 0.7;
+              if (!arcDot) return false;
+            }
           }
         }
         if (!markSize) return true;

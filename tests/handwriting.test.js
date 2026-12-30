@@ -6890,5 +6890,80 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
         `${word} collapsed-shadda guard text got ${r.text}`);
     }
   });
+  await checkAsync("arabic arc-drawn dot above body",
+    async () => {
+    /* نقطة مرسومة قوسًا (عرض اسمي 0.10 من المقياس
+       وارتفاعه 0.35×عرضه، 5 نقاط) فوق جسم عريض
+       كانت تُحذف بمسار الشدة المنهارة فتُقرأ الكلمة
+       بلا نقطة (نظيفًا 0/10؛ اهتزاز ±3.5% وحجم
+       ±6%، 10 كلمات×20×4 بذور خام 195/800).
+       الفارق قمة القوس الوسطية وطرفاه القاعيان
+       بلا ذيل مسطّح، مقابل حدبتي الشدة الجانبيتين
+       وذيلها: نظيفًا 10/10، وبالاهتزاز نفسه خام
+       216/800، وشدة 0.30/0.40/0.45 فوق 12 كلمة
+       860/908/923 من 960 مقابل 866/910/924 قبلًا،
+       وحرّاس نظيفة مهتزة 680/680 ثابتة. حدّ صريح:
+       شدة منهارة قمّتها وسطية وطرفاها قاعيان بلا
+       ذيل مسطّح قد تُحمى فتُقرأ نقطة */
+    const TPL = {};
+    for (const [ch, tpl] of H.ARABIC_LETTER_TEMPLATES)
+      (TPL[ch] ||= []).push(tpl);
+    const bbox = strokes => {
+      let a = [1e9, 1e9, -1e9, -1e9];
+      for (const s of strokes) for (const [x, y] of s) {
+        a[0] = Math.min(a[0], x); a[1] = Math.min(a[1], y);
+        a[2] = Math.max(a[2], x); a[3] = Math.max(a[3], y);
+      }
+      return a;
+    };
+    const drawWord = (word, arcDot) => {
+      const out = [], size = 72, chars = [...word];
+      chars.forEach((ch, i) => {
+        const tpl = TPL[ch][0], bb = bbox(tpl);
+        const cx = (chars.length - 1 - i) * 1.05 * size + 0.5 * size;
+        tpl.forEach((pts, si) => {
+          const isDot = pts.length <= 3 &&
+            Math.max(...pts.map(p => p[0])) -
+              Math.min(...pts.map(p => p[0])) < 0.12;
+          if (arcDot && isDot && si === tpl.length - 1 && i === 0) {
+            const dcx = cx + ((pts[0][0] +
+              pts[pts.length - 1][0]) / 2 - (bb[0] + bb[2]) / 2) * size;
+            const dcy = 0.5 * size + ((pts[0][1] +
+              pts[pts.length - 1][1]) / 2 - (bb[1] + bb[3]) / 2) * size;
+            const w = 0.10 * size, rh = w * 0.35, arc = [];
+            for (let k = 0; k < 5; k++) {
+              const t = Math.PI - k / 4 * Math.PI;
+              arc.push([dcx + Math.cos(t) * w / 2,
+                dcy - Math.sin(t) * rh + rh / 2]);
+            }
+            out.push(stroke(arc));
+            return;
+          }
+          out.push(stroke(pts.map(([x, y]) => [
+            cx + (x - (bb[0] + bb[2]) / 2) * size,
+            0.5 * size + (y - (bb[1] + bb[3]) / 2) * size])));
+        });
+      });
+      return out;
+    };
+    for (const word of ["خير", "ذرة", "غيم", "ضلع", "ظهر",
+        "فم", "زهر", "خالد", "ذكي", "غالي"]) {
+      const r = H.recognizeArabicWord(drawWord(word, true));
+      assert.strictEqual(r.rawText, word,
+        `${word}+arc-dot raw got ${r.rawText}`);
+      assert.strictEqual(r.text, word,
+        `${word}+arc-dot text got ${r.text}`);
+    }
+    /* حرّاس نظيفة: منقّط وهمزات ومدة آ */
+    for (const word of ["بيت", "يوم", "خير", "تاج", "شمس",
+        "ثعلب", "غيم", "ذرة", "إسلام", "دائرة", "سؤال",
+        "رئيس", "مؤمن", "شيء", "آحاد", "قرآن"]) {
+      const r = H.recognizeArabicWord(drawWord(word, false));
+      assert.strictEqual(r.rawText, word,
+        `${word} arc-dot guard raw got ${r.rawText}`);
+      assert.strictEqual(r.text, word,
+        `${word} arc-dot guard text got ${r.text}`);
+    }
+  });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
