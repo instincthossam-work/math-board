@@ -6583,5 +6583,80 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
         `${word} flat-kasra guard text got ${r.text}`);
     }
   });
+  await checkAsync("arabic kasratan pair below body",
+    async () => {
+    /* تنوين الكسر تحت الجسم: صفة زوج التنوين كانت
+       تشترط ميلًا نازلًا كالفتحة فتسقط ضربتي الكسرة
+       (ميلهما الاسمي ‎+0.21) فتبقيان كنقطة (نظيفًا
+       بمقياس 0.30: حساب قساب وسطح تطح ونور يور
+       وسلام تلام وبحر يحر وبيت ييت). بنفس حرّاس
+       الزوج (استقامة ونسبة عرض ومركز وحجم) وبميل
+       كلٍّ بين ‎-0.25 و0.85 تحت الجسم: محاكاة
+       20000 لكل حرف التقطت الضربتين تحت 12 غير
+       منقّط 0.30 من 187917 إلى 233931/480000
+       و0.45 من 362524 إلى 408566، وحذف النقاط
+       النظيفة صفر زيادة في مجموعتي بذور (420000
+       مرشحة نقطة: 569 و519 ثابتًا، خطافات همزة
+       75 و63 ثابتًا، سحب نقطة مع كسرة/كسرتين
+       ثابتًا). حدّ صريح: كسرتان ميل إحداهما خارج
+       ‎-0.25..0.85 أو متباعدتا المركز تبقيان على
+       صفة المفردة، ونقطتا ي متجاورتان أفقيًا لا
+       متراكبتان فلا يمسّهما الزوج */
+    const TPL = {};
+    for (const [ch, tpl] of H.ARABIC_LETTER_TEMPLATES)
+      (TPL[ch] ||= []).push(tpl);
+    const bbox = strokes => {
+      let a = [1e9, 1e9, -1e9, -1e9];
+      for (const s of strokes) for (const [x, y] of s) {
+        a[0] = Math.min(a[0], x); a[1] = Math.min(a[1], y);
+        a[2] = Math.max(a[2], x); a[3] = Math.max(a[3], y);
+      }
+      return a;
+    };
+    const drawWord = word => {
+      const out = [], size = 72, chars = [...word];
+      chars.forEach((ch, i) => {
+        const tpl = TPL[ch][0], bb = bbox(tpl);
+        const cx = (chars.length - 1 - i) * 1.05 * size + 0.5 * size;
+        for (const pts of tpl)
+          out.push(stroke(pts.map(([x, y]) => [
+            cx + (x - (bb[0] + bb[2]) / 2) * size,
+            0.5 * size + (y - (bb[1] + bb[3]) / 2) * size])));
+      });
+      return out;
+    };
+    const KASRA = [[[0.36, 0.06], [0.62, 0.115]]];
+    const drawKasratan = (word, scale) => {
+      const size = 72, chars = [...word], bb = bbox(KASRA);
+      const cx = (chars.length - 1) * 1.05 * size + 0.5 * size;
+      const out = [...drawWord(word)];
+      for (const dy of [0, 0.10 * scale]) {
+        const cy = 1.03 * size -
+          (bb[3] - bb[1]) * scale * size / 2 + dy * size;
+        out.push(...KASRA.map(pts => stroke(pts.map(([x, y]) => [
+          cx + (x - (bb[0] + bb[2]) / 2) * scale * size,
+          cy + (y - (bb[1] + bb[3]) / 2) * scale * size]))));
+      }
+      return out;
+    };
+    for (const [word, scale] of [["حساب", 0.3], ["سطح", 0.3],
+        ["نور", 0.3], ["سلام", 0.3], ["بحر", 0.3],
+        ["بيت", 0.3], ["علم", 0.4], ["كتاب", 0.45]]) {
+      const r = H.recognizeArabicWord(drawKasratan(word, scale));
+      assert.strictEqual(r.rawText, word,
+        `${word}+kasratan${scale} raw got ${r.rawText}`);
+      assert.strictEqual(r.text, word,
+        `${word}+kasratan${scale} text got ${r.text}`);
+    }
+    /* حرّاس نظيفة: نقطتا ي تحت الجسم ونقطة ب/ج وهمزة إ */
+    for (const word of ["بيت", "يوم", "بحر", "جمل", "إسلام",
+        "دائرة", "خير", "قلم"]) {
+      const r = H.recognizeArabicWord(drawWord(word));
+      assert.strictEqual(r.rawText, word,
+        `${word} kasratan guard raw got ${r.rawText}`);
+      assert.strictEqual(r.text, word,
+        `${word} kasratan guard text got ${r.text}`);
+    }
+  });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });

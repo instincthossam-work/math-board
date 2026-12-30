@@ -2541,7 +2541,49 @@ function recognizeArabicWord(strokes, options = {}) {
            المفردة، وتنوين مرسوم بضربتين صاعدتين من اليسار
            لليمين يبقى على صفة المفردة، ونقطة مرسومة عريضة
            نازلة الميل تحت فتحة قد تُحذف معها، وتنوين منفصل
-           العنقود عن حرفه خارج الشريحة */
+           العنقود عن حرفه خارج الشريحة.
+           تنوين الكسر تحت الجسم (ضربتا كسرة متراكبتان): صفة
+           الزوج أعلاه تشترط ميلًا نازلًا كالفتحة فتسقط
+           الكسرتين أصلًا (ميلهما الاسمي ‎+0.21 ويهتز حوله
+           بعنف لصغر العرض)، فتبقى واحدة أو كلتاهما كنقطة
+           تحت الجسم (نظيفًا بمقياس 0.30: حساب قساب وسطح
+           تطح ونور يور وسلام تلام وبحر يحر وبيت ييت،
+           6/12؛ وقياس اهتزاز ±3.5% وحجم ±6%، 30 كلمة
+           ×20×بذرتين: خام 385/1200 بمقياس 0.30 و662
+           بمقياس 0.40 و805 بمقياس 0.45 بينما النظيفة
+           1200/1200). الفارق البنيوي الزوج المتراكب نفسه
+           تحت الجسم: لا حرفَ نقطتاه تحت جسمه متراكبتان
+           (نقطتا ي متجاورتان أفقيًا فيسقطهما شرط المركز
+           |Δx| ≤0.35×العرض الأصغر، ونقطة ب/ج مفردة)،
+           فبنفس حرّاس الزوج (استقامة ونسبة عرض ومركز)
+           وبعتبات حجم أرخى قليلًا (0.09/0.10/0.07؛
+           عرض الضربة النظيفة بمقياس 0.30 نحو 0.105×عرض
+           الجسم فتسقط بعتبات زوج الفتحة) وبميل كلٍّ
+           منهما بين ‎-0.25 و0.85 تحت الجسم الباقي، تلتقط
+           محاكاة 20000 محاولة لكل حرف (اهتزاز ±3.5%
+           وحجم ±6%) ضربتي الكسرتين تحت 12 حرفًا غير
+           منقّط من 187917 إلى 233931/480000 ضربة
+           بمقياس 0.30 ومن 309644 إلى 364057 بمقياس
+           0.40 ومن 362524 إلى 408566 بمقياس 0.45 ومن
+           433444 إلى 451235 بمقياس 0.55، وببذور جديدة
+           مكسب مماثل (188011 إلى 233995 و309927 إلى
+           364594 و362476 إلى 408363 و433696 إلى
+           451074). حذف النقاط النظيفة صفر زيادة في
+           المجموعتين (420000 مرشحة نقطة بكل الحروف
+           المنقّطة: 569 و519 ثابتًا، وخطافات الهمزة
+           75 و63 ثابتًا من 60000، وسحب نقطة حرف منقّط
+           مع كسرتين أو كسرة واحدة تحته 585/977 و611/961
+           ثابتًا من 480000 مرشحة في كلٍّ). رُفض بالشبكة
+           نفسها: عرض الكسرة المسطّحة 0.16 (حذف نقطة ب
+           +2)، وانزياح الفتحة المسطّحة يسارًا حتى 0.10
+           (حذف نقطة ذ +1) ويمينًا حتى 0.03 (حذف نقطة
+           غ +1). حدّ صريح: كسرتان ميل إحداهما دون
+           ‎-0.25 أو فوق 0.85 أو متباعدتا المركز أو
+           مختلفتا العرض كثيرًا تبقيان على صفة المفردة،
+           ونقطتا ي مهتزتان حتى التراكب والمركز والحجم
+           تمامًا قد تُحذفا (صفر زيادة في 40000 محاكاة
+           لكل حرف منقّط)، وكسرتان منفصلتا العنقود عن
+           حرفهما خارج الشريحة */
         {
           const plen = pathLength(normalizeStroke(s.points || s));
           const slope = stroke => {
@@ -2553,7 +2595,7 @@ function recognizeArabicWord(strokes, options = {}) {
             }
             return hi.x > lo.x ? (hi.y - lo.y) / (hi.x - lo.x) : 0;
           };
-          if (plen <= 1.35 * b.width && slope(s) < 0)
+          if (plen <= 1.35 * b.width && slope(s) < 0.85)
             for (const o of rest) {
               const ob = strokeBounds([o]);
               if (!ob) continue;
@@ -2563,7 +2605,7 @@ function recognizeArabicWord(strokes, options = {}) {
               const oplen = pathLength(normalizeStroke(o.points || o));
               const wmin = Math.min(b.width, ob.width);
               const wmax = Math.max(b.width, ob.width);
-              if (oplen > 1.35 * ob.width || slope(o) >= 0 ||
+              if (oplen > 1.35 * ob.width || slope(o) >= 0.85 ||
                   wmin < 0.55 * wmax)
                 continue;
               const dx = Math.abs((b.minX + b.maxX) / 2 -
@@ -2573,12 +2615,33 @@ function recognizeArabicWord(strokes, options = {}) {
               if (dx > 0.35 * wmin || dy > 0.18 * bb2.height) continue;
               const aboveBody = x => x.maxY < bb2.minY + 0.3 * bb2.height;
               const belowBody = x => x.minY > bb2.maxY - 0.15 * bb2.height;
-              if (!((aboveBody(b) && aboveBody(ob)) ||
-                    (belowBody(b) && belowBody(ob)))) continue;
-              const pairSize = (x, p) => x.width > 0.13 * bb2.width &&
-                p > 0.14 * bb2.width && x.width > 0.10 * bb2.height &&
-                p > 0.10 * bb2.height && x.height <= 0.35 * bb2.height;
-              if (pairSize(b, plen) && pairSize(ob, oplen)) return false;
+              /* زوج فتحة (ميل نازل، فوق الجسم أو تحته) أو
+                 زوج كسرتين تحت الجسم بميل بين ‎-0.25 و0.85
+                 (انظر التعليق أعلاه) */
+              const fathaPair = slope(s) < 0 && slope(o) < 0;
+              const kasratanPair = slope(s) > -0.25 &&
+                slope(o) > -0.25;
+              if (!(((aboveBody(b) && aboveBody(ob)) ||
+                      (belowBody(b) && belowBody(ob))) &&
+                     fathaPair) &&
+                  !(belowBody(b) && belowBody(ob) &&
+                    kasratanPair)) continue;
+              /* عتبات حجم الكسرتين أرخى (0.09/0.10/0.07):
+                 عرض الضربة النظيفة بمقياس 0.30 نحو
+                 0.105×عرض الجسم فتسقط بعتبات زوج الفتحة،
+                 ونقطتا ي يسقطهما شرط المركز لا الحجم
+                 (انظر التعليق أعلاه) */
+              const pairSize = (x, p, kw, kp, kh) =>
+                x.width > kw * bb2.width &&
+                p > kp * bb2.width && x.width > kh * bb2.height &&
+                p > kh * bb2.height && x.height <= 0.35 * bb2.height;
+              if ((fathaPair &&
+                   pairSize(b, plen, 0.13, 0.14, 0.10) &&
+                   pairSize(ob, oplen, 0.13, 0.14, 0.10)) ||
+                  (kasratanPair && belowBody(b) && belowBody(ob) &&
+                   pairSize(b, plen, 0.09, 0.10, 0.07) &&
+                   pairSize(ob, oplen, 0.09, 0.10, 0.07)))
+                return false;
             }
         }
         if (!markSize) return true;
