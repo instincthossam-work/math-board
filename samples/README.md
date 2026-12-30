@@ -40,10 +40,22 @@ One JSON file per writing session, an array of samples:
 node samples/evaluate.js samples/*.json
 ```
 
-Reports raw-text and final-text accuracy per kind, real-pen samples
-only in the headline, plus every miss with its reading so failures
-stay inspectable. Exit code 0 even with misses (it is a measurement,
-not a gate) unless a file is malformed.
+Reports three separate numbers per source group — never pooled:
+
+- **Arabic base-word** raw/final: NFC comparison with only the
+  reviewed tashkeel marks removed (U+064B–U+0652, U+0670). Hamza
+  seats stay significant (أ ≠ ا, ة ≠ ه, ى ≠ ي).
+- **Arabic marked transcription**: exact match against the full
+  marked label, reported as **unsupported** today (the recognizer
+  does not transcribe tashkeel), with its exact-match count. A
+  marked sample whose base word is read correctly is not a miss.
+- **Math** raw/final, on its own line.
+
+Keep the full intended spelling (with diacritics as written) in each
+sample's `label`; the split happens at scoring time. Real-pen
+samples only in the headline, plus every base-word/math miss with
+its reading so failures stay inspectable. Exit code 0 even with
+misses (it is a measurement, not a gate) unless a file is malformed.
 
 ## Integrity rules (what may enter the real-pen headline)
 

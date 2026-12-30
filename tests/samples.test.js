@@ -4,7 +4,7 @@
    real-pen headline. All fixtures here are synthetic test data;
    real-pen count in the repo remains 0. */
 const assert = require("assert");
-const { evaluate } = require("../samples/evaluate.js");
+const { evaluate, stripTashkeel } = require("../samples/evaluate.js");
 const ex = require("../samples/example.json")[0];
 let passed = 0;
 const ok = (cond, msg) => { assert.ok(cond, msg); passed++; };
@@ -66,5 +66,67 @@ ok(r.real.n === 0 && r.other.n === 1, "synthetic stays non-real");
 
 // structurally malformed input still throws (file error, not a score)
 assert.throws(() => evaluate([{ label: 3, strokes: [] }])); passed++;
+
+/* --- Per-kind scoring split (Dot, Issue #1 8228390516) ---
+   Arabic base-word, exact marked transcription (unsupported), and
+   math are separate numbers; kinds are never pooled. Fixtures are
+   synthetic; the real-pen denominator stays 0 in the repo. */
+
+// stripTashkeel removes only reviewed marks, keeps hamza/ة/ى distinct
+ok(stripTashkeel("جَذْرٌ") === "جذر", "fatha/sukun/tanween removed");
+ok(stripTashkeel("مُعَادَلَة") === "معادلة", "damma/fatha removed, ة kept");
+ok(stripTashkeel("هٰذا") === "هذا", "superscript alef U+0670 removed");
+ok(stripTashkeel("إحصاء") === "إحصاء" &&
+   stripTashkeel("أوجد") === "أوجد" &&
+   stripTashkeel("مؤشر") === "مؤشر" &&
+   stripTashkeel("رئيسي") === "رئيسي",
+  "hamza seats are base letters, never folded");
+ok(stripTashkeel("أ") === "أ", "NFC composes alef+hamza before compare");
+ok(stripTashkeel("على") === "على", "ى is not folded to ي");
+
+// marked label, base word read correctly: base counts, marked does not
+const markedSynthetic = { label: "جَذْر", kind: "arabic-word",
+  source: "synthetic-fixture", strokes: jitter(ex.strokes, 7) };
+r = evaluate([markedSynthetic]);
+ok(r.rows[0].label === "جَذْر", "full intended spelling kept in row");
+ok(r.rows[0].baseLabel === "جذر" && r.rows[0].baseRawOk &&
+   r.rows[0].baseTextOk, "marked sample base-word raw/text counted");
+ok(r.rows[0].marked && r.rows[0].markedStatus === "unsupported" &&
+   !r.rows[0].rawOk && !r.rows[0].textOk,
+  "exact marked transcription unsupported, not a base-word miss");
+ok(r.other.arabic.n === 1 && r.other.arabic.baseText === 1 &&
+   r.other.arabic.marked.n === 1 &&
+   r.other.arabic.marked.status === "unsupported" &&
+   r.other.arabic.marked.exactText === 0,
+  "tally separates base-word from marked");
+
+// kinds never pooled: arabic (marked+plain) and math stay apart
+r = evaluate([markedSynthetic,
+  { label: "جذر", kind: "arabic-word", source: "synthetic-fixture",
+    strokes: jitter(ex.strokes, 40) },
+  { label: "x+1", kind: "math", source: "synthetic-fixture",
+    strokes: jitter(ex.strokes, 80) }]);
+ok(r.other.n === 3 && r.other.arabic.n === 2 && r.other.math.n === 1 &&
+   r.other.raw === undefined && r.other.text === undefined,
+  "no pooled raw/text across kinds");
+ok(r.other.arabic.baseRaw === 2 && r.other.arabic.baseText === 2 &&
+   r.other.arabic.marked.n === 1,
+  "base-word 2/2 while marked stays its own unsupported line");
+ok(r.other.math.raw === 0 && r.other.math.text === 0,
+  "math miss counted only in math");
+
+// unmarked arabic creates no marked line; hamza label stays distinct
+r = evaluate([{ label: "أجذر", kind: "arabic-word",
+  source: "synthetic-fixture", strokes: jitter(ex.strokes, 7) }]);
+ok(r.other.arabic.marked.n === 0 && r.rows[0].baseLabel === "أجذر" &&
+   !r.rows[0].baseTextOk,
+  "أ in label is significant: reading جذر is a base-word miss");
+
+// real-pen marked sample lands in real.arabic, headline still split
+r = evaluate([real(jitter(ex.strokes, 7), { label: "جَذْر" })]);
+ok(r.real.n === 1 && r.real.arabic.baseText === 1 &&
+   r.real.arabic.marked.n === 1 &&
+   r.real.arabic.marked.exactText === 0 && r.real.math.n === 0,
+  "real-pen marked sample: base counted, marked unsupported");
 
 console.log(`samples tests: ${passed} passed`);
