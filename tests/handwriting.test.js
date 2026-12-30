@@ -6658,5 +6658,88 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
         `${word} kasratan guard text got ${r.text}`);
     }
   });
+  await checkAsync("arabic small loop mark above body",
+    async () => {
+    /* ضمة/سكون/تنوين ضم صغيرة (مقياس 0.30) فوق الجسم
+       كانت تسقط ببوابتي حجم العلامة (عرض فوق 0.08
+       ومسار فوق 0.22 من ارتفاع الكلمة) قبل فحص شكلها
+       الحلقي فتبقى كنقطة (نظيفًا: ضمة 3/12 وتنوين ضم
+       1/12 وسكون 3/12؛ اهتزاز ±3.5% وحجم ±6%،
+       12×20×بذرتين: ضمة خام 330/480 وتنوين ضم
+       204/480 وسكون 433/480). الفارق شكل المسار:
+       حلقة مسارها فوق 1.8×عرضها فوق جسم عريض
+       ويصنّفها فحص الحلقة علامة، فتُحذف ولو دون
+       بوابة الحجم: نظيفًا 12/12 للثلاثة، وبالاهتزاز
+       نفسه ضمة 453/480 وتنوين ضم 432/480 وسكون
+       480/480، وحرّاس نظيفة مهتزة (منقّط وهمزات)
+       719/720 ثابتة. حدّ صريح: نقطة مرسومة كحلقة
+       طويلة المسار لا تتميز عن سكون فتُحذف، وضمة
+       انهار مسارها دون 1.8×عرضها تبقى على القديم */
+    const TPL = {};
+    for (const [ch, tpl] of H.ARABIC_LETTER_TEMPLATES)
+      (TPL[ch] ||= []).push(tpl);
+    const bbox = strokes => {
+      let a = [1e9, 1e9, -1e9, -1e9];
+      for (const s of strokes) for (const [x, y] of s) {
+        a[0] = Math.min(a[0], x); a[1] = Math.min(a[1], y);
+        a[2] = Math.max(a[2], x); a[3] = Math.max(a[3], y);
+      }
+      return a;
+    };
+    const drawWord = word => {
+      const out = [], size = 72, chars = [...word];
+      chars.forEach((ch, i) => {
+        const tpl = TPL[ch][0], bb = bbox(tpl);
+        const cx = (chars.length - 1 - i) * 1.05 * size + 0.5 * size;
+        for (const pts of tpl)
+          out.push(stroke(pts.map(([x, y]) => [
+            cx + (x - (bb[0] + bb[2]) / 2) * size,
+            0.5 * size + (y - (bb[1] + bb[3]) / 2) * size])));
+      });
+      return out;
+    };
+    const DAMMA = [[[0.46, 0.12], [0.40, 0.04], [0.50, 0.01],
+      [0.58, 0.06], [0.54, 0.13], [0.66, 0.16]]];
+    const SUKUN = [Array.from({ length: 13 }, (_, k) => {
+      const t = k / 12 * Math.PI * 2;
+      return [0.5 + Math.cos(t) * 0.08, 0.08 + Math.sin(t) * 0.08];
+    })];
+    const drawMarks = (word, tpl, scale, count) => {
+      const size = 72, chars = [...word], bb = bbox(tpl);
+      const cx = (chars.length - 1) * 1.05 * size + 0.5 * size;
+      const out = [...drawWord(word)];
+      for (let m = 0; m < count; m++) {
+        const cy = -0.03 * size +
+          (bb[3] - bb[1]) * scale * size / 2 -
+          m * 0.10 * scale * size;
+        out.push(...tpl.map(pts => stroke(pts.map(([x, y]) => [
+          cx + (x - (bb[0] + bb[2]) / 2) * scale * size,
+          cy + (y - (bb[1] + bb[3]) / 2) * scale * size]))));
+      }
+      return out;
+    };
+    for (const [tpl, count, scale] of [[DAMMA, 1, 0.3],
+        [DAMMA, 2, 0.3], [SUKUN, 1, 0.3], [SUKUN, 1, 0.45]]) {
+      for (const word of ["حساب", "سطح", "نور", "سلام", "بحر",
+          "بيت", "علم", "كتاب", "قلم", "باب", "دار", "مدرسة"]) {
+        const r = H.recognizeArabicWord(
+          drawMarks(word, tpl, scale, count));
+        assert.strictEqual(r.rawText, word,
+          `${word}+loop${count}x${scale} raw got ${r.rawText}`);
+        assert.strictEqual(r.text, word,
+          `${word}+loop${count}x${scale} text got ${r.text}`);
+      }
+    }
+    /* حرّاس نظيفة: منقّط فوق الجسم وهمزات */
+    for (const word of ["بيت", "يوم", "جمل", "إسلام", "دائرة",
+        "خير", "تاج", "شمس", "ثعلب", "غيم", "ذرة", "سؤال",
+        "رئيس", "مؤمن", "شيء"]) {
+      const r = H.recognizeArabicWord(drawWord(word));
+      assert.strictEqual(r.rawText, word,
+        `${word} small-loop guard raw got ${r.rawText}`);
+      assert.strictEqual(r.text, word,
+        `${word} small-loop guard text got ${r.text}`);
+    }
+  });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
