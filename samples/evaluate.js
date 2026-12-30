@@ -33,7 +33,10 @@
    never a pooled accuracy. Real-pen rows also break down by writer
    (per kind, never pooled) so one writer's habits cannot silently
    become the headline: a session that is 90% one writer must read
-   that way, not as general handwriting proof. */
+   that way, not as general handwriting proof. Label coverage is
+   reported beside it (distinct base labels per kind, and the most
+   repeated label's share) so fifty samples of one word cannot
+   read as fifty words of proof either. */
 const fs = require("fs");
 const path = require("path");
 const H = require("../handwriting.js");
@@ -168,6 +171,25 @@ function score(s, source) {
   return row;
 }
 
+/* Label coverage for one kind's rows: how many distinct labels
+   the denominator actually spans, and how much of it is the single
+   most repeated label. Arabic counts distinct BASE labels, so a
+   marked and unmarked spelling of one word is one word of
+   coverage, not two. Diagnostic breadth, never a score. */
+function coverage(rows, keyOf) {
+  const counts = new Map();
+  for (const r of rows) {
+    const k = keyOf(r);
+    counts.set(k, (counts.get(k) || 0) + 1);
+  }
+  let topLabel = null, topCount = 0;
+  for (const [k, c] of [...counts.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))) {
+    topLabel = k; topCount = c; break;
+  }
+  return { n: rows.length, distinct: counts.size, topLabel, topCount };
+}
+
 function evaluate(samples) {
   const rows = [], excluded = [];
   const seen = new Set(), exampleFp = exampleFingerprints();
@@ -210,13 +232,16 @@ function evaluate(samples) {
           exactText: marked.filter(r => r.textOk).length },
         misses: missBreakdown(ar.filter(r => !r.baseTextOk)
           .map(r => ({ expected: r.baseLabel,
-            got: stripTashkeel(r.text) }))) },
+            got: stripTashkeel(r.text) }))),
+        coverage: coverage(ar, r => r.baseLabel) },
       math: { n: math.length,
         raw: math.filter(r => r.rawOk).length,
         text: math.filter(r => r.textOk).length,
         misses: missBreakdown(math.filter(r => !r.textOk)
           .map(r => ({ expected: String(r.label).normalize("NFC"),
-            got: String(r.text ?? "").normalize("NFC") }))) } };
+            got: String(r.text ?? "").normalize("NFC") }))),
+        coverage: coverage(math,
+          r => String(r.label).normalize("NFC")) } };
   };
   /* Per-writer split of the same rows (named writers only; unnamed
      rows stay in the group totals above but form no writer line).
@@ -291,6 +316,14 @@ if (require.main === module) {
     };
     missLine("arabic base-word", t.arabic.misses);
     missLine("math", t.math.misses);
+    const covLine = (kind, c) => {
+      if (!c || !c.n) return;
+      console.log(`${name} ${kind} coverage: ${c.distinct} ` +
+        `distinct label(s) over ${c.n} sample(s), ` +
+        `top ${c.topLabel}×${c.topCount}`);
+    };
+    covLine("arabic base-word", t.arabic.coverage);
+    covLine("math", t.math.coverage);
     for (const w of t.byWriter || []) {
       const parts = [`n=${w.n}`];
       if (w.arabic.n)
@@ -308,4 +341,4 @@ if (require.main === module) {
     console.log("no real-pen samples yet — headline is empty, not 100%");
 }
 module.exports = { evaluate, fingerprint, validate, stripTashkeel,
-  editDistance, missBreakdown };
+  editDistance, missBreakdown, coverage };

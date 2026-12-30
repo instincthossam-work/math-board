@@ -65,6 +65,12 @@ recognizer is nearly right or reading a different word, and which
 confusion to fix first. The breakdown is diagnostic only and is
 never pooled across kinds or into an accuracy.
 
+Label **coverage** is reported per kind beside the scores:
+distinct labels (Arabic counts distinct base labels, so marked and
+unmarked spellings of one word are one word of coverage) and the
+most repeated label's count — fifty samples of one word must not
+read as fifty words of proof.
+
 Rows also break down **by writer** (named, non-placeholder writers
 only; Arabic and math still separate inside each writer, with the
 devices that writer used), so a session dominated by one hand reads

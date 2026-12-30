@@ -217,4 +217,31 @@ r = evaluate([real(jitter(ex.strokes, 7), { writer: " w1 " }),
 ok(r.real.byWriter.length === 1 && r.real.byWriter[0].n === 2,
   "writer name trimmed before grouping");
 
+/* --- Label coverage: breadth of the denominator ---
+   Repeated samples of one word are repetition, not coverage;
+   marked/unmarked spellings of one base word count once. */
+r = evaluate([
+  real(jitter(ex.strokes, 7)),
+  real(jitter(ex.strokes, 40)),
+  real(jitter(ex.strokes, 80), { label: "جَذْر" }),
+  real(jitter(ex.strokes, 120), { label: "معادلة" }),
+  real(jitter(ex.strokes, 160), { kind: "math", label: "x+1" }),
+  real(jitter(ex.strokes, 200), { kind: "math", label: "x+1" }),
+]);
+ok(r.real.arabic.coverage.n === 4 &&
+   r.real.arabic.coverage.distinct === 2 &&
+   r.real.arabic.coverage.topLabel === "جذر" &&
+   r.real.arabic.coverage.topCount === 3,
+  "arabic coverage: 2 distinct base labels, top جذر x3 (marked counts as same word)");
+ok(r.real.math.coverage.distinct === 1 &&
+   r.real.math.coverage.topCount === 2,
+  "math coverage separate: 1 distinct label over 2 samples");
+ok(r.real.n === 6 && r.real.arabic.n === 4 && r.real.math.n === 2,
+  "group totals unchanged by coverage");
+r = evaluate([ex]);
+ok(r.real.arabic.coverage.distinct === 0 &&
+   r.real.arabic.coverage.topLabel === null &&
+   r.other.arabic.coverage.distinct === 1,
+  "empty headline coverage is 0 distinct, not a label");
+
 console.log(`samples tests: ${passed} passed`);
