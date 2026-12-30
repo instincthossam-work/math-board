@@ -6817,5 +6817,78 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
         `${word} small-shadda guard text got ${r.text}`);
     }
   });
+  await checkAsync("arabic collapsed small shadda above body",
+    async () => {
+    /* شدة صغيرة انهارت حدبتها الثانية بالاهتزاز
+       (انعكاس واحد وتسطّح دون 2.2) كانت تبقى
+       كنقطة: اهتزاز ±3.5% وحجم ±6%، 12 كلمة×20×
+       بذرتين خام 387/480 بمقياس 0.30 و426 بمقياس
+       0.40 و448 بمقياس 0.45. مسار ثانٍ أضيق
+       (تسطّح فوق 1.7 وانعكاس واحد فأكثر وعرض فوق
+       0.10×markRefH ومسار فوق 1.25×العرض) يرفعها
+       إلى 428 و449 و467، وحرّاس نظيفة مهتزة
+       680/680 وهمزات/مدة 320/320 ثابتة، وثمنه
+       نقطة قوسية بعرضها الاسمي 88/400 مقابل 106.
+       حدّ صريح: قوس نقطة عريض مسطّح فوق جسم
+       عريض قد يُحذف كشدة منهارة الحدبة */
+    const TPL = {};
+    for (const [ch, tpl] of H.ARABIC_LETTER_TEMPLATES)
+      (TPL[ch] ||= []).push(tpl);
+    const bbox = strokes => {
+      let a = [1e9, 1e9, -1e9, -1e9];
+      for (const s of strokes) for (const [x, y] of s) {
+        a[0] = Math.min(a[0], x); a[1] = Math.min(a[1], y);
+        a[2] = Math.max(a[2], x); a[3] = Math.max(a[3], y);
+      }
+      return a;
+    };
+    const drawWord = word => {
+      const out = [], size = 72, chars = [...word];
+      chars.forEach((ch, i) => {
+        const tpl = TPL[ch][0], bb = bbox(tpl);
+        const cx = (chars.length - 1 - i) * 1.05 * size + 0.5 * size;
+        for (const pts of tpl)
+          out.push(stroke(pts.map(([x, y]) => [
+            cx + (x - (bb[0] + bb[2]) / 2) * size,
+            0.5 * size + (y - (bb[1] + bb[3]) / 2) * size])));
+      });
+      return out;
+    };
+    const COLLAPSED = [[[0.30, 0.18], [0.42, 0.0],
+      [0.54, 0.18], [0.66, 0.18]]];
+    const drawCollapsed = (word, scale) => {
+      const size = 72, chars = [...word], bb = bbox(COLLAPSED);
+      const cx = (chars.length - 1) * 1.05 * size + 0.5 * size;
+      const cy = -0.03 * size +
+        (bb[3] - bb[1]) * scale * size / 2;
+      const out = [...drawWord(word)];
+      for (const pts of COLLAPSED)
+        out.push(stroke(pts.map(([x, y]) => [
+          cx + (x - (bb[0] + bb[2]) / 2) * scale * size,
+          cy + (y - (bb[1] + bb[3]) / 2) * scale * size])));
+      return out;
+    };
+    for (const scale of [0.3, 0.35]) {
+      for (const word of ["حساب", "سطح", "نور", "سلام", "بحر",
+          "بيت", "علم", "كتاب", "قلم", "باب", "دار", "مدرسة"]) {
+        const r = H.recognizeArabicWord(
+          drawCollapsed(word, scale));
+        assert.strictEqual(r.rawText, word,
+          `${word}+collapsed${scale} raw got ${r.rawText}`);
+        assert.strictEqual(r.text, word,
+          `${word}+collapsed${scale} text got ${r.text}`);
+      }
+    }
+    /* حرّاس نظيفة: منقّط وهمزات ومدة آ */
+    for (const word of ["بيت", "يوم", "خير", "تاج", "شمس",
+        "ثعلب", "غيم", "ذرة", "إسلام", "دائرة", "سؤال",
+        "رئيس", "مؤمن", "شيء", "آحاد", "قرآن"]) {
+      const r = H.recognizeArabicWord(drawWord(word));
+      assert.strictEqual(r.rawText, word,
+        `${word} collapsed-shadda guard raw got ${r.rawText}`);
+      assert.strictEqual(r.text, word,
+        `${word} collapsed-shadda guard text got ${r.text}`);
+    }
+  });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
