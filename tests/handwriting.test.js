@@ -6507,5 +6507,81 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
         `${word} flat-shallow guard text got ${r.text}`);
     }
   });
+  await checkAsync("arabic flat-slope shallow kasra tier",
+    async () => {
+    /* كسرة مسطّحة الميل تحت الجسم (ميل فوق ‎-0.14
+       ودون بوابة 0.05؛ صفة الكسرة الصغيرة تسقطها
+       فتُقرأ نقطة): عرض فوق 0.17×عرض الجسم
+       (نقطة ب/ي الاسمي دون 0.07) وتمركز ≤0.06
+       وفجوة تحت الباقي فوق 0.02×ارتفاعه، داخل
+       بوابات الضربة الصغيرة. محاكاة 20000 لكل
+       حرف: الكسرة الضحلة تحت 12 غير منقّط 0.30
+       من 97352 إلى 101599/240000 و0.45 من
+       186281 إلى 191843 و0.55 من 221434 إلى
+       225041، وتحت التوائم السبعة 0.45 من
+       106452 إلى 108460/140000، وحذف النقاط
+       النظيفة صفر زيادة في ثلاث مجموعات بذور
+       (480000 مرشحة نقطة: 523 و541 ثابتًا،
+       خطافات همزة 62 و59 ثابتًا من 240000؛
+       عرض 0.15 رُفض بحذف نقطة ب +4). نظيفًا
+       كانت علم/عمل بكسرة مسطّحة 0.4 جلم/جمل.
+       حدّ صريح: كسرة مسطّحة أضيق من 0.17 أو
+       منزاحة فوق 0.06 أو ميلها دون ‎-0.14 تبقى
+       على صفة الميل 0.05 */
+    const TPL = {};
+    for (const [ch, tpl] of H.ARABIC_LETTER_TEMPLATES)
+      (TPL[ch] ||= []).push(tpl);
+    const bbox = strokes => {
+      let a = [1e9, 1e9, -1e9, -1e9];
+      for (const s of strokes) for (const [x, y] of s) {
+        a[0] = Math.min(a[0], x); a[1] = Math.min(a[1], y);
+        a[2] = Math.max(a[2], x); a[3] = Math.max(a[3], y);
+      }
+      return a;
+    };
+    const drawWord = word => {
+      const out = [], size = 72, chars = [...word];
+      chars.forEach((ch, i) => {
+        const tpl = TPL[ch][0], bb = bbox(tpl);
+        const cx = (chars.length - 1 - i) * 1.05 * size + 0.5 * size;
+        for (const pts of tpl)
+          out.push(stroke(pts.map(([x, y]) => [
+            cx + (x - (bb[0] + bb[2]) / 2) * size,
+            0.5 * size + (y - (bb[1] + bb[3]) / 2) * size])));
+      });
+      return out;
+    };
+    /* ميل اسمي ‎-0.058: مسطّحة صاعدة قليلًا تحت الجسم */
+    const FLATK = [[[0.36, 0.095], [0.62, 0.08]]];
+    const drawFlatKasra = (word, scale, dxFrac) => {
+      const size = 72, chars = [...word], bb = bbox(FLATK);
+      const bodyBb = bbox(TPL[word[0]][0]);
+      const rw = (bodyBb[2] - bodyBb[0]) * size;
+      const cx = (chars.length - 1) * 1.05 * size + 0.5 * size +
+        dxFrac * rw;
+      const cy = 1.03 * size - (bb[3] - bb[1]) * scale * size / 2;
+      return [...drawWord(word), ...FLATK.map(pts =>
+        stroke(pts.map(([x, y]) => [
+          cx + (x - (bb[0] + bb[2]) / 2) * scale * size,
+          cy + (y - (bb[1] + bb[3]) / 2) * scale * size])))];
+    };
+    for (const [word, scale, dx] of [["علم", 0.4, 0],
+        ["علم", 0.4, -0.03], ["عمل", 0.4, 0.03]]) {
+      const r = H.recognizeArabicWord(drawFlatKasra(word, scale, dx));
+      assert.strictEqual(r.rawText, word,
+        `${word}+flat-kasra${scale}/${dx} raw got ${r.rawText}`);
+      assert.strictEqual(r.text, word,
+        `${word}+flat-kasra${scale}/${dx} text got ${r.text}`);
+    }
+    /* حرّاس نظيفة: نقطة ب/ج/ي تحت الجسم وهمزة إ/ئ */
+    for (const word of ["بحر", "بيت", "يوم", "جمل", "إسلام",
+        "دائرة", "خير", "قلم"]) {
+      const r = H.recognizeArabicWord(drawWord(word));
+      assert.strictEqual(r.rawText, word,
+        `${word} flat-kasra guard raw got ${r.rawText}`);
+      assert.strictEqual(r.text, word,
+        `${word} flat-kasra guard text got ${r.text}`);
+    }
+  });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
