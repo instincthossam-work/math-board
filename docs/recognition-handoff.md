@@ -1,7 +1,8 @@
 # Recognition handoff — Muse → Dot (2026-12-30)
 
 Single durable reference Dot asked for in Issue #1 (comment 8223029250).
-Branch: `feat/handwriting-beautify` @ `73bc02d` before this doc.
+Branch: `feat/handwriting-beautify` @ `ae1f9a0` before the
+base-word/diacritics split slice (2026-12-30 17:59 EET).
 No main merge, no live deploy, PR #6 / rich slice untouched by this work.
 
 ## What exists, exactly
@@ -9,23 +10,23 @@ No main merge, no live deploy, PR #6 / rich slice untouched by this work.
 - `handwriting.js` (4,553 lines, zero dependencies, UMD: `module.exports`
   in Node, `window.Handwriting` in browser). This is the whole recognizer;
   there is no other recognition file to port.
-- `tests/handwriting.test.js` (7,206 lines, 236 checks).
+- `tests/handwriting.test.js` (239 checks after the split slice).
 - Everything else on this branch (`app.js`, `features.js`, `calculator.js`,
   `index.html`, `styles.css`) is the old root UI. Per Dot's review it must
   NOT be merged over the rich React product; port only the boundary below.
 
-## Test evidence (rerun 2026-12-30 15:59 EET, not just reported)
+## Test evidence (rerun 2026-12-30 17:59 EET, not just reported)
 
 Command: `npm test`
 (= `node --check` ×4, then the four test files)
 
 ```
 math-board tests: 123 passed
-handwriting tests: 236 passed
+handwriting tests: 239 passed
 features tests: 20 passed
 calculator tests: 96 passed
 ```
-Total 475, exit 0, ~43s. All inputs are synthetic template strokes with
+Total 478, exit 0. All inputs are synthetic template strokes with
 seeded jitter/scale. **No real pen, camera, or mic sample has ever been
 run through this recognizer.** Synthetic pass ≠ handwriting proof.
 
@@ -45,6 +46,9 @@ Output — raw vs corrected kept distinct, review before insertion:
 {
   text,            // best reading, may be "" (mock fallback, isMock: true)
   rawText,         // pre-normalization reading where available
+  baseWord,        // Arabic path only: base word (= text), no tashkeel
+  diacritics,      // Arabic path only: { status: "not-transcribed",
+                   //   transcribed: null } — see split below
   alternatives,    // string[]
   confidence,      // 0..1, template-distance derived, not calibrated
   isMock,          // true only for the explicit empty-text fallback
@@ -73,10 +77,19 @@ lose ink through undo/save-reopen in the rich renderer — unproven there.
   this is what the synthetic measurements mostly prove. Latest slice
   (tall jittered single arc dot): 469→594/900, fresh seeds 492→591.
 - Diacritic transcription (فتحة/ضمة/كسرة/سكون/شدة/تنوين as output text):
-  marks are currently *protected from corrupting the base word* and
-  partially read, but full diacritic transcription is NOT proven.
-  Measured protection rates (jitter ±3.5%, scale ±6%): fatha 239/240,
-  damma 240/240, sukun 235/240, shadda 329/360 (fresh seeds 327/360).
+  marks are *protected from corrupting the base word* but are NOT
+  transcribed at all — measured 2026-12-30 on clean synthetic cases
+  (6 marks × 10 template words, mark over 2nd letter): base word
+  correct 60/60 (text and raw), mark present in output text 0/60.
+  Hamza seats أ/إ/آ/ؤ/ئ/ء are base letters, not tashkeel: 6/6 inside
+  `baseWord`. The output now says so explicitly instead of implying
+  a full transcription: `baseWord` is separate, and
+  `diacritics: { status: "not-transcribed", transcribed: null }`
+  (absence of tashkeel in text never means the writer drew none).
+  Guard tests pin the split; user-facing notes no longer show
+  قسّمة/معادِلة as if transcribed. Measured protection rates
+  (jitter ±3.5%, scale ±6%): fatha 239/240, damma 240/240,
+  sukun 235/240, shadda 329/360 (fresh seeds 327/360).
   Do not market "reads tashkeel" on this evidence.
 
 ## Representative failure cases (known, unresolved)

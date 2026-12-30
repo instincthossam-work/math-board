@@ -7260,5 +7260,88 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
             `clean ${style} dot w=${dotW} ${w} raw got ${r.rawText}`);
         }
   });
+  check("base word vs diacritics: split output, tashkeel never claimed", () => {
+    /* فصل الكلمة الأساسية عن نسخ التشكيل (طلب Dot في Issue #1):
+       قياس اصطناعي 2026-12-30 قبل الفصل: 6 علامات × 10 كلمات من
+       القوالب، كلمة أساسية صحيحة 60/60 وتشكيل منسوخ في النص 0/60،
+       وكراسي الهمزة 6/6 لأنها حروف أساسية لا تشكيل. هذا الحارس يثبّت
+       الفصل في المخرج: baseWord منفصلة، وdiacritics بحالة صريحة
+       not-transcribed وtranscribed=null، ولا حرف تشكيل في أي نص */
+    const FIRST = {};
+    for (const [ch, tpl] of H.ARABIC_LETTER_TEMPLATES)
+      if (!(ch in FIRST)) FIRST[ch] = tpl;
+    const MARKS = {
+      fatha: [[[0.36, 0.16], [0.62, 0.05]]],
+      damma: [[[0.46, 0.12], [0.40, 0.04], [0.50, 0.01], [0.58, 0.06],
+        [0.54, 0.13], [0.66, 0.16]]],
+      kasra: [[[0.36, 1.00], [0.62, 1.10]]],
+      shadda: [[[0.34, 0.10], [0.44, 0.02], [0.52, 0.10], [0.60, 0.02],
+        [0.68, 0.10]]],
+      sukun: [Array.from({ length: 13 }, (_, k) => {
+        const t = k / 12 * Math.PI * 2;
+        return [0.50 + Math.cos(t) * 0.08, 0.08 + Math.sin(t) * 0.08]; })],
+      tanween: [[[0.36, 0.14], [0.62, 0.04]], [[0.36, 0.22], [0.62, 0.12]]],
+    };
+    const WORDS = ["قسمة", "معادلة", "مثلث", "مجموع", "وتر", "يوم", "بسط",
+      "كتاب", "سلم", "قلم"];
+    const draw = (word, mark) => {
+      const size = 72, chars = [...word], out = [];
+      chars.forEach((ch, i) => {
+        const ox = (chars.length - 1 - i) * 1.167 * size;
+        for (const pts of FIRST[ch])
+          out.push(stroke(pts.map(([x, y]) => [ox + x * size, y * size])));
+        if (mark && i === 1)
+          for (const pts of MARKS[mark])
+            out.push(stroke(pts.map(([x, y]) => [ox + x * size, y * size])));
+      });
+      return out;
+    };
+    const TASHKEEL = /[\u064B-\u0652\u0670]/;
+    for (const mark of Object.keys(MARKS))
+      for (const w of WORDS) {
+        const r = H.recognizeArabicWord(draw(w, mark));
+        assert.strictEqual(r.baseWord, w, `${w}+${mark} baseWord ${r.baseWord}`);
+        assert.strictEqual(r.text, w, `${w}+${mark} text ${r.text}`);
+        assert.deepStrictEqual(r.diacritics,
+          { status: "not-transcribed", transcribed: null },
+          `${w}+${mark} diacritics must stay explicit, not claimed`);
+        assert.ok(!TASHKEEL.test(r.text) && !TASHKEEL.test(r.rawText) &&
+          !TASHKEEL.test(r.baseWord),
+          `${w}+${mark} no tashkeel may appear in output text`);
+      }
+    /* كراسي الهمزة حروف أساسية داخل baseWord، وبلا علامة الحالة نفسها:
+       غياب التشكيل في النص لا يعني أن الكاتب لم يرسمه */
+    for (const w of ["مؤشر", "رئيسي", "آحاد", "إحصاء", "شيء", "أوجد",
+        "قسمة", "مجموع"]) {
+      const r = H.recognizeArabicWord(draw(w, null));
+      assert.strictEqual(r.baseWord, w, `${w} baseWord ${r.baseWord}`);
+      assert.strictEqual(r.diacritics.status, "not-transcribed");
+      assert.strictEqual(r.diacritics.transcribed, null);
+      assert.ok(!TASHKEEL.test(r.baseWord), `${w} baseWord has no tashkeel`);
+    }
+    assert.ok(H.recognizeArabicWord(draw("قسمة", "shadda")).note
+      .includes("لا يُنسخ التشكيل"),
+      "note must state tashkeel is not transcribed");
+  });
+  await checkAsync("base word vs diacritics: boundary propagates split", async () => {
+    const FIRST = {};
+    for (const [ch, tpl] of H.ARABIC_LETTER_TEMPLATES)
+      if (!(ch in FIRST)) FIRST[ch] = tpl;
+    const size = 72, word = "قسمة", chars = [...word], out = [];
+    chars.forEach((ch, i) => {
+      const ox = (chars.length - 1 - i) * 1.167 * size;
+      for (const pts of FIRST[ch])
+        out.push(stroke(pts.map(([x, y]) => [ox + x * size, y * size])));
+      if (i === 1)
+        out.push(stroke([[0.34, 0.10], [0.44, 0.02], [0.52, 0.10],
+          [0.60, 0.02], [0.68, 0.10]]
+          .map(([x, y]) => [ox + x * size, y * size])));
+    });
+    const r = await H.recognizeHandwriting(out, { recognizer: null });
+    assert.strictEqual(r.engine, "local-arabic-letters");
+    assert.strictEqual(r.baseWord, "قسمة");
+    assert.deepStrictEqual(r.diacritics,
+      { status: "not-transcribed", transcribed: null });
+  });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });
