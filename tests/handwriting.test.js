@@ -7202,5 +7202,63 @@ function stroke(points) { return { points: points.map(([x, y], i) => ({ x, y, t:
         `${word}+${mode} raw got ${r.rawText}`);
     }
   });
+  check("clean-dot guards: arc/tick/dash dots at template centers", () => {
+    /* حرّاس النقطة النظيفة (طلب Dot في Issue #1): نقطة مرسومة بلا
+       اهتزاز في مركزها الاسمي، بثلاثة أشكال وثلاثة عروض، فوق/تحت
+       كل حرف منقّط في 27 كلمة. قياس الأساس 2026-12-30 (4 أشكال ×
+       5 عروض 0.05..0.18 × 3 مقاسات × 27 كلمة = 1620): خام
+       1206/1620؛ القوس 318/324، والشرطة/الداش تسقطان فقط من عرض
+       0.14 فأعلى (تُحذف النقطة قبل المطابقة)، والنقطة الدائرية
+       المغلقة تسقط في كل العروض (195 فشلًا) لأنها لا تتميز عن
+       سكون/خطاف همزة — حدّ صريح موثق في docs/recognition-handoff.md.
+       هذا الحارس يثبّت المغلف الناجح: قوس/شرطة/داش بعرض ≤0.11 */
+    const FIRST = {};
+    for (const [ch, tpl] of H.ARABIC_LETTER_TEMPLATES)
+      if (!(ch in FIRST)) FIRST[ch] = tpl;
+    const bb = pts => {
+      const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+      return [Math.min(...xs), Math.min(...ys),
+        Math.max(...xs), Math.max(...ys)];
+    };
+    const STYLES = {
+      tick: (cx, cy, w) => [[cx - w / 2, cy - w * 0.4],
+        [cx + w / 2, cy + w * 0.4]],
+      arc: (cx, cy, w) => Array.from({ length: 5 }, (_, i) => {
+        const t = i / 4;
+        return [cx - w / 2 + t * w,
+          cy + w * 0.35 - Math.sin(t * Math.PI) * w * 0.7];
+      }),
+      dash: (cx, cy, w) => [[cx - w / 2, cy], [cx, cy + w * 0.08],
+        [cx + w / 2, cy]],
+    };
+    const drawWord = (word, style, dotW, size = 72) => {
+      const out = [], chars = [...word];
+      chars.forEach((ch, i) => {
+        const ox = (chars.length - 1 - i) * 1.05 * size;
+        for (const pts of FIRST[ch]) {
+          const b = bb(pts);
+          if (b[2] - b[0] < 0.15 && b[3] - b[1] < 0.15)
+            out.push(stroke(STYLES[style]((b[0] + b[2]) / 2,
+              (b[1] + b[3]) / 2, dotW)
+              .map(([x, y]) => [ox + x * size, y * size])));
+          else
+            out.push(stroke(pts.map(([x, y]) =>
+              [ox + x * size, y * size])));
+        }
+      });
+      return out;
+    };
+    const WORDS = ["باب", "كتاب", "ثلاثة", "جذر", "خط", "ذهب", "زاوية",
+      "شمس", "ضلع", "ظل", "غرب", "فرق", "قمر", "نجم", "يوم", "مدرسة",
+      "نقطة", "جمع", "طرح", "قسم", "ضرب", "ثابت", "تغير", "خمسة",
+      "سبعة", "تسعة", "عشرة"];
+    for (const style of Object.keys(STYLES))
+      for (const dotW of [0.05, 0.08, 0.11])
+        for (const w of WORDS) {
+          const r = H.recognizeArabicWord(drawWord(w, style, dotW));
+          assert.strictEqual(r.rawText, w,
+            `clean ${style} dot w=${dotW} ${w} raw got ${r.rawText}`);
+        }
+  });
   console.log(`handwriting tests: ${passed} passed`);
 })().catch(e => { console.error(e); process.exit(1); });

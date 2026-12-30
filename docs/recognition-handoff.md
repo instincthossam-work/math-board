@@ -86,8 +86,17 @@ lose ink through undo/save-reopen in the rich renderer — unproven there.
    (shadda 331→329/360 to gain arc-dot 469→594/900).
 2. Loose sukun ring above و read as ؤ («ؤتر» regression) — guarded by a
    path-length ≤ 2.1×width rule; other loose rings may still slip.
-3. Clean (unjittered) dots vs jittered dots use different gates; Dot's
-   requested clean-dot guards + independent samples are the next slice.
+3. Clean (unjittered) dots, measured 2026-12-30 16:59: 4 dot styles
+   (tick/arc/blob-ring/dash) × 5 widths (0.05–0.18 of letter size) ×
+   3 sizes × 27 dotted words = 1,620 cases, raw 1,206/1,620. Arc dots
+   are near-perfect (318/324); tick/dash fail only at width ≥0.14
+   (dot deleted before glyph matching, dotSig [0,0], distance ~0 to
+   the undotted body); closed-ring blob dots fail at every width
+   (195 misses — indistinguishable from sukun/hamza hook by current
+   gates). Guard test now pins the passing envelope (arc/tick/dash,
+   width ≤0.11, 243 cases). Independent samples path added:
+   `samples/` (format + `evaluate.js`, real-pen headline only,
+   synthetic/example never counted). Still zero real-pen samples.
 4. No independent human samples at all: every number above is
    template-vs-template. Real pen pressure/speed/pen-lift behaviour,
    connected cursive Arabic, and mixed Arabic+math lines are unobserved.
