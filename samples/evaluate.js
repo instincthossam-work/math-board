@@ -55,7 +55,14 @@
    returns a confidence per reading, so correct counts are
    printed per confidence band per kind — a headline earned
    at low confidence, or wrong at high confidence, must read
-   that way instead of hiding behind the bare correct count. */
+   that way instead of hiding behind the bare correct count.
+   Misses also carry an operation taxonomy: a one-letter miss
+   can be a substitution (same length), a dropped letter
+   (reading shorter), or an extra letter (reading longer) —
+   three different fixes (template vs segmentation vs spurious
+   stroke) that the near/far split alone cannot tell apart.
+   Distance 2+ is "multiple" with no operation claimed, since
+   several edit paths can explain it. */
 const fs = require("fs");
 const path = require("path");
 const H = require("../handwriting.js");
@@ -89,20 +96,39 @@ function editDistance(a, b) {
   return x.length ? prev[y.length] : y.length;
 }
 
+/* Operation taxonomy for one miss, claimed only where it is
+   unambiguous: empty reading, or distance 1 split by length
+   (same length = substitution, reading shorter = a letter was
+   dropped, reading longer = an extra letter appeared).
+   Distance 2+ is "multiple" — transpositions and compound
+   errors have several edit paths, so no single operation is
+   asserted for them. */
+function missOperation(expected, got) {
+  if (!got) return "empty";
+  if (editDistance(expected, got) !== 1) return "multiple";
+  const e = [...String(expected ?? "")].length;
+  const g = [...String(got ?? "")].length;
+  return g === e ? "substitution" : g < e ? "dropped" : "extra";
+}
+
 /* Miss breakdown for one kind's rows: empty output vs near
-   (distance 1) vs far (2+), plus the most frequent
+   (distance 1) vs far (2+), the operation taxonomy above
+   (partitioning the same misses), plus the most frequent
    expected→got pairs (top 5, deterministic order). Computed on
    the final text, per kind, never pooled across kinds; Arabic
    uses base label vs tashkeel-stripped reading, so a marked
    sample whose base word is right contributes no miss here. */
 function missBreakdown(pairs) {
   const out = { n: pairs.length, empty: 0, near: 0, far: 0,
+    operations: { substitution: 0, dropped: 0, extra: 0,
+      multiple: 0, empty: 0 },
     confusions: [] };
   const counts = new Map();
   for (const { expected, got } of pairs) {
     if (!got) out.empty++;
     else if (editDistance(expected, got) === 1) out.near++;
     else out.far++;
+    out.operations[missOperation(expected, got)]++;
     const key = `${expected}\u0000${got}`;
     counts.set(key, (counts.get(key) || 0) + 1);
   }
@@ -479,8 +505,11 @@ if (require.main === module) {
       const top = m.confusions
         .map(c => `${c.expected}→${c.got || "∅"}×${c.count}`)
         .join(", ");
+      const ops = m.operations;
       console.log(`${name} ${kind} misses: ${m.n} ` +
-        `(empty ${m.empty}, near ${m.near}, far ${m.far})` +
+        `(empty ${m.empty}, near ${m.near}, far ${m.far}; ` +
+        `substitution ${ops.substitution}, dropped ${ops.dropped}, ` +
+        `extra ${ops.extra}, multiple ${ops.multiple})` +
         (top ? ` top: ${top}` : ""));
     };
     missLine("arabic base-word", t.arabic.misses);
@@ -555,7 +584,7 @@ if (require.main === module) {
     console.log("no real-pen samples yet — headline is empty, not 100%");
 }
 module.exports = { evaluate, fingerprint, validate, stripTashkeel,
-  editDistance, missBreakdown, coverage, inventoryCoverage,
-  lengthBuckets, LENGTH_BUCKETS, correctionChurn,
+  editDistance, missBreakdown, missOperation, coverage,
+  inventoryCoverage, lengthBuckets, LENGTH_BUCKETS, correctionChurn,
   confidenceBuckets, CONFIDENCE_BANDS,
   ARABIC_INVENTORY, MATH_INVENTORY };

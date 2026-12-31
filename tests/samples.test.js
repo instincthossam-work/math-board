@@ -434,4 +434,53 @@ ok(r.real.arabic.confidence.every(b => b.n === 0) &&
    r.other.arabic.confidence[2].n === 1,
   "empty headline: bands 0; example high-confidence 1/1, not proof");
 
+/* --- Miss operation taxonomy: one-letter misses split into
+   substitution / dropped / extra; distance 2+ claims no single
+   operation. Partitions the same misses, per kind. --- */
+const { missOperation } = require("../samples/evaluate.js");
+ok(missOperation("قلم", "قلب") === "substitution" &&
+   missOperation("قلم", "قم") === "dropped" &&
+   missOperation("أجذر", "جذر") === "dropped" &&
+   missOperation("قلم", "قلمم") === "extra" &&
+   missOperation("x+1", "x+11") === "extra",
+  "distance-1 misses: substitution vs dropped vs extra by length");
+ok(missOperation("اب", "با") === "multiple" &&
+   missOperation("معادلة", "جذر") === "multiple" &&
+   missOperation("قلم", "") === "empty",
+  "transposition/far = multiple (no operation claimed); empty stays");
+const opsMb = missBreakdown([
+  { expected: "قلم", got: "قلب" }, { expected: "قلم", got: "قم" },
+  { expected: "قلم", got: "قلمم" }, { expected: "معادلة", got: "جذر" },
+  { expected: "قلم", got: "" },
+]);
+ok(opsMb.near === 3 &&
+   opsMb.operations.substitution === 1 &&
+   opsMb.operations.dropped === 1 &&
+   opsMb.operations.extra === 1 &&
+   opsMb.operations.multiple === 1 &&
+   opsMb.operations.empty === 1,
+  "near 3 hides three operations; taxonomy separates them 1/1/1");
+ok(Object.values(opsMb.operations).reduce((a, b) => a + b, 0) ===
+     opsMb.n &&
+   Object.values(missBreakdown([]).operations)
+     .every(v => v === 0),
+  "operations partition the misses; no misses = all-zero");
+r = evaluate([
+  real(jitter(ex.strokes, 7)),                        // جذر, read right
+  real(jitter(ex.strokes, 40), { label: "حساب" }),    // wrong label
+  real(jitter(ex.strokes, 80),
+    { kind: "math", label: "x+1" }),
+]);
+ok(Object.values(r.real.arabic.misses.operations)
+     .reduce((a, b) => a + b, 0) === r.real.arabic.misses.n &&
+   Object.values(r.real.math.misses.operations)
+     .reduce((a, b) => a + b, 0) === r.real.math.misses.n &&
+   r.real.n === 3,
+  "arabic/math operations partition own-kind misses; totals unchanged");
+r = evaluate([ex]);
+ok(Object.values(r.real.arabic.misses.operations)
+     .every(v => v === 0) &&
+   r.other.arabic.misses.n === 0,
+  "empty headline: operations all-zero; example has no miss, not proof");
+
 console.log(`samples tests: ${passed} passed`);

@@ -65,6 +65,18 @@ recognizer is nearly right or reading a different word, and which
 confusion to fix first. The breakdown is diagnostic only and is
 never pooled across kinds or into an accuracy.
 
+The same misses also carry an **operation taxonomy**, claimed only
+where it is unambiguous: a one-letter miss is a substitution
+(same length — a template confusion such as ة read as ه), a
+dropped letter (reading shorter — segmentation lost a
+letter/dot, such as أجذر read as جذر), or an extra
+letter (reading longer — a spurious stroke became a letter).
+Empty readings stay empty, and distance ≥2 is "multiple" with no
+single operation asserted, since transpositions and compound
+errors have several edit paths. The three one-letter operations
+point at three different fixes, which the near/far split alone
+cannot tell apart.
+
 Label **coverage** is reported per kind beside the scores:
 distinct labels (Arabic counts distinct base labels, so marked and
 unmarked spellings of one word are one word of coverage) and the
