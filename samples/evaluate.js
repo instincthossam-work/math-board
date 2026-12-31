@@ -62,7 +62,12 @@
    three different fixes (template vs segmentation vs spurious
    stroke) that the near/far split alone cannot tell apart.
    Distance 2+ is "multiple" with no operation claimed, since
-   several edit paths can explain it. */
+   several edit paths can explain it. Character error rate sits
+   beside word accuracy: 0/5 words can mean five one-letter
+   misses or five unrelated readings, so total edit distance
+   over total expected characters is printed per kind (uncapped
+   — extra letters can push it past 100%), never pooled and
+   never a substitute for the word/expression headline. */
 const fs = require("fs");
 const path = require("path");
 const H = require("../handwriting.js");
@@ -142,6 +147,25 @@ function missBreakdown(pairs) {
       a.got.localeCompare(b.got))
     .slice(0, 5);
   return out;
+}
+
+/* Character error rate for one kind's rows (ALL rows, correct
+   included — a misses-only denominator would inflate it):
+   total code-point edit distance over total expected
+   code points. Uncapped: a reading longer than its label can
+   push CER past 1, and capping would hide exactly the spurious
+   output it should expose. cer is null when there are no
+   expected characters, so an empty headline reads as no data,
+   never as 0% error. Diagnostic beside word accuracy, per
+   kind, never pooled. */
+function characterError(pairs) {
+  let edits = 0, expectedChars = 0;
+  for (const { expected, got } of pairs) {
+    edits += editDistance(expected, got);
+    expectedChars += [...String(expected ?? "")].length;
+  }
+  return { n: pairs.length, edits, expectedChars,
+    cer: expectedChars ? edits / expectedChars : null };
 }
 
 function fingerprint(strokes, normalized) {
@@ -388,7 +412,10 @@ function evaluate(samples) {
         churn: correctionChurn(ar,
           r => r.baseRawOk, r => r.baseTextOk),
         confidence: confidenceBuckets(ar,
-          r => r.baseTextOk) },
+          r => r.baseTextOk),
+        characterError: characterError(ar.map(r =>
+          ({ expected: r.baseLabel,
+            got: stripTashkeel(r.text) }))) },
       math: { n: math.length,
         raw: math.filter(r => r.rawOk).length,
         text: math.filter(r => r.textOk).length,
@@ -405,7 +432,10 @@ function evaluate(samples) {
         churn: correctionChurn(math,
           r => r.rawOk, r => r.textOk),
         confidence: confidenceBuckets(math,
-          r => r.textOk) } };
+          r => r.textOk),
+        characterError: characterError(math.map(r =>
+          ({ expected: String(r.label).normalize("NFC"),
+            got: String(r.text ?? "").normalize("NFC") }))) } };
   };
   /* Per-writer split of the same rows (named writers only; unnamed
      rows stay in the group totals above but form no writer line).
@@ -558,6 +588,14 @@ if (require.main === module) {
     };
     confLine("arabic base-word", t.arabic.confidence);
     confLine("math", t.math.confidence);
+    const cerLine = (kind, c) => {
+      if (!c || !c.n) return;
+      console.log(`${name} ${kind} character error: ` +
+        `${c.edits} edit(s) / ${c.expectedChars} expected ` +
+        `char(s) (CER ${(c.cer * 100).toFixed(1)}%, uncapped)`);
+    };
+    cerLine("arabic base-word", t.arabic.characterError);
+    cerLine("math", t.math.characterError);
     for (const w of t.byWriter || []) {
       const parts = [`n=${w.n}`];
       if (w.arabic.n)
@@ -586,5 +624,5 @@ if (require.main === module) {
 module.exports = { evaluate, fingerprint, validate, stripTashkeel,
   editDistance, missBreakdown, missOperation, coverage,
   inventoryCoverage, lengthBuckets, LENGTH_BUCKETS, correctionChurn,
-  confidenceBuckets, CONFIDENCE_BANDS,
+  confidenceBuckets, CONFIDENCE_BANDS, characterError,
   ARABIC_INVENTORY, MATH_INVENTORY };

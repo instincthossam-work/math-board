@@ -132,6 +132,19 @@ not a probability; the bands exist so a headline earned at low
 confidence, or wrong at high confidence, reads that way in the
 first real-pen session instead of hiding behind the bare count.
 
+**Character error rate (CER)** is reported per kind beside word
+accuracy: total code-point edit distance over total expected
+characters, over **all** rows of the kind (correct rows included —
+a misses-only denominator would inflate it; Arabic compares base
+label to tashkeel-stripped reading, math the full expression).
+0/5 words can mean five one-letter misses (low CER, nearly there)
+or five unrelated readings (CER near or past 100%); the word
+headline alone cannot tell those apart. CER is **uncapped** —
+spurious extra letters can push it past 100%, and capping would
+hide exactly that — and it is diagnostic only, never pooled
+across kinds and never a substitute for the word/expression
+headline. With no samples it is absent (no data), never 0%.
+
 ## Integrity rules (what may enter the real-pen headline)
 
 A sample counts as real-pen only if **all** hold; anything else is

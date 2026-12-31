@@ -483,4 +483,49 @@ ok(Object.values(r.real.arabic.misses.operations)
    r.other.arabic.misses.n === 0,
   "empty headline: operations all-zero; example has no miss, not proof");
 
+/* --- Character error rate: word accuracy alone cannot tell
+   five one-letter misses from five unrelated readings. CER is
+   total edits / total expected chars over ALL rows, per kind,
+   uncapped, null with no data. --- */
+const { characterError } = require("../samples/evaluate.js");
+const cerFixture = characterError([
+  { expected: "قلم", got: "قلب" },   // substitution, 1 edit
+  { expected: "قلم", got: "قم" },    // dropped, 1
+  { expected: "قلم", got: "قلمم" },  // extra, 1
+  { expected: "قلم", got: "" },      // empty, 3
+  { expected: "قلم", got: "قلم" },   // correct, 0 — still in denom
+]);
+ok(cerFixture.n === 5 && cerFixture.edits === 6 &&
+   cerFixture.expectedChars === 15 &&
+   Math.abs(cerFixture.cer - 0.4) < 1e-9,
+  "CER 6 edits/15 chars=40% incl. correct row in denominator");
+ok(characterError([{ expected: "x", got: "xxx" }]).cer === 2,
+  "CER uncapped: spurious extra chars can exceed 100%");
+ok(characterError([]).cer === null &&
+   characterError([]).edits === 0,
+  "CER with no rows is null (no data), never 0%");
+ok(characterError([{ expected: "جذر", got: "جذر" }]).cer === 0,
+  "all-correct CER is exactly 0");
+r = evaluate([
+  real(jitter(ex.strokes, 7)),                        // جذر, read right
+  real(jitter(ex.strokes, 40), { label: "حساب" }),    // wrong label
+  real(jitter(ex.strokes, 80),
+    { kind: "math", label: "x+1" }),
+]);
+ok(r.real.arabic.characterError.n === 2 &&
+   r.real.arabic.characterError.expectedChars === 7 &&
+   Math.abs(r.real.arabic.characterError.cer -
+     r.real.arabic.characterError.edits / 7) < 1e-9 &&
+   r.real.arabic.characterError.edits > 0,
+  "arabic CER over base labels (3+4 chars), misses contribute edits");
+ok(r.real.math.characterError.n === 1 &&
+   r.real.math.characterError.expectedChars === 3 &&
+   r.real.n === 3,
+  "math CER separate (x+1 = 3 chars); totals unchanged");
+r = evaluate([ex]);
+ok(r.real.arabic.characterError.cer === null &&
+   r.other.arabic.characterError.cer === 0 &&
+   r.other.arabic.characterError.expectedChars === 3,
+  "empty headline: CER null; example 0/3, not proof");
+
 console.log(`samples tests: ${passed} passed`);
