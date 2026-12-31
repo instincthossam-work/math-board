@@ -1041,5 +1041,18 @@
   "web.recordingRetained": "التسجيل محفوظ مؤقتًا في هذا التبويب. افتح المسجّل لتنزيله أو حذفه.",
   "web.recordingPendingHint": "نزّل التسجيل أو احذفه صراحةً قبل بدء تسجيل جديد. يُحتفظ به في هذا التبويب فقط.",
   "web.recordingHint": "لا يبدأ التسجيل قبل الضغط على بدء. يتم التقاط السبورة والإضافات المفعّلة فقط. إغلاق اللوحة يوقف التسجيل ويحتفظ به في هذا التبويب؛ افتح المسجّل لتنزيله.",
-  "web.recordingDownloadedHint": "بدأ التنزيل. راجع التنزيلات؛ يظل هذا التسجيل متاحًا حتى تحذفه أو تبدأ تسجيلًا جديدًا."
+  "web.recordingDownloadedHint": "بدأ التنزيل. راجع التنزيلات؛ يظل هذا التسجيل متاحًا حتى تحذفه أو تبدأ تسجيلًا جديدًا.",
+  "dockGroup.navigate": "اختيار وتحريك",
+  "dockGroup.ink": "كتابة ومسح",
+  "dockGroup.geometry": "أشكال وهندسة",
+  "dockGroup.content": "نص ومحتوى",
+  "dockGroup.classroom": "الصف والعرض",
+  "dockGroup.history": "تراجع وإعادة",
+  "classSection.math": "رياضيات تفاعلية",
+  "classSection.measure": "أدوات القياس",
+  "classSection.activities": "أنشطة الصف",
+  "classSection.focus": "التركيز والعرض",
+  "classSection.media": "الكاميرا والتسجيل",
+  "classSection.library": "المكتبة",
+  "classSection.laser": "مؤشر الليزر"
 }

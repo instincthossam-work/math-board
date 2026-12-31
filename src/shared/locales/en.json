@@ -1041,5 +1041,18 @@
   "web.recordingRetained": "Recording retained in this tab. Reopen Recorder to download or discard it.",
   "web.recordingPendingHint": "Download this recording or explicitly discard it before starting another. It is kept in this tab only.",
   "web.recordingHint": "Nothing is recorded until Start. Only the board and explicitly enabled overlays are captured. Closing the panel stops recording and retains it in this tab; reopen Recorder to download.",
-  "web.recordingDownloadedHint": "Download started. Check your downloads; this recording is still available until you discard it or start a new recording."
+  "web.recordingDownloadedHint": "Download started. Check your downloads; this recording is still available until you discard it or start a new recording.",
+  "dockGroup.navigate": "Select & move",
+  "dockGroup.ink": "Write & erase",
+  "dockGroup.geometry": "Shapes & geometry",
+  "dockGroup.content": "Text & content",
+  "dockGroup.classroom": "Class & present",
+  "dockGroup.history": "Undo & redo",
+  "classSection.math": "Interactive maths",
+  "classSection.measure": "Measuring instruments",
+  "classSection.activities": "Class activities",
+  "classSection.focus": "Focus & present",
+  "classSection.media": "Camera & recording",
+  "classSection.library": "Library",
+  "classSection.laser": "Laser pointer"
 }

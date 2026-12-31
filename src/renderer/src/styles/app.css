@@ -1524,6 +1524,29 @@ input[type='range'] {
   background: var(--c-surface-2);
 }
 
+/* Grouped classroom-tools flyout: named sections, scrolls instead of overflowing. */
+.flyout__sections {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: min(62vh, 520px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-inline-end: 2px;
+}
+
+.flyout__section-title {
+  margin: 0;
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  color: var(--c-text-3);
+  padding: 0 4px 6px;
+}
+
+.flyout__section .flyout__tile {
+  height: 64px;
+}
+
 .flyout__tile.is-active {
   border-color: var(--c-accent);
   background: var(--c-accent-soft);

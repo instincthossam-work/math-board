@@ -240,7 +240,7 @@ describe('timer overlay i18n', () => {
       expect(ar, k).toHaveProperty(k)
       expect((ar as Record<string, string>)[k]).toMatch(/[؀-ۿ]/)
     }
-    expect(Object.keys(ar).length).toBe(1031)
-    expect(Object.keys(en).length).toBe(1031)
+    expect(Object.keys(ar).length).toBe(Object.keys(en).length)
+    expect(Object.keys(en).length).toBeGreaterThanOrEqual(1031)
   })
 })

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
-import { AlarmClock, Video, Disc, Blocks, ChartColumn, LoaderPinwheel, Calculator, ChartPie, ChartSpline, Clock, Compass, FileUp, Image, Library, Scale, Search, Shuffle, Sigma, Sun, Table, Triangle, TriangleRight, Ruler, Blinds, ChevronUp } from 'lucide-react'
+import { AlarmClock, Video, Disc, Blocks, ChartColumn, LoaderPinwheel, Calculator, ChartPie, ChartSpline, Clock, Compass, FileUp, Image, Library, Scale, Search, Shuffle, Sigma, Sun, Table, Triangle, TriangleRight, Ruler, Blinds, ChevronUp, Pointer } from 'lucide-react'
 import { SHAPE_KINDS } from '../../core/model'
+import { classroomSections, groupDockItems, type ClassroomEntry } from '../../core/toolGroups'
 import { runCommand, setTool } from '../../state/commands'
 import { useDoc } from '../../state/doc'
 import { useSettings, type ToolbarItemId } from '../../state/settings'
@@ -28,28 +29,35 @@ const TOOL_COMMANDS: Partial<Record<ToolbarItemId, string>> = {
   resources: 'view.resources'
 }
 
-const TEACHING_ITEMS: { id: WidgetId | 'resources' | 'compass'; labelKey: string; icon: React.ReactNode }[] = [
-  { id: 'timer', labelKey: 'teach.timer', icon: <Clock size={18} /> },
-  { id: 'calculator', labelKey: 'teach.calculator', icon: <Calculator size={18} /> },
-  { id: 'graph', labelKey: 'teach.graph', icon: <ChartSpline size={18} /> },
-  { id: 'picker', labelKey: 'teach.picker', icon: <Shuffle size={18} /> },
-  { id: 'clock', labelKey: 'teach.clock', icon: <AlarmClock size={18} /> },
-  { id: 'fraction', labelKey: 'teach.fraction', icon: <ChartPie size={18} /> },
-  { id: 'placevalue', labelKey: 'teach.placeValue', icon: <Blocks size={18} /> },
-  { id: 'spinner', labelKey: 'teach.spinner', icon: <LoaderPinwheel size={18} /> },
-  { id: 'statistics', labelKey: 'teach.statistics', icon: <ChartColumn size={18} /> },
-  { id: 'balance', labelKey: 'teach.balance', icon: <Scale size={18} /> },
-  { id: 'camera', labelKey: 'teach.camera', icon: <Video size={18} /> },
-  { id: 'recorder', labelKey: 'teach.recorder', icon: <Disc size={18} /> },
-  { id: 'ruler', labelKey: 'teach.ruler', icon: <Ruler size={18} /> },
-  { id: 'protractor', labelKey: 'teach.protractor', icon: <Triangle size={18} /> },
-  { id: 'compass', labelKey: 'teach.compass', icon: <Compass size={18} /> },
-  { id: 'setsquare', labelKey: 'teach.setsquare', icon: <TriangleRight size={18} /> },
-  { id: 'magnifier', labelKey: 'teach.magnifier', icon: <Search size={18} /> },
-  { id: 'spotlight', labelKey: 'teach.spotlight', icon: <Sun size={18} /> },
-  { id: 'shade', labelKey: 'teach.shade', icon: <Blinds size={18} /> },
-  { id: 'resources', labelKey: 'dock.resourceLibrary', icon: <Library size={18} /> }
-]
+const CLASSROOM_ICONS: Record<WidgetId | 'resources' | 'compass' | 'laser', React.ReactNode> = {
+  timer: <Clock size={18} />,
+  calculator: <Calculator size={18} />,
+  graph: <ChartSpline size={18} />,
+  picker: <Shuffle size={18} />,
+  clock: <AlarmClock size={18} />,
+  fraction: <ChartPie size={18} />,
+  placevalue: <Blocks size={18} />,
+  spinner: <LoaderPinwheel size={18} />,
+  statistics: <ChartColumn size={18} />,
+  balance: <Scale size={18} />,
+  camera: <Video size={18} />,
+  recorder: <Disc size={18} />,
+  ruler: <Ruler size={18} />,
+  protractor: <Triangle size={18} />,
+  compass: <Compass size={18} />,
+  setsquare: <TriangleRight size={18} />,
+  magnifier: <Search size={18} />,
+  spotlight: <Sun size={18} />,
+  shade: <Blinds size={18} />,
+  laser: <Pointer size={18} />,
+  resources: <Library size={18} />
+}
+
+function activateClassroomEntry(e: ClassroomEntry) {
+  if (e.kind === 'command') runCommand(e.command)
+  else if (e.kind === 'tool') runCommand(`tool.${e.id}`)
+  else useUi.getState().toggleWidget(e.id)
+}
 
 function ToolButton({ item, onMore }: { item: ToolbarItemId; onMore?: (el: HTMLElement) => void }) {
   const t = useT()
@@ -104,22 +112,20 @@ export function ToolDock() {
   const [menu, setMenu] = useState<{ kind: 'shape' | 'insert' | 'teaching'; el: HTMLElement } | null>(null)
   const shapeKind = useSettings((s) => s.settings.drawing.shape.kind)
   const widgets = useUi((s) => s.widgets)
+  const tool = useUi((s) => s.tool)
   const ref = useRef<HTMLDivElement>(null)
   const close = () => setMenu(null)
 
-  const groups: ToolbarItemId[][] = [[]]
-  for (const it of items) {
-    // Separate history buttons from tools visually.
-    if ((it === 'undo' || it === 'redo') && groups[groups.length - 1].some((x) => x !== 'undo' && x !== 'redo')) groups.push([])
-    groups[groups.length - 1].push(it)
-  }
+  // One home per action: labelled groups in a fixed order; undo/redo live in the top bar.
+  const groups = groupDockItems(items)
+  const sections = classroomSections(items)
 
   return (
     <>
       <nav ref={ref} className={cx('dock', dockLeft && 'dock--left')} aria-label={t('chrome.tools')} tabIndex={0}>
-        {groups.map((g, gi) => (
-          <div key={gi} className="dock__group">
-            {g.map((it) => (
+        {groups.map((g) => (
+          <div key={g.id} className="dock__group" role="group" aria-label={t(g.labelKey)} data-group={g.id}>
+            {g.items.map((it) => (
               <ToolButton key={it} item={it} onMore={(el) => setMenu({ kind: it as 'shape' | 'insert' | 'teaching', el })} />
             ))}
           </div>
@@ -176,22 +182,34 @@ export function ToolDock() {
 
       <Popover anchor={menu?.el ?? null} open={menu?.kind === 'teaching'} onClose={close} placement={dockLeft ? 'right' : 'top'} className="flyout">
         <div className="flyout__title">{t('dock.teachingTools')}</div>
-        <div className="flyout__grid">
-          {TEACHING_ITEMS.map((x) => (
-            <button
-              key={x.id}
-              type="button"
-              className={cx('flyout__tile', x.id !== 'resources' && x.id !== 'compass' && widgets.includes(x.id) && 'is-active')}
-              onClick={() => {
-                close()
-                if (x.id === 'resources') runCommand('view.resources')
-                else if (x.id === 'compass') runCommand('tool.compass')
-                else useUi.getState().toggleWidget(x.id)
-              }}
-            >
-              {x.icon}
-              <span>{t(x.labelKey)}</span>
-            </button>
+        <div className="flyout__sections">
+          {sections.map((s) => (
+            <section key={s.id} className="flyout__section" data-section={s.id} aria-labelledby={`flyout-sec-${s.id}`}>
+              <h3 id={`flyout-sec-${s.id}`} className="flyout__section-title">
+                {t(s.labelKey)}
+              </h3>
+              <div className="flyout__grid">
+                {s.entries.map((x) => {
+                  const active = x.kind === 'widget' ? widgets.includes(x.id) : x.kind === 'tool' ? tool === x.id : false
+                  return (
+                    <button
+                      key={x.id}
+                      type="button"
+                      data-entry={x.id}
+                      aria-pressed={x.kind === 'command' ? undefined : active}
+                      className={cx('flyout__tile', active && 'is-active')}
+                      onClick={() => {
+                        close()
+                        activateClassroomEntry(x)
+                      }}
+                    >
+                      {CLASSROOM_ICONS[x.id]}
+                      <span>{t(x.labelKey)}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </section>
           ))}
         </div>
       </Popover>
