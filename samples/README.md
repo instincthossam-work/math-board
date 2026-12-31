@@ -95,6 +95,14 @@ sample). Twenty distinct words built from twelve letters must not
 read as proof over the whole alphabet, and the missing list is
 the next capture session's shopping list.
 
+**Label-length buckets** are reported per kind beside inventory
+coverage: short/medium/long by code-point length (Arabic base
+label — written tashkeel does not lengthen a word — buckets
+≤3 / 4–5 / ≥6; math full label, ≤3 / 4–6 / ≥7), each with its
+correct count. A session of three-letter words is not proof over
+long words or long expressions, and the empty long bucket is
+part of the report, not an omission.
+
 ## Integrity rules (what may enter the real-pen headline)
 
 A sample counts as real-pen only if **all** hold; anything else is

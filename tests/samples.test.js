@@ -332,4 +332,36 @@ ok(r.real.arabic.letters.present.includes("لا") &&
    r.real.arabic.letters.present.includes("ا"),
   "سلام covers س ل ا م and the لا ligature entry");
 
+/* --- Label-length buckets: short-word proof is not long-word
+   proof; buckets per kind, correct counts travel along. --- */
+r = evaluate([
+  real(jitter(ex.strokes, 7)),                        // جذر (3)
+  real(jitter(ex.strokes, 40), { label: "جَذْرٌ" }),   // base 3
+  real(jitter(ex.strokes, 80), { label: "معادلة" }),  // 6
+  real(jitter(ex.strokes, 120), { label: "حساب" }),   // 4
+  real(jitter(ex.strokes, 160),
+    { kind: "math", label: "x+1" }),                  // 3
+  real(jitter(ex.strokes, 200),
+    { kind: "math", label: "x^2+3x" }),               // 6
+  real(jitter(ex.strokes, 240),
+    { kind: "math", label: "sqrt(x+1)" }),            // 9
+]);
+ok(r.real.arabic.lengths.map(b => b.n).join() === "2,1,1" &&
+   r.real.arabic.lengths[0].correct === 2,
+  "arabic buckets on base length: tashkeel adds no length");
+ok(r.real.math.lengths.map(b => b.n).join() === "1,1,1",
+  "math buckets separate, wider medium band");
+ok(r.real.n === 7 && r.real.arabic.n === 4 && r.real.math.n === 3,
+  "group totals unchanged by length buckets");
+r = evaluate([ex]);
+ok(r.real.arabic.lengths.every(b => b.n === 0) &&
+   r.other.arabic.lengths[0].n === 1 &&
+   r.other.arabic.lengths[2].n === 0,
+  "empty headline: all buckets 0, example short only, not proof");
+const { lengthBuckets } = require("../samples/evaluate.js");
+ok(lengthBuckets([{ label: "اب" }, { label: "ابجدهوز" }],
+     "arabic-word", r2 => r2.label, () => true)
+     .map(b => `${b.correct}/${b.n}`).join() === "1/1,0/0,1/1",
+  "lengthBuckets exported, empty medium bucket kept");
+
 console.log(`samples tests: ${passed} passed`);

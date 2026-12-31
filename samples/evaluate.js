@@ -42,7 +42,11 @@
    inventory coverage sits beside label coverage: twenty distinct
    words built from twelve letters are not proof over the whole
    alphabet the recognizer claims, so present/missing/thin (one
-   sample only) inventory entries are printed per kind. */
+   sample only) inventory entries are printed per kind. Label
+   length buckets sit beside that: a session of three-letter
+   words (جذر) is not proof over long words (معادلة) or long
+   expressions, so short/medium/long counts with their correct
+   counts are printed per kind, never pooled. */
 const fs = require("fs");
 const path = require("path");
 const H = require("../handwriting.js");
@@ -227,6 +231,30 @@ function inventoryCoverage(rows, inventory, labelOf) {
     counts };
 }
 
+/* Label-length buckets for one kind's rows: short/medium/long by
+   code-point length of the label (Arabic: base label, so written
+   tashkeel does not lengthen a word; math: the full label).
+   Correct counts travel with each bucket so a headline earned
+   entirely on short labels reads that way. Diagnostic breadth,
+   never a pooled score. */
+const LENGTH_BUCKETS = {
+  "arabic-word": [["short (<=3)", 3], ["medium (4-5)", 5],
+    ["long (>=6)", Infinity]],
+  math: [["short (<=3)", 3], ["medium (4-6)", 6],
+    ["long (>=7)", Infinity]],
+};
+function lengthBuckets(rows, kind, labelOf, okOf) {
+  const defs = LENGTH_BUCKETS[kind];
+  const out = defs.map(([name]) => ({ name, n: 0, correct: 0 }));
+  for (const r of rows) {
+    const len = [...labelOf(r)].length;
+    const i = defs.findIndex(([, max]) => len <= max);
+    out[i].n++;
+    if (okOf(r)) out[i].correct++;
+  }
+  return out;
+}
+
 function evaluate(samples) {
   const rows = [], excluded = [];
   const seen = new Set(), exampleFp = exampleFingerprints();
@@ -272,7 +300,9 @@ function evaluate(samples) {
             got: stripTashkeel(r.text) }))),
         coverage: coverage(ar, r => r.baseLabel),
         letters: inventoryCoverage(ar, ARABIC_INVENTORY,
-          r => r.baseLabel) },
+          r => r.baseLabel),
+        lengths: lengthBuckets(ar, "arabic-word",
+          r => r.baseLabel, r => r.baseTextOk) },
       math: { n: math.length,
         raw: math.filter(r => r.rawOk).length,
         text: math.filter(r => r.textOk).length,
@@ -282,7 +312,10 @@ function evaluate(samples) {
         coverage: coverage(math,
           r => String(r.label).normalize("NFC")),
         symbols: inventoryCoverage(math, MATH_INVENTORY,
-          r => String(r.label).normalize("NFC")) } };
+          r => String(r.label).normalize("NFC")),
+        lengths: lengthBuckets(math, "math",
+          r => String(r.label).normalize("NFC"),
+          r => r.textOk) } };
   };
   /* Per-writer split of the same rows (named writers only; unnamed
      rows stay in the group totals above but form no writer line).
@@ -407,6 +440,14 @@ if (require.main === module) {
     };
     invLine("arabic", "letters", t.arabic.letters);
     invLine("math", "symbols", t.math.symbols);
+    const lenLine = (kind, buckets) => {
+      if (!buckets || !buckets.some(b => b.n)) return;
+      console.log(`${name} ${kind} label lengths: ` +
+        buckets.map(b => `${b.name} ${b.correct}/${b.n}`)
+          .join(", "));
+    };
+    lenLine("arabic base-word", t.arabic.lengths);
+    lenLine("math", t.math.lengths);
     for (const w of t.byWriter || []) {
       const parts = [`n=${w.n}`];
       if (w.arabic.n)
@@ -434,4 +475,5 @@ if (require.main === module) {
 }
 module.exports = { evaluate, fingerprint, validate, stripTashkeel,
   editDistance, missBreakdown, coverage, inventoryCoverage,
+  lengthBuckets, LENGTH_BUCKETS,
   ARABIC_INVENTORY, MATH_INVENTORY };
