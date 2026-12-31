@@ -19,8 +19,7 @@ import { makeBalanceState } from '../../core/balanceOverlay'
 import { formatNumber } from '../../core/statistics'
 import { publishBalance } from '../canvas/bus'
 import { useT } from '../../i18n'
-import { insertTextAt } from '../../state/ops'
-import { useUi } from '../../state/ui'
+import { placeLiveResult, useLiveSeed } from '../../state/liveEdit'
 import { Button, cx } from '../primitives'
 
 const EXAMPLE: BalanceState = { left: [5, 3], right: [10] }
@@ -78,6 +77,10 @@ export function BalanceWidget() {
   const [custom, setCustom] = useState('')
   const [customError, setCustomError] = useState(false)
   const [hideTotals, setHideTotals] = useState(false)
+  const updating = useLiveSeed('balance', (s) => {
+    setState({ left: [...s.left], right: [...s.right] })
+    setCustomError(false)
+  })
 
   // Publish the reading for the lesson recorder on every change: the
   // badge tracks the pans live and fades 15s after the last change.
@@ -277,11 +280,10 @@ export function BalanceWidget() {
       <Button
         small
         onClick={() => {
-          insertTextAt(`${t('teach.balance')}: ${resultSummary(state, labels)}`)
-          useUi.getState().setTool('select')
+          placeLiveResult('balance', `${t('teach.balance')}: ${resultSummary(state, labels)}`, state)
         }}
       >
-        {t('balance.placeOnPage')}
+        {t(updating ? 'live.updateOnPage' : 'balance.placeOnPage')}
       </Button>
       <p className="balance__hint">{t('balance.hint')}</p>
     </div>

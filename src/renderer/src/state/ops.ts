@@ -19,6 +19,7 @@ import { renderMath } from '../core/math'
 import type { Asset, Background, BoardObject, Id, ImageObject, LessonDocument, MathObject, Page, TableObject, TextObject } from '../core/model'
 import { canvasMeasure, layoutText } from '../core/text'
 import { t } from '../i18n'
+import type { LiveSource } from '../core/liveResult'
 import { currentPage, onPage, useDoc, type Recipe } from './doc'
 import { useSettings } from './settings'
 import { useUi } from './ui'
@@ -239,15 +240,15 @@ export function createTextObject(x: number, y: number, w?: number): TextObject {
   return relayout(obj)
 }
 
-export function insertTextAt(text: string, at?: { x: number; y: number }): void {
-  const obj = createTextObject(0, 0)
+export function insertTextAt(text: string, at?: { x: number; y: number }, source?: LiveSource): void {
+  const obj: TextObject = { ...createTextObject(0, 0), ...(source ? { source } : {}) }
   const lines = text.split('\n')
   const longest = Math.max(...lines.map((l) => canvasMeasure(`${obj.fontSize}px sans-serif`, l)))
   obj.w = Math.min(getCurrentPage().width * 0.8, Math.max(200, longest + 40))
   obj.text = text
   const sized = relayout(obj)
   const r = at ? { x: at.x, y: at.y } : centeredRect(sized.w, sized.h)
-  addObjects([{ ...sized, x: r.x, y: r.y }], 'Paste text')
+  addObjects([{ ...sized, x: r.x, y: r.y }], source ? 'Place tool result' : 'Paste text')
 }
 
 export function makeMathObject(latex: string, color: string, fontSize: number, x: number, y: number, id?: Id): MathObject {

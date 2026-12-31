@@ -16,8 +16,7 @@ import {
 import { makeClockState } from '../../core/clockOverlay'
 import { useT } from '../../i18n'
 import { publishClock } from '../canvas/bus'
-import { insertTextAt } from '../../state/ops'
-import { useUi } from '../../state/ui'
+import { placeLiveResult, useLiveSeed } from '../../state/liveEdit'
 import { Button, cx } from '../primitives'
 
 const SIZE = 232
@@ -39,6 +38,7 @@ export function ClockWidget() {
   const [minutes, setMinutes] = useState(10 * 60 + 10)
   const [snap, setSnap] = useState<SnapMinutes>(5)
   const [showDigital, setShowDigital] = useState(true)
+  const updating = useLiveSeed('clock', (s) => setMinutes(s.minutes))
   const dragHand = useRef<'hour' | 'minute' | null>(null)
   const faceRef = useRef<SVGSVGElement>(null)
 
@@ -206,11 +206,10 @@ export function ClockWidget() {
       <Button
         small
         onClick={() => {
-          insertTextAt(`${formatDigital(minutes)} — ${phraseText}`)
-          useUi.getState().setTool('select')
+          placeLiveResult('clock', `${formatDigital(minutes)} — ${phraseText}`, { minutes })
         }}
       >
-        {t('clock.placeOnPage')}
+        {t(updating ? 'live.updateOnPage' : 'clock.placeOnPage')}
       </Button>
       <p className="clock__hint">{t('clock.hint')}</p>
     </div>

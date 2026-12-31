@@ -15,7 +15,7 @@ import {
   type GraphView
 } from '../../core/graph'
 import { useT } from '../../i18n'
-import { insertTextAt } from '../../state/ops'
+import { placeLiveResult, useLiveSeed } from '../../state/liveEdit'
 import { useUi } from '../../state/ui'
 import { Button, cx } from '../primitives'
 
@@ -170,9 +170,12 @@ export function GraphWidget() {
       .filter((c) => c.curve && c.row.visible)
       .map((c) => formatCurveEquation(c.row.expr, c.curve!.kind))
     if (!lines.length) return
-    insertTextAt(lines.join('\n'))
-    useUi.getState().setTool('select')
+    placeLiveResult('graph', lines.join('\n'), { rows: rows.map(({ expr, color, visible }) => ({ expr, color, visible })) })
   }
+
+  const updating = useLiveSeed('graph', (s) => {
+    setRows(s.rows.map((r) => ({ ...r, id: nextRowId++ })))
+  })
 
   return (
     <div className="graph">
@@ -210,7 +213,7 @@ export function GraphWidget() {
         </Button>
         <span className="spacer" />
         <Button small disabled={!compiled.some((c) => c.curve && c.row.visible)} onClick={placeOnPage}>
-          {t('graph.placeOnPage')}
+          {t(updating ? 'live.updateOnPage' : 'graph.placeOnPage')}
         </Button>
       </div>
       <ul className="graph__rows">

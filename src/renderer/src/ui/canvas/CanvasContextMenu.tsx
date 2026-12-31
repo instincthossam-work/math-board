@@ -7,6 +7,8 @@ import { runCommand } from '../../state/commands'
 import { currentPage, useDoc } from '../../state/doc'
 import { tableDeleteCol, tableDeleteRow, tableEdit, tableInsertCol, tableInsertRow } from '../../state/ops'
 import { useUi } from '../../state/ui'
+import { liveWidgetLabelKey } from '../../core/liveResult'
+import { openLiveSource } from '../../state/liveEdit'
 import { ContextMenu, type MenuItem } from '../primitives'
 import { currentKeymap } from '../useKeymap'
 import { pickObject } from '../../tools/selectTool'
@@ -46,6 +48,16 @@ export function CanvasContextMenu({ x, y, at, onClose }: { x: number; y: number;
       if (canRefine) items.push({ label: ar ? 'حسّن الخط' : 'Refine ink', onSelect: () => improveSelectedInk() })
       if (canRestore) items.push({ label: ar ? 'استعادة الحبر الأصلي' : 'Restore original ink', onSelect: restoreSelectedInk })
       if (canRecognize) items.push({ label: ar ? 'قراءة الحبر الرياضي' : 'Read math ink', onSelect: reviewSelectedMath })
+    }
+    const live =
+      hit?.type === 'text' && hit.source
+        ? hit
+        : selected.length === 1 && selected[0].type === 'text' && selected[0].source
+          ? selected[0]
+          : null
+    if (live) {
+      items.push({ separator: true, label: '' })
+      items.push({ label: tr('live.editInTool', { tool: tr(liveWidgetLabelKey(live.source!.widget)) }), onSelect: () => openLiveSource(live) })
     }
     if (hit?.type === 'table') {
       const t = hit

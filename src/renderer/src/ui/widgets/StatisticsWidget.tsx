@@ -16,8 +16,7 @@ import {
 import { makeStatisticsState } from '../../core/statisticsOverlay'
 import { useT } from '../../i18n'
 import { publishStatistics } from '../canvas/bus'
-import { insertTextAt } from '../../state/ops'
-import { useUi } from '../../state/ui'
+import { placeLiveResult, useLiveSeed } from '../../state/liveEdit'
 import { Button, cx } from '../primitives'
 
 const EXAMPLE = [3, 5, 5, 7, 8, 5]
@@ -47,6 +46,8 @@ export function StatisticsWidget() {
     setValues(next)
     setText(formatDataInput(next))
   }
+
+  const updating = useLiveSeed('statistics', (s) => applyValues([...s.values]))
 
   const onText = (next: string) => {
     setText(next)
@@ -264,11 +265,10 @@ export function StatisticsWidget() {
           <Button
             small
             onClick={() => {
-              insertTextAt(`${t('teach.statistics')}: ${resultSummary(values, labels)}`)
-              useUi.getState().setTool('select')
+              placeLiveResult('statistics', `${t('teach.statistics')}: ${resultSummary(values, labels)}`, { values })
             }}
           >
-            {t('stats.placeOnPage')}
+            {t(updating ? 'live.updateOnPage' : 'stats.placeOnPage')}
           </Button>
         </>
       ) : (

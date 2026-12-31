@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { makeCalcState } from '../../core/calcOverlay'
 import { publishCalc } from '../canvas/bus'
 import { useLocale, useT } from '../../i18n'
-import { insertTextAt } from '../../state/ops'
-import { useUi } from '../../state/ui'
+import { placeLiveResult, useLiveSeed } from '../../state/liveEdit'
 import { modes, defaults, config, changeField, evaluateExpression, calculateMode, calculus, fraction, constants, conversions, naturalHtml,
   type Mode, type Angle, type Answer, type Environment } from '../../core/scientific-calculator/modes.mjs'
 import './scientific-calculator.css'
@@ -117,9 +116,14 @@ export function CalculatorWidget() {
   const resultOutput=<output aria-live="polite" className="rich-scicalc__result" data-error={!!error} dir="ltr">{error|| (busy?L('Calculating…','جارٍ الحساب…'):answer?.result||' ')}</output>
   const insert=()=>{
     if(!answer)return
-    insertTextAt(answer.expression+' = '+answer.result)
-    useUi.getState().setTool('select')
+    placeLiveResult('calculator',answer.expression+' = '+answer.result,{mode,angle,expr,fields})
   }
+  const updating=useLiveSeed('calculator',s=>{
+    if(!modes.some(m=>m[0]===s.mode))return
+    changeMode(s.mode as Mode)
+    if(s.angle==='deg'||s.angle==='rad'||s.angle==='grad')setAngle(s.angle)
+    setExpr(s.expr);setFields(s.fields)
+  })
   return <div className="rich-scicalc" dir={ar?'rtl':'ltr'} data-mode={mode} onWheel={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}>
     <div className="rich-scicalc__heading">
       <label>{L('Mode','الوضع')}<select aria-label={L('Calculator mode','وضع الآلة')} value={mode} onChange={e=>changeMode(e.target.value as Mode)}>{modes.map(([id,en,arabic])=><option key={id} value={id}>{L(en,arabic)}</option>)}</select></label>
@@ -172,7 +176,7 @@ export function CalculatorWidget() {
       <div className="rich-scicalc__controls">{d.actions.map(a=><button key={a.id} type="button" disabled={busy} onClick={()=>mode==='exact'?runExact():run(()=>calculateMode(mode,fields,a.id,env))}>{L(a.en,a.ar)}</button>)}</div>
     </>}
     {!keypadMode&&resultOutput}
-    <button className="rich-scicalc__insert" type="button" disabled={!answer||busy} onClick={insert}>{t('widget.placeResult')}</button>
+    <button className="rich-scicalc__insert" type="button" disabled={!answer||busy} onClick={insert}>{t(updating?'live.updateOnPage':'widget.placeResult')}</button>
     {history.length>0&&<details><summary>{L('History','السجل')} ({history.length})</summary><ul className="rich-scicalc__history">{history.map((h,i)=><li key={i}><button type="button" onClick={()=>{changeMode(h.mode);setExpr(h.input);setFields(h.fields)}}>{h.expression} = <strong>{h.result}</strong></button></li>)}</ul></details>}
   </div>
 }

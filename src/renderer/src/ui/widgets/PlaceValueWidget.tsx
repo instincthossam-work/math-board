@@ -27,8 +27,7 @@ import {
 import { makePlaceValueState } from '../../core/placeValueOverlay'
 import { useT, type TFunction } from '../../i18n'
 import { publishPlaceValue } from '../canvas/bus'
-import { insertTextAt } from '../../state/ops'
-import { useUi } from '../../state/ui'
+import { placeLiveResult, useLiveSeed } from '../../state/liveEdit'
 import { Button, cx } from '../primitives'
 
 /** One base-ten block: thousand cube, hundred flat, ten rod or unit cube. */
@@ -118,6 +117,10 @@ export function PlaceValueWidget() {
   const t = useT()
   const [counts, setCounts] = useState<Counts>(() => countsFromValue(3456))
   const [showAnswer, setShowAnswer] = useState(true)
+  const updating = useLiveSeed('placevalue', (s) => {
+    setCounts({ ...s.counts })
+    setShowAnswer(true)
+  })
 
   const value = valueOf(counts)
 
@@ -209,11 +212,10 @@ export function PlaceValueWidget() {
       <Button
         small
         onClick={() => {
-          insertTextAt(`${formatValue(value)} = ${formatExpanded(value)}`)
-          useUi.getState().setTool('select')
+          placeLiveResult('placevalue', `${formatValue(value)} = ${formatExpanded(value)}`, { counts })
         }}
       >
-        {t('placeValue.placeOnPage')}
+        {t(updating ? 'live.updateOnPage' : 'placeValue.placeOnPage')}
       </Button>
       <p className="place-value__hint">{t('placeValue.hint')}</p>
     </div>

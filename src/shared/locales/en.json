@@ -1054,5 +1054,7 @@
   "classSection.focus": "Focus & present",
   "classSection.media": "Camera & recording",
   "classSection.library": "Library",
-  "classSection.laser": "Laser pointer"
+  "classSection.laser": "Laser pointer",
+  "live.editInTool": "Edit in {tool}",
+  "live.updateOnPage": "Update on page"
 }

@@ -1054,5 +1054,7 @@
   "classSection.focus": "التركيز والعرض",
   "classSection.media": "الكاميرا والتسجيل",
   "classSection.library": "المكتبة",
-  "classSection.laser": "مؤشر الليزر"
+  "classSection.laser": "مؤشر الليزر",
+  "live.editInTool": "تعديل في {tool}",
+  "live.updateOnPage": "تحديث على الصفحة"
 }

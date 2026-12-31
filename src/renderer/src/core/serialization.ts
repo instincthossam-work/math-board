@@ -1,6 +1,7 @@
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate'
 import { z } from 'zod'
 import { referencedAssetIds } from './document'
+import { sanitizeLiveSource } from './liveResult'
 import { PATTERN_KINDS, SHAPE_KINDS, type Asset, type LessonDocument } from './model'
 
 /**
@@ -118,7 +119,13 @@ const textSchema = z.object({
   italic: z.boolean(),
   underline: z.boolean(),
   align: z.enum(['left', 'center', 'right']),
-  background: nullableColor.default(null)
+  background: nullableColor.default(null),
+  // Live tool state (optional). Invalid or unknown sources are dropped, never
+  // rejected, so the text itself always opens.
+  source: z
+    .unknown()
+    .optional()
+    .transform((v) => (v === undefined ? undefined : (sanitizeLiveSource(v) ?? undefined)))
 })
 
 const mathSchema = z.object({

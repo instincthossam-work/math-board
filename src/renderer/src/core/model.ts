@@ -4,6 +4,8 @@
  * live elsewhere; the document never depends on the screen.
  */
 
+import type { LiveSource } from './liveResult'
+
 export type Id = string
 
 export type DashStyle = 'solid' | 'dashed' | 'dotted'
@@ -136,6 +138,8 @@ export interface TextObject {
   underline: boolean
   align: TextAlign
   background: string | null
+  /** Tool state that produced this text, when placed from a teaching tool. */
+  source?: LiveSource
 }
 
 export interface MathObject {

@@ -28,8 +28,7 @@ import {
 import { makeResultState } from '../../core/resultOverlay'
 import { useT, type TFunction } from '../../i18n'
 import { publishResult } from '../canvas/bus'
-import { insertTextAt } from '../../state/ops'
-import { useUi } from '../../state/ui'
+import { placeLiveResult, useLiveSeed } from '../../state/liveEdit'
 import { Button, cx } from '../primitives'
 
 const SIZE = 216
@@ -145,6 +144,16 @@ export function SpinnerWidget() {
   const [spinning, setSpinning] = useState(false)
   const [winner, setWinner] = useState<number | null>(null)
   const frame = useRef<number | null>(null)
+  const updating = useLiveSeed('spinner', (s) => {
+    if (frame.current !== null) {
+      cancelAnimationFrame(frame.current)
+      frame.current = null
+    }
+    setSpinning(false)
+    setSegments(s.segments.map((seg) => ({ ...seg })))
+    setCounts([...s.counts])
+    setWinner(s.winner)
+  })
 
   useEffect(
     () => () => {
@@ -332,11 +341,14 @@ export function SpinnerWidget() {
         disabled={winner === null}
         onClick={() => {
           if (winner === null) return
-          insertTextAt(`${t('teach.spinner')}: ${resultSummary(segments, counts, winner)}`)
-          useUi.getState().setTool('select')
+          placeLiveResult('spinner', `${t('teach.spinner')}: ${resultSummary(segments, counts, winner)}`, {
+            segments,
+            counts,
+            winner
+          })
         }}
       >
-        {t('spinner.placeOnPage')}
+        {t(updating ? 'live.updateOnPage' : 'spinner.placeOnPage')}
       </Button>
       <p className="spinner__hint">{t('spinner.hint')}</p>
     </div>

@@ -23,8 +23,7 @@ import {
 import { makeFractionState } from '../../core/fractionOverlay'
 import { publishFraction } from '../canvas/bus'
 import { useT } from '../../i18n'
-import { insertTextAt } from '../../state/ops'
-import { useUi } from '../../state/ui'
+import { placeLiveResult, useLiveSeed } from '../../state/liveEdit'
 import { Button, cx } from '../primitives'
 
 const SIZE = 196
@@ -80,6 +79,11 @@ export function FractionWidget() {
   const [second, setSecond] = useState<Fraction>({ num: 1, den: 4 })
   const [operation, setOperation] = useState<Operation | null>(null)
   const [showAnswer, setShowAnswer] = useState(true)
+  const updating = useLiveSeed('fraction', (s) => {
+    setFraction(s.fraction)
+    setSecond(s.second)
+    setOperation(s.operation)
+  })
 
   const { num, den } = fraction
   const simplest = simplify(fraction)
@@ -294,11 +298,10 @@ export function FractionWidget() {
       <Button
         small
         onClick={() => {
-          insertTextAt(resultText ?? `${formatFraction(fraction)} — ${t('fraction.phrase', { n: num, d: den })}`)
-          useUi.getState().setTool('select')
+          placeLiveResult('fraction', resultText ?? `${formatFraction(fraction)} — ${t('fraction.phrase', { n: num, d: den })}`, { fraction, second, operation })
         }}
       >
-        {t('fraction.placeOnPage')}
+        {t(updating ? 'live.updateOnPage' : 'fraction.placeOnPage')}
       </Button>
       <p className="fraction__hint">{t('fraction.hint')}</p>
     </div>

@@ -7,6 +7,8 @@ import { currentPage, useDoc } from '../../state/doc'
 import { reorderSelection, updateObjects } from '../../state/ops'
 import { useSettings } from '../../state/settings'
 import { useUi } from '../../state/ui'
+import { liveWidgetLabelKey } from '../../core/liveResult'
+import { openLiveSource } from '../../state/liveEdit'
 import { updateTextDraft } from '../../tools/textTools'
 import { ColorButton, ColorRow, cx, IconButton, Segmented } from '../primitives'
 import { useT } from '../../i18n'
@@ -212,7 +214,14 @@ function SelectionControls({ objs }: { objs: BoardObject[] }) {
   return (
     <>
       {allType('text') ? (
-        <TextControls t={first as TextObject} onChange={(p) => updateObjects(ids, 'Format text', (o) => (o.type === 'text' ? { ...o, ...p } : o))} />
+        <>
+          <TextControls t={first as TextObject} onChange={(p) => updateObjects(ids, 'Format text', (o) => (o.type === 'text' ? { ...o, ...p } : o))} />
+          {objs.length === 1 && (first as TextObject).source && (
+            <button type="button" className="btn btn--secondary btn--small live-edit-btn" data-live-widget={(first as TextObject).source!.widget} onClick={() => openLiveSource(first as TextObject)}>
+              {t('live.editInTool', { tool: t(liveWidgetLabelKey((first as TextObject).source!.widget)) })}
+            </button>
+          )}
+        </>
       ) : (
         color !== null && (
           <Group label={t('prop.colour')}>
