@@ -38,7 +38,11 @@
    repeated label's share) so fifty samples of one word cannot
    read as fifty words of proof either. Rows also break down by
    device the same way, so a session captured on one tablet/pen
-   cannot silently pass as device-general proof. */
+   cannot silently pass as device-general proof. Letter/symbol
+   inventory coverage sits beside label coverage: twenty distinct
+   words built from twelve letters are not proof over the whole
+   alphabet the recognizer claims, so present/missing/thin (one
+   sample only) inventory entries are printed per kind. */
 const fs = require("fs");
 const path = require("path");
 const H = require("../handwriting.js");
@@ -192,6 +196,37 @@ function coverage(rows, keyOf) {
   return { n: rows.length, distinct: counts.size, topLabel, topCount };
 }
 
+/* Inventory coverage for one kind's rows: which entries of the
+   recognizer's own claimed inventory actually appear in the
+   labels, which never appear, and which appear in exactly one
+   sample (thin — a single sighting is not coverage of that
+   letter). Arabic inventory is the distinct chars of
+   ARABIC_LETTER_TEMPLATES (hamza seats and ة/ى included, plus
+   the لا ligature as its own entry), counted on base labels so
+   tashkeel neither adds nor hides a letter. Math inventory is
+   the digit/operator subset of GLYPH_TEMPLATES. Counts are
+   samples containing the entry, not occurrences. Diagnostic
+   breadth, never a score. */
+const ARABIC_INVENTORY = [...new Set(
+  (H.ARABIC_LETTER_TEMPLATES || []).map(([c]) => c))];
+const MATH_INVENTORY = [...new Set(
+  (H.GLYPH_TEMPLATES || []).map(([c]) => c))]
+  .filter(c => /^[0-9+\-=×÷/()<>≤≥≠→∞!√%π]$/.test(c));
+function inventoryCoverage(rows, inventory, labelOf) {
+  const counts = {};
+  for (const entry of inventory) counts[entry] = 0;
+  for (const r of rows) {
+    const label = labelOf(r);
+    for (const entry of inventory)
+      if (label.includes(entry)) counts[entry]++;
+  }
+  return { inventory: inventory.length,
+    present: inventory.filter(e => counts[e] > 0),
+    missing: inventory.filter(e => counts[e] === 0),
+    thin: inventory.filter(e => counts[e] === 1),
+    counts };
+}
+
 function evaluate(samples) {
   const rows = [], excluded = [];
   const seen = new Set(), exampleFp = exampleFingerprints();
@@ -235,7 +270,9 @@ function evaluate(samples) {
         misses: missBreakdown(ar.filter(r => !r.baseTextOk)
           .map(r => ({ expected: r.baseLabel,
             got: stripTashkeel(r.text) }))),
-        coverage: coverage(ar, r => r.baseLabel) },
+        coverage: coverage(ar, r => r.baseLabel),
+        letters: inventoryCoverage(ar, ARABIC_INVENTORY,
+          r => r.baseLabel) },
       math: { n: math.length,
         raw: math.filter(r => r.rawOk).length,
         text: math.filter(r => r.textOk).length,
@@ -243,6 +280,8 @@ function evaluate(samples) {
           .map(r => ({ expected: String(r.label).normalize("NFC"),
             got: String(r.text ?? "").normalize("NFC") }))),
         coverage: coverage(math,
+          r => String(r.label).normalize("NFC")),
+        symbols: inventoryCoverage(math, MATH_INVENTORY,
           r => String(r.label).normalize("NFC")) } };
   };
   /* Per-writer split of the same rows (named writers only; unnamed
@@ -357,6 +396,17 @@ if (require.main === module) {
     };
     covLine("arabic base-word", t.arabic.coverage);
     covLine("math", t.math.coverage);
+    const invLine = (kind, noun, inv) => {
+      if (!inv || !inv.present.length) return;
+      console.log(`${name} ${kind} ${noun}: ` +
+        `${inv.present.length}/${inv.inventory} present` +
+        (inv.missing.length
+          ? `, missing: ${inv.missing.join(" ")}` : ", none missing") +
+        (inv.thin.length
+          ? `, thin (1 sample): ${inv.thin.join(" ")}` : ""));
+    };
+    invLine("arabic", "letters", t.arabic.letters);
+    invLine("math", "symbols", t.math.symbols);
     for (const w of t.byWriter || []) {
       const parts = [`n=${w.n}`];
       if (w.arabic.n)
@@ -383,4 +433,5 @@ if (require.main === module) {
     console.log("no real-pen samples yet — headline is empty, not 100%");
 }
 module.exports = { evaluate, fingerprint, validate, stripTashkeel,
-  editDistance, missBreakdown, coverage };
+  editDistance, missBreakdown, coverage, inventoryCoverage,
+  ARABIC_INVENTORY, MATH_INVENTORY };

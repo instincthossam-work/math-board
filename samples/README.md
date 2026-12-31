@@ -85,6 +85,16 @@ reads that way instead of passing as device-general proof —
 sampling rate and palm rejection differ per device. Placeholder-
 device rows stay in the group totals but form no device line.
 
+**Letter/symbol inventory coverage** is reported beside label
+coverage: which entries of the recognizer's own claimed inventory
+(Arabic: the distinct `ARABIC_LETTER_TEMPLATES` chars, hamza seats
+and ة/ى included, plus the لا ligature; math: the digit/operator
+subset of `GLYPH_TEMPLATES`) appear in the labels, which are
+missing entirely, and which are thin (present in exactly one
+sample). Twenty distinct words built from twelve letters must not
+read as proof over the whole alphabet, and the missing list is
+the next capture session's shopping list.
+
 ## Integrity rules (what may enter the real-pen headline)
 
 A sample counts as real-pen only if **all** hold; anything else is

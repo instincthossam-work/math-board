@@ -283,4 +283,53 @@ r = evaluate([real(jitter(ex.strokes, 7), { device: " TestTab Pen " }),
 ok(r.real.byDevice.length === 1 && r.real.byDevice[0].n === 2,
   "device name trimmed before grouping");
 
+
+/* --- Letter/symbol inventory coverage: alphabet breadth ---
+   Distinct labels can still span few letters; present/missing/
+   thin are measured against the recognizer's own inventory. */
+const { ARABIC_INVENTORY, MATH_INVENTORY } =
+  require("../samples/evaluate.js");
+ok(ARABIC_INVENTORY.length === 37 &&
+   ARABIC_INVENTORY.includes("ة") &&
+   ARABIC_INVENTORY.includes("أ") &&
+   ARABIC_INVENTORY.includes("لا"),
+  "arabic inventory is the 37 template chars incl hamza seats + لا");
+ok(MATH_INVENTORY.length === 29 &&
+   MATH_INVENTORY.includes("√") && MATH_INVENTORY.includes("7"),
+  "math inventory is 29 digit/operator glyphs");
+r = evaluate([
+  real(jitter(ex.strokes, 7)),                       // جذر
+  real(jitter(ex.strokes, 40), { label: "جَذْر" }),   // same base
+  real(jitter(ex.strokes, 80), { label: "معادلة" }),
+  real(jitter(ex.strokes, 120),
+    { kind: "math", label: "x+1" }),
+  real(jitter(ex.strokes, 160),
+    { kind: "math", label: "x+2" }),
+]);
+ok(r.real.arabic.letters.present.join(" ") === "ا ج د ذ ر ع ل م ة" &&
+   r.real.arabic.letters.counts["ج"] === 2 &&
+   r.real.arabic.letters.counts["ع"] === 1,
+  "letters present in inventory order, counts are samples not hits");
+ok(r.real.arabic.letters.thin.join(" ") === "ا د ع ل م ة" &&
+   r.real.arabic.letters.missing.length === 37 - 9 &&
+   r.real.arabic.letters.missing.includes("لا"),
+  "thin = one sample only; missing lists the untested alphabet");
+ok(r.real.math.symbols.present.join(" ") === "1 2 +" &&
+   r.real.math.symbols.counts["+"] === 2 &&
+   r.real.math.symbols.thin.join(" ") === "1 2",
+  "math symbols separate: digits/operators, x is not inventory");
+ok(r.real.n === 5 && r.real.arabic.n === 3 && r.real.math.n === 2,
+  "group totals unchanged by inventory coverage");
+r = evaluate([ex]);
+ok(r.real.arabic.letters.present.length === 0 &&
+   r.real.arabic.letters.missing.length === 37 &&
+   r.other.arabic.letters.present.join(" ") === "ج ذ ر",
+  "empty headline: 0/37 letters, example stays non-proof 3/37");
+// لا ligature counts as its own entry beside ل and ا
+r = evaluate([real(jitter(ex.strokes, 7), { label: "سلام" })]);
+ok(r.real.arabic.letters.present.includes("لا") &&
+   r.real.arabic.letters.present.includes("ل") &&
+   r.real.arabic.letters.present.includes("ا"),
+  "سلام covers س ل ا م and the لا ligature entry");
+
 console.log(`samples tests: ${passed} passed`);
