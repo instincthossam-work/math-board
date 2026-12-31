@@ -1,4 +1,4 @@
-﻿// Slice screenshot + Arabic teacher-journey driver (ZadLoop). Usage: node shoot.mjs <distDir> <outDir>
+// Slice screenshot + Arabic teacher-journey driver (ZadLoop). Usage: node shoot.mjs <distDir> <outDir>
 import { chromium } from '@playwright/test'
 import http from 'node:http'
 import fs from 'node:fs'
@@ -10,7 +10,7 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/ja
 const server = http.createServer((req, res) => {
   let p = decodeURIComponent(new URL(req.url, 'http://x').pathname)
   if (p.endsWith('/')) p += 'index.html'
-  const f = path.join(dist, p)
+  const f = path.join(path.resolve(dist), p)
   if (!f.startsWith(path.resolve(dist)) || !fs.existsSync(f)) { res.writeHead(404); return res.end() }
   res.writeHead(200, { 'content-type': types[path.extname(f)] ?? 'application/octet-stream' })
   fs.createReadStream(f).pipe(res)
@@ -18,7 +18,7 @@ const server = http.createServer((req, res) => {
 const port = server.address().port
 const url = `http://127.0.0.1:${port}/`
 
-const browser = await chromium.launch({ channel: process.env.TB_BROWSER_CHANNEL || 'chrome' })
+const browser = await chromium.launch({ channel: process.env.TB_BROWSER_CHANNEL || undefined })
 const errors = []
 const sizes = [[1912, 897], [1366, 768], [1024, 768], [768, 1024], [390, 844], [844, 390]]
 const report = []
@@ -54,8 +54,8 @@ for (const [w, h] of sizes) {
 {
   const { ctx, page } = await open(1912, 897, 'ar')
   const j = []
-  const step = async (name, fn) => { await fn(); await page.waitForTimeout(250); await page.screenshot({ path: `${outDir}/journey-${String(j.length + 1).padStart(2, '0')}-${name}.png` }); j.push(name) }
-  const canvas = await page.$('canvas')
+  const step = async (name, fn) => { await fn(); await page.waitForTimeout(700); await page.screenshot({ path: `${outDir}/journey-${String(j.length + 1).padStart(2, '0')}-${name}.png` }); j.push(name) }
+  const canvas = await page.$('.canvas-layer--overlay')
   const cb = await canvas.boundingBox()
   await step('pen-write', async () => {
     await page.click('.dock [data-tool="pen"]')
