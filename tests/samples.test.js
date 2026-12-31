@@ -364,4 +364,37 @@ ok(lengthBuckets([{ label: "اب" }, { label: "ابجدهوز" }],
      .map(b => `${b.correct}/${b.n}`).join() === "1/1,0/0,1/1",
   "lengthBuckets exported, empty medium bucket kept");
 
+/* --- Correction churn: equal raw/final totals must not hide
+   corrections that fixed some samples and broke others. --- */
+const { correctionChurn } = require("../samples/evaluate.js");
+const churnRows = [
+  { raw: true, text: true }, { raw: false, text: true },
+  { raw: true, text: false }, { raw: false, text: false },
+  { raw: false, text: true },
+];
+const churn = correctionChurn(churnRows, r2 => r2.raw, r2 => r2.text);
+ok(churn.n === 5 && churn.bothCorrect === 1 && churn.fixed === 2 &&
+   churn.broken === 1 && churn.bothWrong === 1,
+  "churn counts fixed and broken separately, never netted");
+ok(correctionChurn([], r2 => r2.raw, r2 => r2.text).n === 0,
+  "churn of no rows is all-zero, not omitted");
+r = evaluate([
+  real(jitter(ex.strokes, 7)),                        // جذر, read right
+  real(jitter(ex.strokes, 40), { label: "حساب" }),    // wrong label
+  real(jitter(ex.strokes, 80),
+    { kind: "math", label: "x+1" }),
+]);
+ok(r.real.arabic.churn.n === 2 &&
+   r.real.arabic.churn.bothCorrect +
+     r.real.arabic.churn.fixed + r.real.arabic.churn.broken +
+     r.real.arabic.churn.bothWrong === 2 &&
+   r.real.arabic.churn.bothWrong >= 1,
+  "arabic churn partitions the arabic rows on base correctness");
+ok(r.real.math.churn.n === 1 && r.real.n === 3,
+  "math churn separate; group totals unchanged by churn");
+r = evaluate([ex]);
+ok(r.real.arabic.churn.n === 0 &&
+   r.other.arabic.churn.bothCorrect === 1,
+  "empty headline: churn 0; example both-correct, not proof");
+
 console.log(`samples tests: ${passed} passed`);

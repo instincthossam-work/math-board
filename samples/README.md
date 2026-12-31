@@ -95,6 +95,13 @@ sample). Twenty distinct words built from twelve letters must not
 read as proof over the whole alphabet, and the missing list is
 the next capture session's shopping list.
 
+**Correction churn** is reported per kind beside the raw/final
+pair: both-correct, fixed-by-correction (raw wrong, final
+right), broken-by-correction (raw right, final wrong), and
+both-wrong (Arabic on base-word correctness, math on raw/final
+text). Equal raw and final totals can hide a correction step
+that fixed five samples and broke five; the churn line cannot.
+
 **Label-length buckets** are reported per kind beside inventory
 coverage: short/medium/long by code-point length (Arabic base
 label — written tashkeel does not lengthen a word — buckets

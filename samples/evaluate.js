@@ -46,7 +46,11 @@
    length buckets sit beside that: a session of three-letter
    words (جذر) is not proof over long words (معادلة) or long
    expressions, so short/medium/long counts with their correct
-   counts are printed per kind, never pooled. */
+   counts are printed per kind, never pooled. Correction churn
+   sits beside the raw/final pair: equal raw and final totals
+   can hide corrections that fixed some samples and broke
+   others, so both-correct / fixed-by-correction /
+   broken-by-correction / both-wrong are printed per kind. */
 const fs = require("fs");
 const path = require("path");
 const H = require("../handwriting.js");
@@ -255,6 +259,26 @@ function lengthBuckets(rows, kind, labelOf, okOf) {
   return out;
 }
 
+/* Correction churn for one kind's rows: what the raw->final
+   step actually did, sample by sample. Net raw vs final totals
+   cannot show this — raw 40/50 and final 40/50 may mean the
+   correction step did nothing, or fixed five and broke five.
+   Arabic churn is on base-word correctness (marked exactness is
+   unsupported, never churn); math on raw/final text. Diagnostic,
+   never a pooled score. */
+function correctionChurn(rows, rawOkOf, textOkOf) {
+  const out = { n: rows.length, bothCorrect: 0, fixed: 0,
+    broken: 0, bothWrong: 0 };
+  for (const r of rows) {
+    const raw = !!rawOkOf(r), text = !!textOkOf(r);
+    if (raw && text) out.bothCorrect++;
+    else if (!raw && text) out.fixed++;
+    else if (raw && !text) out.broken++;
+    else out.bothWrong++;
+  }
+  return out;
+}
+
 function evaluate(samples) {
   const rows = [], excluded = [];
   const seen = new Set(), exampleFp = exampleFingerprints();
@@ -302,7 +326,9 @@ function evaluate(samples) {
         letters: inventoryCoverage(ar, ARABIC_INVENTORY,
           r => r.baseLabel),
         lengths: lengthBuckets(ar, "arabic-word",
-          r => r.baseLabel, r => r.baseTextOk) },
+          r => r.baseLabel, r => r.baseTextOk),
+        churn: correctionChurn(ar,
+          r => r.baseRawOk, r => r.baseTextOk) },
       math: { n: math.length,
         raw: math.filter(r => r.rawOk).length,
         text: math.filter(r => r.textOk).length,
@@ -315,7 +341,9 @@ function evaluate(samples) {
           r => String(r.label).normalize("NFC")),
         lengths: lengthBuckets(math, "math",
           r => String(r.label).normalize("NFC"),
-          r => r.textOk) } };
+          r => r.textOk),
+        churn: correctionChurn(math,
+          r => r.rawOk, r => r.textOk) } };
   };
   /* Per-writer split of the same rows (named writers only; unnamed
      rows stay in the group totals above but form no writer line).
@@ -448,6 +476,15 @@ if (require.main === module) {
     };
     lenLine("arabic base-word", t.arabic.lengths);
     lenLine("math", t.math.lengths);
+    const churnLine = (kind, c) => {
+      if (!c || !c.n) return;
+      console.log(`${name} ${kind} correction churn: ` +
+        `both-correct ${c.bothCorrect}, fixed ${c.fixed}, ` +
+        `broken ${c.broken}, both-wrong ${c.bothWrong} ` +
+        `(of ${c.n})`);
+    };
+    churnLine("arabic base-word", t.arabic.churn);
+    churnLine("math", t.math.churn);
     for (const w of t.byWriter || []) {
       const parts = [`n=${w.n}`];
       if (w.arabic.n)
@@ -475,5 +512,5 @@ if (require.main === module) {
 }
 module.exports = { evaluate, fingerprint, validate, stripTashkeel,
   editDistance, missBreakdown, coverage, inventoryCoverage,
-  lengthBuckets, LENGTH_BUCKETS,
+  lengthBuckets, LENGTH_BUCKETS, correctionChurn,
   ARABIC_INVENTORY, MATH_INVENTORY };
