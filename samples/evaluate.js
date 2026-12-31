@@ -50,7 +50,12 @@
    sits beside the raw/final pair: equal raw and final totals
    can hide corrections that fixed some samples and broke
    others, so both-correct / fixed-by-correction /
-   broken-by-correction / both-wrong are printed per kind. */
+   broken-by-correction / both-wrong are printed per kind.
+   Confidence calibration sits beside that: the recognizer
+   returns a confidence per reading, so correct counts are
+   printed per confidence band per kind — a headline earned
+   at low confidence, or wrong at high confidence, must read
+   that way instead of hiding behind the bare correct count. */
 const fs = require("fs");
 const path = require("path");
 const H = require("../handwriting.js");
@@ -173,6 +178,7 @@ function score(s, source) {
     writer: typeof s.writer === "string" ? s.writer.trim() : "",
     device: typeof s.device === "string" ? s.device.trim() : "",
     rawText, text: r.text,
+    confidence: Number.isFinite(r.confidence) ? r.confidence : null,
     rawOk: nfc(rawText) === nfc(s.label),
     textOk: nfc(r.text) === nfc(s.label) };
   if (s.kind === "arabic-word") {
@@ -279,6 +285,32 @@ function correctionChurn(rows, rawOkOf, textOkOf) {
   return out;
 }
 
+/* Confidence calibration for one kind's rows: correct counts
+   per confidence band. The recognizer's confidence is a
+   template-distance score, not a probability, so bands are
+   coarse (<0.5 / 0.5-<0.8 / >=0.8) and a missing, non-finite,
+   or out-of-[0,1] confidence lands in its own unknown band
+   rather than being clamped into a band it never claimed.
+   Arabic correctness is base-word, math is final text.
+   Diagnostic, never a pooled score. */
+const CONFIDENCE_BANDS = [["low (<0.5)", 0.5],
+  ["medium (0.5-<0.8)", 0.8], ["high (>=0.8)", Infinity]];
+function confidenceBuckets(rows, okOf) {
+  const out = CONFIDENCE_BANDS.map(([name]) =>
+    ({ name, n: 0, correct: 0 }));
+  out.push({ name: "unknown", n: 0, correct: 0 });
+  for (const r of rows) {
+    const c = r.confidence;
+    const i = Number.isFinite(c) && c >= 0 && c <= 1
+      ? CONFIDENCE_BANDS.findIndex(([, max]) => c < max ||
+          (max === Infinity && c <= 1))
+      : out.length - 1;
+    out[i].n++;
+    if (okOf(r)) out[i].correct++;
+  }
+  return out;
+}
+
 function evaluate(samples) {
   const rows = [], excluded = [];
   const seen = new Set(), exampleFp = exampleFingerprints();
@@ -328,7 +360,9 @@ function evaluate(samples) {
         lengths: lengthBuckets(ar, "arabic-word",
           r => r.baseLabel, r => r.baseTextOk),
         churn: correctionChurn(ar,
-          r => r.baseRawOk, r => r.baseTextOk) },
+          r => r.baseRawOk, r => r.baseTextOk),
+        confidence: confidenceBuckets(ar,
+          r => r.baseTextOk) },
       math: { n: math.length,
         raw: math.filter(r => r.rawOk).length,
         text: math.filter(r => r.textOk).length,
@@ -343,7 +377,9 @@ function evaluate(samples) {
           r => String(r.label).normalize("NFC"),
           r => r.textOk),
         churn: correctionChurn(math,
-          r => r.rawOk, r => r.textOk) } };
+          r => r.rawOk, r => r.textOk),
+        confidence: confidenceBuckets(math,
+          r => r.textOk) } };
   };
   /* Per-writer split of the same rows (named writers only; unnamed
      rows stay in the group totals above but form no writer line).
@@ -485,6 +521,14 @@ if (require.main === module) {
     };
     churnLine("arabic base-word", t.arabic.churn);
     churnLine("math", t.math.churn);
+    const confLine = (kind, bands) => {
+      if (!bands || !bands.some(b => b.n)) return;
+      console.log(`${name} ${kind} confidence: ` +
+        bands.map(b => `${b.name} ${b.correct}/${b.n}`)
+          .join(", "));
+    };
+    confLine("arabic base-word", t.arabic.confidence);
+    confLine("math", t.math.confidence);
     for (const w of t.byWriter || []) {
       const parts = [`n=${w.n}`];
       if (w.arabic.n)
@@ -513,4 +557,5 @@ if (require.main === module) {
 module.exports = { evaluate, fingerprint, validate, stripTashkeel,
   editDistance, missBreakdown, coverage, inventoryCoverage,
   lengthBuckets, LENGTH_BUCKETS, correctionChurn,
+  confidenceBuckets, CONFIDENCE_BANDS,
   ARABIC_INVENTORY, MATH_INVENTORY };

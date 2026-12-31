@@ -397,4 +397,41 @@ ok(r.real.arabic.churn.n === 0 &&
    r.other.arabic.churn.bothCorrect === 1,
   "empty headline: churn 0; example both-correct, not proof");
 
+/* --- Confidence calibration: correct counts per confidence
+   band, per kind; unknown confidence is its own band. --- */
+const { confidenceBuckets } = require("../samples/evaluate.js");
+const confRows = [
+  { confidence: 0.2, ok: false }, { confidence: 0.49, ok: true },
+  { confidence: 0.5, ok: true }, { confidence: 0.79, ok: false },
+  { confidence: 0.8, ok: false }, { confidence: 1, ok: true },
+  { confidence: null, ok: true }, { confidence: NaN, ok: false },
+  { confidence: 1.4, ok: true }, { confidence: -0.1, ok: false },
+];
+const conf = confidenceBuckets(confRows, r2 => r2.ok);
+ok(conf.map(b => `${b.correct}/${b.n}`).join() ===
+     "1/2,1/2,1/2,2/4",
+  "bands low/medium/high/unknown, boundaries 0.5 and 0.8 upward");
+ok(conf.reduce((a, b) => a + b.n, 0) === confRows.length &&
+   confidenceBuckets([], r2 => r2.ok).every(b => b.n === 0),
+  "confidence buckets partition rows; empty stays all-zero");
+r = evaluate([
+  real(jitter(ex.strokes, 7)),                        // جذر, conf ~1
+  real(jitter(ex.strokes, 40), { label: "حساب" }),    // wrong label
+  real(jitter(ex.strokes, 80),
+    { kind: "math", label: "x+1" }),
+]);
+ok(Number.isFinite(r.rows[0].confidence) &&
+   r.real.arabic.confidence.reduce((a, b) => a + b.n, 0) === 2 &&
+   r.real.arabic.confidence.reduce((a, b) => a + b.correct, 0) ===
+     r.real.arabic.baseText,
+  "arabic confidence bands partition rows, correct = baseText");
+ok(r.real.math.confidence.reduce((a, b) => a + b.n, 0) === 1 &&
+   r.real.n === 3,
+  "math confidence separate; group totals unchanged");
+r = evaluate([ex]);
+ok(r.real.arabic.confidence.every(b => b.n === 0) &&
+   r.other.arabic.confidence[2].correct === 1 &&
+   r.other.arabic.confidence[2].n === 1,
+  "empty headline: bands 0; example high-confidence 1/1, not proof");
+
 console.log(`samples tests: ${passed} passed`);

@@ -110,6 +110,16 @@ correct count. A session of three-letter words is not proof over
 long words or long expressions, and the empty long bucket is
 part of the report, not an omission.
 
+**Confidence calibration** is reported per kind beside correction
+churn: correct counts in low (<0.5) / medium (0.5–<0.8) / high
+(≥0.8) confidence bands (Arabic on base-word correctness, math on
+final text), plus an unknown band for a missing, non-finite, or
+out-of-[0,1] confidence — never clamped into a band it never
+claimed. The recognizer's confidence is a template-distance score,
+not a probability; the bands exist so a headline earned at low
+confidence, or wrong at high confidence, reads that way in the
+first real-pen session instead of hiding behind the bare count.
+
 ## Integrity rules (what may enter the real-pen headline)
 
 A sample counts as real-pen only if **all** hold; anything else is
