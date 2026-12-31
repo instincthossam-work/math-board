@@ -17,7 +17,10 @@ import { useUi } from '../../state/ui'
 import { Button, Dialog, Field, Segmented } from '../primitives'
 import { useT, t as translateNow } from '../../i18n'
 import { useKeymap } from '../useKeymap'
+import { ImageCropDialog } from './ImageCropDialog'
 import { MathDialog } from './MathDialog'
+import { MemoDialog } from './MemoDialog'
+import { PdfStudioDialog } from './PdfStudioDialog'
 import { SettingsDialog } from './SettingsDialog'
 import appConfig from '../../../../../app.config.json'
 import iconUrl from '../../assets/icon.png'
@@ -493,6 +496,12 @@ export function Dialogs() {
       return <PromptDialog {...dialog} />
     case 'table':
       return <TableDialog />
+    case 'memo':
+      return <MemoDialog />
+    case 'pdfStudio':
+      return <PdfStudioDialog initialTab={dialog.initialTab} />
+    case 'cropImage':
+      return <ImageCropDialog objectId={dialog.objectId} />
     case 'pageSetup':
       return <PageSetupDialog />
     case 'export':

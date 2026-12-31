@@ -238,6 +238,12 @@ export function runCommand(id: string, arg?: string): void {
     case 'insert.table':
       ui.openDialog({ kind: 'table' })
       break
+    case 'insert.memo':
+      ui.openDialog({ kind: 'memo' })
+      break
+    case 'file.pdfStudio':
+      ui.openDialog({ kind: 'pdfStudio' })
+      break
     case 'insert.math':
       ui.openDialog({ kind: 'math' })
       break

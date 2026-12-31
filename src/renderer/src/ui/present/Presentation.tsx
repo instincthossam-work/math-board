@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Eraser, Pencil, Pointer, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Eraser, MonitorOff, Pencil, Pointer, Sun, X } from 'lucide-react'
 import { allPages } from '../../core/document'
 import type { StrokeObject } from '../../core/model'
 import { renderPage } from '../../core/render'
@@ -25,6 +25,7 @@ export function Presentation() {
   const startId = useUi((s) => s.presenting?.startPageId)
   const [index, setIndex] = useState(() => Math.max(0, pages.findIndex((p) => p.id === startId)))
   const [tool, setTool] = useState<PresentTool>('click')
+  const [blank, setBlank] = useState<null | 'black' | 'white'>(null)
   const [ink, setInk] = useState<Record<string, StrokeObject[]>>({})
   const [size, setSize] = useState({ w: window.innerWidth, h: window.innerHeight })
   const [chrome, setChrome] = useState(true)
@@ -87,7 +88,11 @@ export function Presentation() {
       else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace', 'p', 'P'].includes(k)) go(-1)
       else if (k === 'Home') setIndex(0)
       else if (k === 'End') setIndex(pages.length - 1)
-      else if (k === 'Escape') exit()
+      else if (k === 'Escape') {
+        if (blank) setBlank(null)
+        else exit()
+      } else if (k === 'b' || k === 'B') setBlank((cur) => (cur === 'black' ? null : 'black'))
+      else if (k === 'w' || k === 'W') setBlank((cur) => (cur === 'white' ? null : 'white'))
       else if (k === 'l' || k === 'L') setTool((t) => (t === 'laser' ? 'click' : 'laser'))
       else if (k === 'd' || k === 'D') setTool((t) => (t === 'pen' ? 'click' : 'pen'))
       else return
@@ -96,7 +101,7 @@ export function Presentation() {
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [go, exit, pages.length])
+  }, [go, exit, pages.length, blank])
 
   // Page layer
   useEffect(() => {
@@ -217,6 +222,19 @@ export function Presentation() {
     >
       <canvas ref={canvasRef} className="present__layer" style={{ width: size.w, height: size.h }} />
       <canvas ref={overlayRef} className="present__layer" style={{ width: size.w, height: size.h }} />
+      {blank && (
+        <div
+          className={cx('present-blank', blank === 'white' ? 'is-white' : 'is-black')}
+          data-present-blank={blank}
+          onPointerDown={(e) => {
+            if ((e.target as HTMLElement).closest('.present-bar')) return
+            e.stopPropagation()
+            setBlank(null)
+          }}
+        >
+          <span className="present-blank__hint">{t('present.blankHint')}</span>
+        </div>
+      )}
       <div className={cx('present-bar', chrome && 'is-visible')} onPointerEnter={() => setChrome(true)}>
         <button type="button" aria-label={t('present.prevPage')} onClick={() => go(-1)} disabled={index === 0}>
           <ChevronLeft size={20} />
@@ -236,6 +254,13 @@ export function Presentation() {
         </button>
         <button type="button" aria-label={t('present.clearTempInk')} onClick={() => setInk((m) => ({ ...m, [page.id]: [] }))} disabled={!(ink[page.id]?.length)}>
           <Eraser size={18} />
+        </button>
+        <span className="present-bar__sep" />
+        <button type="button" data-present-btn="blackout" aria-label={t('present.blackout')} aria-pressed={blank === 'black'} className={cx(blank === 'black' && 'is-active')} onClick={() => setBlank((cur) => (cur === 'black' ? null : 'black'))}>
+          <MonitorOff size={18} />
+        </button>
+        <button type="button" data-present-btn="whiteout" aria-label={t('present.whiteout')} aria-pressed={blank === 'white'} className={cx(blank === 'white' && 'is-active')} onClick={() => setBlank((cur) => (cur === 'white' ? null : 'white'))}>
+          <Sun size={18} />
         </button>
         <span className="present-bar__sep" />
         <button type="button" aria-label={t('present.end')} onClick={exit}>

@@ -15,6 +15,9 @@ export type DialogState =
   | { kind: 'shortcuts' }
   | { kind: 'about' }
   | { kind: 'table' }
+  | { kind: 'memo' }
+  | { kind: 'pdfStudio'; initialTab?: 'crop' | 'merge' }
+  | { kind: 'cropImage'; objectId: Id }
   | { kind: 'recovery' }
   | { kind: 'saveToLibrary' }
   | { kind: 'confirm'; title: string; message: string; confirmLabel: string; danger?: boolean; onConfirm: () => void }

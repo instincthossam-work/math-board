@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { AlarmClock, Video, Disc, Blocks, ChartColumn, LoaderPinwheel, Calculator, ChartPie, ChartSpline, Clock, Compass, FileUp, Image, Library, Scale, Search, Shuffle, Sigma, Sun, Table, Triangle, TriangleRight, Ruler, Blinds, ChevronUp, Pointer } from 'lucide-react'
+import { AlarmClock, BookOpen, Video, Disc, Blocks, ChartColumn, LoaderPinwheel, Calculator, ChartPie, ChartSpline, Clock, Compass, Files, FileUp, Image, Library, Scale, Search, Shuffle, Sigma, Sun, Table, Triangle, TriangleRight, Ruler, Blinds, ChevronUp, Pointer } from 'lucide-react'
 import { SHAPE_KINDS } from '../../core/model'
 import { classroomSections, groupDockItems, type ClassroomEntry } from '../../core/toolGroups'
 import { runCommand, setTool } from '../../state/commands'
@@ -162,11 +162,14 @@ export function ToolDock() {
             { label: t('dock.insertImage'), icon: <Image size={18} />, cmd: 'insert.image' },
             { label: t('dock.insertTable'), icon: <Table size={18} />, cmd: 'insert.table' },
             { label: t('dock.insertMath'), icon: <Sigma size={18} />, cmd: 'insert.math' },
-            { label: t('dock.insertPdf'), icon: <FileUp size={18} />, cmd: 'file.importPdf' }
+            { label: t('dock.insertMemo'), icon: <BookOpen size={18} />, cmd: 'insert.memo' },
+            { label: t('dock.insertPdf'), icon: <FileUp size={18} />, cmd: 'file.importPdf' },
+            { label: t('dock.pdfStudio'), icon: <Files size={18} />, cmd: 'file.pdfStudio' }
           ].map((x) => (
             <button
               key={x.cmd}
               type="button"
+              data-insert-cmd={x.cmd}
               className="flyout__item"
               onClick={() => {
                 close()

@@ -1547,6 +1547,12 @@ input[type='range'] {
   height: 64px;
 }
 
+.flyout__tile svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
 .flyout__tile.is-active {
   border-color: var(--c-accent);
   background: var(--c-accent-soft);
@@ -4481,4 +4487,326 @@ kbd.is-recording {
 
 .color-pop .color-row {
   max-width: 236px;
+}
+
+/* ---------------------------------------------------------------------------
+ * Printed Memo Studio, PDF Studio, Live Crop, Presentation Blanking
+ * --------------------------------------------------------------------------- */
+
+.memo-studio,
+.pdf-studio,
+.crop-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.memo-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--c-border);
+}
+
+.memo-themes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.memo-theme-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--c-border);
+  background: var(--c-surface);
+  color: var(--c-text);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.memo-theme-chip.is-active {
+  border-color: var(--c-accent);
+  background: var(--c-accent-soft);
+  color: var(--c-accent-text);
+  font-weight: 600;
+}
+
+.memo-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.memo-a4 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.input--compact {
+  padding: 5px 8px;
+  font-size: 12.5px;
+  min-height: 30px;
+}
+
+.memo-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.memo-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 11px;
+  border-radius: var(--r-m);
+  border: 1px solid var(--c-border);
+  background: var(--c-surface);
+  color: var(--c-text-muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.memo-tab.is-active {
+  border-color: var(--c-accent);
+  background: var(--c-accent-soft);
+  color: var(--c-accent-text);
+  font-weight: 600;
+}
+
+.memo-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-m);
+  background: var(--c-surface-2);
+}
+
+.memo-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.memo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+  gap: 8px;
+}
+
+.memo-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 10px;
+  border-radius: var(--r-m);
+  border: 1px solid var(--c-border);
+  background: var(--c-surface);
+  color: var(--c-text);
+  font-size: 13px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.memo-option:hover {
+  border-color: var(--c-border-strong);
+}
+
+.memo-option.is-active {
+  border-color: var(--c-accent);
+  background: var(--c-accent-soft);
+  color: var(--c-accent-text);
+  font-weight: 600;
+}
+
+.memo-preview-bar {
+  width: 68px;
+  height: 16px;
+  border-radius: 3px;
+  border-bottom: 3px solid transparent;
+}
+
+.memo-preview-frame {
+  width: 54px;
+  height: 36px;
+  border: 2px solid transparent;
+  outline: 1px solid transparent;
+  outline-offset: -5px;
+  border-radius: 2px;
+}
+
+.memo-pill {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.memo-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.memo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.memo-label,
+.memo-subhead {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--c-text);
+}
+
+.memo-sep {
+  border: 0;
+  border-top: 1px solid var(--c-border);
+  margin: 4px 0;
+}
+
+.crop-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 23, 42, 0.08);
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-m);
+  padding: 12px;
+  min-height: 200px;
+  max-height: 340px;
+  overflow: hidden;
+}
+
+.crop-stage {
+  position: relative;
+  display: inline-block;
+  line-height: 0;
+  max-width: 100%;
+  max-height: 310px;
+}
+
+.crop-stage img {
+  display: block;
+  max-width: 100%;
+  max-height: 310px;
+  width: auto;
+  height: auto;
+}
+
+.crop-box {
+  position: absolute;
+  border: 2px solid var(--c-accent);
+  box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.42);
+  pointer-events: none;
+}
+
+.crop-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px 16px;
+}
+
+.crop-controls label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--c-text);
+}
+
+.pdf-studio__file,
+.pdf-studio__total {
+  font-size: 13px;
+  color: var(--c-text-muted);
+  font-weight: 600;
+}
+
+.pdf-studio__pager {
+  display: inline-flex;
+  gap: 6px;
+  margin-inline-start: auto;
+}
+
+.pdf-merge-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pdf-merge-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-m);
+  background: var(--c-surface);
+}
+
+.pdf-merge-item__name {
+  flex: 1;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pdf-merge-item__pages {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--c-text-muted);
+}
+
+.present-blank {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.present-blank.is-black {
+  background: #000000;
+  color: rgba(255, 255, 255, 0.25);
+}
+
+.present-blank.is-white {
+  background: #ffffff;
+  color: rgba(15, 23, 42, 0.28);
+}
+
+.present-blank__hint {
+  font-size: 14px;
+  user-select: none;
+}
+
+.present-bar {
+  z-index: 6;
 }

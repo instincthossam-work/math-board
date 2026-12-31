@@ -1,4 +1,4 @@
-import { AlignCenter, AlignLeft, AlignRight, ArrowDownToLine, ArrowUpToLine, Bold, CopyPlus, Italic, Trash2, Underline, Sigma, Pen, PenLine, SplineIcon, Feather } from 'lucide-react'
+import { AlignCenter, AlignLeft, AlignRight, ArrowDownToLine, ArrowUpToLine, Bold, CopyPlus, Crop, Italic, Trash2, Underline, Sigma, Pen, PenLine, SplineIcon, Feather } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { BoardObject, DashStyle, LineCap, PenStyle, TextObject } from '../../core/model'
 import { FONT_OPTIONS } from '../../core/text'
@@ -297,6 +297,14 @@ function SelectionControls({ objs }: { objs: BoardObject[] }) {
             onPointerDown={() => useDoc.getState().begin()}
             onPointerUp={() => useDoc.getState().end('Change opacity')}
           />
+          <button
+            type="button"
+            className="btn btn--secondary btn--small"
+            data-live-crop
+            onClick={() => useUi.getState().openDialog({ kind: 'cropImage', objectId: first.id })}
+          >
+            <Crop size={14} /> {t(first.crop?.pdfName ? 'crop.recropPdf' : 'crop.editCrop')}
+          </button>
         </Group>
       )}
       <InkSelectionControls objects={objs} />

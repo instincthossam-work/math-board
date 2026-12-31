@@ -1,4 +1,4 @@
-import { ArrowDownToLine, ArrowUpToLine, ClipboardPaste, Copy, CopyPlus, Image, Library, PaintBucket, Scissors, Trash2 } from 'lucide-react'
+import { ArrowDownToLine, ArrowUpToLine, ClipboardPaste, Copy, CopyPlus, Crop, Image, Library, PaintBucket, Scissors, Trash2 } from 'lucide-react'
 import { useLocale, useT } from '../../i18n'
 import { improveSelectedInk, restoreSelectedInk, reviewSelectedMath } from '../../state/inkOps'
 import { formatBinding } from '../../core/shortcuts'
@@ -58,6 +58,20 @@ export function CanvasContextMenu({ x, y, at, onClose }: { x: number; y: number;
     if (live) {
       items.push({ separator: true, label: '' })
       items.push({ label: tr('live.editInTool', { tool: tr(liveWidgetLabelKey(live.source!.widget)) }), onSelect: () => openLiveSource(live) })
+    }
+    const imgTarget =
+      hit?.type === 'image'
+        ? hit
+        : selected.length === 1 && selected[0].type === 'image'
+          ? selected[0]
+          : null
+    if (imgTarget) {
+      items.push({ separator: true, label: '' })
+      items.push({
+        label: tr(imgTarget.crop?.pdfName ? 'crop.recropPdf' : 'crop.editCrop'),
+        icon: <Crop size={15} />,
+        onSelect: () => useUi.getState().openDialog({ kind: 'cropImage', objectId: imgTarget.id })
+      })
     }
     if (hit?.type === 'table') {
       const t = hit

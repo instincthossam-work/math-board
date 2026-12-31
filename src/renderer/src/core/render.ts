@@ -555,8 +555,15 @@ export function drawObject(ctx: CanvasRenderingContext2D, o: BoardObject, rc: Re
     case 'image': {
       const img = rc.resources.assetImage(rc.doc.assets[o.assetId])
       ctx.globalAlpha = o.opacity
-      if (img) ctx.drawImage(img, o.x, o.y, o.w, o.h)
-      else drawPlaceholder(ctx, o.x, o.y, o.w, o.h)
+      if (img) {
+        if (o.crop) {
+          const sw = img.naturalWidth || img.width
+          const sh = img.naturalHeight || img.height
+          ctx.drawImage(img, sw * o.crop.x, sh * o.crop.y, sw * o.crop.w, sh * o.crop.h, o.x, o.y, o.w, o.h)
+        } else {
+          ctx.drawImage(img, o.x, o.y, o.w, o.h)
+        }
+      } else drawPlaceholder(ctx, o.x, o.y, o.w, o.h)
       break
     }
     case 'table':

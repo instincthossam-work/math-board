@@ -2,6 +2,7 @@ import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate'
 import { z } from 'zod'
 import { referencedAssetIds } from './document'
 import { sanitizeLiveSource } from './liveResult'
+import { sanitizeImageCrop } from './pdfStudio'
 import { PATTERN_KINDS, SHAPE_KINDS, type Asset, type LessonDocument } from './model'
 
 /**
@@ -149,7 +150,11 @@ const imageSchema = z.object({
   h: num.positive(),
   assetId: id,
   opacity: num.min(0).max(1).default(1),
-  name: z.string().max(500).default('')
+  name: z.string().max(500).default(''),
+  crop: z
+    .unknown()
+    .optional()
+    .transform((v) => (v === undefined ? undefined : (sanitizeImageCrop(v) ?? undefined)))
 })
 
 const tableSchema = z

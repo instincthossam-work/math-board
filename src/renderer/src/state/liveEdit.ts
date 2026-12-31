@@ -3,7 +3,7 @@ import { create } from 'zustand'
 import type { LiveEditRequest, LiveSource, LiveStateMap, LiveWidget } from '../core/liveResult'
 import { makeLiveSource } from '../core/liveResult'
 import type { TextObject } from '../core/model'
-import { canvasMeasure } from '../core/text'
+import { canvasMeasure, fontString } from '../core/text'
 import { currentPage, useDoc } from './doc'
 import { getCurrentPage, insertTextAt, updateObjects } from './ops'
 import { useUi } from './ui'
@@ -41,8 +41,8 @@ export function placeLiveResult<K extends LiveWidget>(widget: K, text: string, s
     updateObjects([target.id], 'Update tool result', (o) => {
       if (o.type !== 'text') return o
       const lines = text.split('\n')
-      const longest = Math.max(...lines.map((l) => canvasMeasure(`${o.fontSize}px sans-serif`, l)))
-      const fittedW = Math.min(getCurrentPage().width * 0.8, Math.max(200, longest + 40))
+      const longest = Math.max(...lines.map((l) => canvasMeasure(fontString(o), l)))
+      const fittedW = Math.min(getCurrentPage().width * 0.85, Math.max(200, longest + 72))
       return { ...o, text, source, w: Math.max(o.w, fittedW) }
     })
     useDoc.getState().setSelection([target.id])

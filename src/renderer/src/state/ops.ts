@@ -17,7 +17,7 @@ import {
 import { objectBounds, scaleObject, unionRects, type Rect } from '../core/geometry'
 import { renderMath } from '../core/math'
 import type { Asset, Background, BoardObject, Id, ImageObject, LessonDocument, MathObject, Page, TableObject, TextObject } from '../core/model'
-import { canvasMeasure, layoutText } from '../core/text'
+import { canvasMeasure, fontString, layoutText } from '../core/text'
 import { t } from '../i18n'
 import type { LiveSource } from '../core/liveResult'
 import { currentPage, onPage, useDoc, type Recipe } from './doc'
@@ -160,13 +160,14 @@ export function centeredRect(w: number, h: number): Rect {
   // Cascade repeated inserts so they don't land exactly on top of each other.
   let x = cx - w / 2
   let y = cy - h / 2
-  const taken = (px: number, py: number) => page.objects.some((o) => {
-    const b = objectBounds(o)
-    return Math.abs(b.x - px) < 4 && Math.abs(b.y - py) < 4
-  })
+  const taken = (px: number, py: number) =>
+    page.objects.some((o) => {
+      const b = objectBounds(o)
+      return Math.abs(b.x + b.w / 2 - (px + w / 2)) < 28 && Math.abs(b.y + b.h / 2 - (py + h / 2)) < 28
+    })
   for (let i = 0; i < 12 && taken(x, y); i++) {
-    x += 28
-    y += 28
+    x = Math.min(Math.max(0, page.width - w), x + 32)
+    y = Math.min(Math.max(0, page.height - h), y + 32)
   }
   return { x, y, w, h }
 }
@@ -243,8 +244,8 @@ export function createTextObject(x: number, y: number, w?: number): TextObject {
 export function insertTextAt(text: string, at?: { x: number; y: number }, source?: LiveSource): void {
   const obj: TextObject = { ...createTextObject(0, 0), ...(source ? { source } : {}) }
   const lines = text.split('\n')
-  const longest = Math.max(...lines.map((l) => canvasMeasure(`${obj.fontSize}px sans-serif`, l)))
-  obj.w = Math.min(getCurrentPage().width * 0.8, Math.max(200, longest + 40))
+  const longest = Math.max(...lines.map((l) => canvasMeasure(fontString(obj), l)))
+  obj.w = Math.min(getCurrentPage().width * 0.85, Math.max(200, longest + 72))
   obj.text = text
   const sized = relayout(obj)
   const r = at ? { x: at.x, y: at.y } : centeredRect(sized.w, sized.h)

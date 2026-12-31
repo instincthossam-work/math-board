@@ -33,7 +33,8 @@ export async function importPdf(
     cMapUrl: new URL('pdf-data/cmaps/', document.baseURI).href,
     cMapPacked: true
   } : {}
-  const task = pdfjs.getDocument({ data: bytes.slice(), useWasm: false, isEvalSupported: false, ...localPdfData })
+  const docInit = { data: bytes.slice(), useWasm: false, isEvalSupported: false, ...localPdfData }
+  const task = pdfjs.getDocument(docInit as unknown as Parameters<typeof pdfjs.getDocument>[0])
   const pdf = await task.promise
   const total = Math.min(pdf.numPages, opts.maxPages ?? 300)
   const out: ImportedPdfPage[] = []

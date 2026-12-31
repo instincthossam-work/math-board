@@ -271,7 +271,7 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
           >
             <span className="menu__icon">{it.icon}</span>
             <span className="menu__label">{it.label}</span>
-            {it.shortcut && <span className="menu__shortcut">{it.shortcut}</span>}
+            {it.shortcut && <span className="menu__shortcut" dir="ltr">{it.shortcut}</span>}
           </button>
         )
       )}

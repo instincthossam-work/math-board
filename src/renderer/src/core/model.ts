@@ -154,6 +154,17 @@ export interface MathObject {
   fontSize: number
 }
 
+export interface ImageCrop {
+  /** Normalized source rectangle in [0, 1]. */
+  x: number
+  y: number
+  w: number
+  h: number
+  /** Optional PDF origin metadata for live PDF crops. */
+  pdfName?: string
+  pdfPage?: number
+}
+
 export interface ImageObject {
   id: Id
   type: 'image'
@@ -164,6 +175,8 @@ export interface ImageObject {
   assetId: Id
   opacity: number
   name: string
+  /** Optional non-destructive crop applied when rendering. */
+  crop?: ImageCrop
 }
 
 export interface TableObject {
